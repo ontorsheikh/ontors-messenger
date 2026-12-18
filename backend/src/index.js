@@ -87,6 +87,24 @@ async function currentUser(request, env) {
   return row || null;
 }
 
+
+async function requireMembership(env, conversationId, userId) {
+  return env.DB.prepare(
+    "SELECT 1 AS ok FROM conversation_members WHERE conversation_id = ? AND user_id = ? LIMIT 1",
+  ).bind(conversationId, userId).first();
+}
+
+async function listConversations(userId, env) {
+  return env.DB.prepare(
+    `SELECT c.id, c.title, c.is_group, c.created_at,
+       (SELECT m.body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,
+       (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message_at
+     FROM conversations c
+     JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
+     ORDER BY COALESCE(last_message_at, c.created_at) DESC LIMIT 100`,
+  ).bind(userId).all();
+}
+
 async function readBody(request) {
   const text = await request.text();
   if (text.length > 8192) throw new Error("Request body is too large.");
@@ -153,6 +171,77 @@ async function handle(request, env) {
     const token = cookieValue(request, SESSION_COOKIE);
     if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
     return json({ ok: true }, 200, { "set-cookie": sessionCookie("", 0) });
+  }
+
+
+  if (request.method === "GET" && url.pathname === "/api/conversations") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const result = await listConversations(user.id, env);
+    return json({ conversations: result.results || [] });
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/conversations") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const title = String(body.title || "").trim().slice(0, 80);
+    const isGroup = Boolean(body.isGroup);
+    const rawIds = Array.isArray(body.participantIds) ? body.participantIds : [];
+    const participantIds = [...new Set([user.id, ...rawIds.map(String)])];
+    if (participantIds.length < 2 || participantIds.length > 50) {
+      return json({ error: "A conversation needs 2–50 participants." }, 400);
+    }
+    const placeholders = participantIds.map(() => "?").join(",");
+    const found = await env.DB.prepare(
+      `SELECT id FROM users WHERE id IN (${placeholders})`,
+    ).bind(...participantIds).all();
+    if ((found.results || []).length !== participantIds.length) return json({ error: "One or more users were not found." }, 404);
+    if (!isGroup && participantIds.length !== 2) return json({ error: "Direct conversations must have exactly two participants." }, 400);
+    const conversationId = randomId();
+    const statements = [
+      env.DB.prepare("INSERT INTO conversations (id, title, is_group, created_by) VALUES (?, ?, ?, ?)")
+        .bind(conversationId, title || null, isGroup ? 1 : 0, user.id),
+      ...participantIds.map((id) => env.DB.prepare(
+        "INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)",
+      ).bind(conversationId, id)),
+    ];
+    await env.DB.batch(statements);
+    return json({ conversation: { id: conversationId, title: title || null, isGroup, participantIds } }, 201);
+  }
+
+  const messagesMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages$/i);
+  if (messagesMatch && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = messagesMatch[1];
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    const result = await env.DB.prepare(
+      `SELECT m.id, m.sender_id, u.display_name AS sender_name, m.body, m.created_at
+       FROM messages m JOIN users u ON u.id = m.sender_id
+       WHERE m.conversation_id = ? ORDER BY m.created_at DESC LIMIT 100`,
+    ).bind(conversationId).all();
+    return json({ messages: (result.results || []).reverse() });
+  }
+
+  if (messagesMatch && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = messagesMatch[1];
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const messageBody = String(body.body || "").trim();
+    if (!messageBody || messageBody.length > 5000) return json({ error: "Message must be 1–5000 characters." }, 400);
+    const messageId = randomId();
+    await env.DB.prepare(
+      "INSERT INTO messages (id, conversation_id, sender_id, body) VALUES (?, ?, ?, ?)",
+    ).bind(messageId, conversationId, user.id, messageBody).run();
+    const created = await env.DB.prepare(
+      "SELECT id, sender_id, body, created_at FROM messages WHERE id = ?",
+    ).bind(messageId).first();
+    return json({ message: created }, 201);
   }
 
   return json({ error: "Not found." }, 404);
