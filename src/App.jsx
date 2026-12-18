@@ -141,10 +141,16 @@ function AuthenticatedApp() {
       setActiveId(mapped[0]?.id || null)
       if (mapped[0]) {
         const first = await api.messages(mapped[0].id)
-        if (alive) setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: (first.messages || []).map(m => ({
-          id: m.id, from: m.sender_id === user.id ? 'me' : 'them', name: m.sender_id === user.id ? undefined : m.sender_name,
-          text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at,
-        })) } : c))
+        if (alive) {
+          const loaded = (first.messages || []).map(m => ({
+            id: m.id, from: m.sender_id === user.id ? 'me' : 'them', name: m.sender_id === user.id ? undefined : m.sender_name,
+            text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at),
+          }));
+          setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: loaded } : c));
+          loaded.filter(m => m.from === 'them' && !m.seen).forEach(m => api.markMessageSeen(mapped[0].id, m.id).then(({ expiresAt }) => {
+            setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: c.messages.map(item => item.id === m.id ? { ...item, seen: true, expiresAt: expiresAt || item.expiresAt } : item) } : c));
+          }).catch(() => {}));
+        }
       }
     }).catch(error => { if (alive) setChatError(error.message) })
       .finally(() => { if (alive) setChatLoading(false) })
@@ -171,11 +177,15 @@ function AuthenticatedApp() {
     if (selected?.messages?.length) return
     try {
       const { messages = [] } = await api.messages(id)
-      setChats(prev => prev.map(c => c.id === id ? { ...c, messages: messages.map(m => ({
+      const loaded = messages.map(m => ({
         id: m.id, from: m.sender_id === user.id ? 'me' : 'them',
         name: m.sender_id === user.id ? undefined : m.sender_name, text: m.body,
-        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at,
-      })) } : c))
+        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at),
+      }))
+      setChats(prev => prev.map(c => c.id === id ? { ...c, messages: loaded } : c))
+      loaded.filter(m => m.from === 'them' && !m.seen).forEach(m => api.markMessageSeen(id, m.id).then(({ expiresAt }) => {
+        setChats(prev => prev.map(c => c.id === id ? { ...c, messages: c.messages.map(item => item.id === m.id ? { ...item, seen: true, expiresAt: expiresAt || item.expiresAt } : item) } : c))
+      }).catch(() => {}))
     } catch (error) { setChatError(error.message) }
   }
 
