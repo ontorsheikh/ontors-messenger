@@ -711,6 +711,9 @@ export class ChatRoom {
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    await env.DB.prepare("DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?").bind(new Date().toISOString()).run();
+  },
   async fetch(request, env) {
     const origin = request.headers.get("origin");
     const origins = allowedOrigins(env);
