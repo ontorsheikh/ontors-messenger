@@ -176,6 +176,19 @@ async function handle(request, env) {
   }
 
 
+
+  if (request.method === "GET" && url.pathname === "/api/users/search") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const query = String(url.searchParams.get("q") || "").trim().slice(0, 80);
+    if (query.length < 2) return json({ users: [] });
+    const pattern = "%" + query.replaceAll("%", "\\%").replaceAll("_", "\\_") + "%";
+    const result = await env.DB.prepare(
+      "SELECT id, display_name, email FROM users WHERE id != ? AND (display_name LIKE ? ESCAPE '\\\\' OR email LIKE ? ESCAPE '\\\\') ORDER BY display_name LIMIT 10",
+    ).bind(user.id, pattern, pattern).all();
+    return json({ users: (result.results || []).map(publicUser) });
+  }
+
   if (request.method === "GET" && url.pathname === "/api/conversations") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
