@@ -628,7 +628,7 @@ function AuthenticatedApp() {
           <div className="date-divider"><span>TODAY</span></div>
           {remoteTyping && <div className="typing-indicator">{active?.name || "Someone"} is typing <span>•••</span></div>}
           <div className="message-stack">
-            {(active?.messages || []).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
+            {(active?.messages || []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > clockNow).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
               {m.from === 'them' && <div className="message-avatar">{m.name ? m.name[0] : active.avatar[0]}</div>}
               <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}<button type="button" className="message-delete" title="Delete message" onClick={() => deleteOneMessage(m)}>×</button></div></div>
             </div>)}
