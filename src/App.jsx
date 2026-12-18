@@ -95,14 +95,6 @@ function AuthenticatedApp() {
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
   ])
-  const loadCallIceServers = async () => {
-    try {
-      const result = await api.turnIceServers()
-      if (Array.isArray(result.iceServers) && result.iceServers.length) callIceServersRef.current = result.iceServers
-    } catch {
-      // Keep the public STUN fallback so calls can still try a direct connection.
-    }
-  }
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
@@ -265,7 +257,6 @@ function AuthenticatedApp() {
     }
     const maximum = mode === 'video' ? 8 : 12
     try {
-      await loadCallIceServers()
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' })
       const callId = crypto.randomUUID()
       callRef.current = { callId, mode, stream, peers: new Map(), participants: new Map() }
@@ -280,7 +271,6 @@ function AuthenticatedApp() {
     const invite = incomingCall
     const maximum = invite.mode === 'video' ? 8 : 12
     try {
-      await loadCallIceServers()
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: invite.mode === 'video' })
       callRef.current = { callId: invite.callId, mode: invite.mode, stream, peers: new Map(), participants: new Map() }
       setCallState({ callId: invite.callId, mode: invite.mode, participants: [], maximum })
