@@ -522,7 +522,8 @@ function AuthenticatedApp() {
       setChats(prev => prev.map(c => c.id === active.id ? { ...c, messages: choice === "2" ? c.messages.map(m => m.id === message.id ? { ...m, text: "This message was deleted", deleted: true } : m) : c.messages.filter(m => m.id !== message.id) } : c));
     } catch (error) { setChatError(error.message); }
   };
-\n  const refreshConversations = async () => {
+
+  const refreshConversations = async () => {
     try {
       const { conversations = [] } = await api.conversations();
       setChats(previous => conversations.map(c => {
