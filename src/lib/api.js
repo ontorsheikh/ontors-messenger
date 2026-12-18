@@ -22,4 +22,11 @@ export const api = {
   removeGroupMember: (conversationId, userId) => fetch(`${API_BASE}/api/conversations/${conversationId}/members/${userId}`, { method: "DELETE", credentials: "include" }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not remove member."); return data; }),
   messages: (conversationId) => request(`/api/conversations/${conversationId}/messages`, { method: "GET" }),
   sendMessage: (conversationId, body) => request(`/api/conversations/${conversationId}/messages`, { method: "POST", body: JSON.stringify({ body }) }),
+  createGuestInvite: (type, conversationId, expiresHours) => request("/api/guest/invites", { method: "POST", body: JSON.stringify({ type, conversationId, expiresHours }) }),
+  guestInvites: () => request("/api/guest/invites", { method: "GET" }),
+  revokeGuestInvite: (inviteId) => fetch(`${API_BASE}/api/guest/invites/${inviteId}`, { method: "DELETE", credentials: "include" }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not revoke invite."); return data; }),
+  joinGuest: (token, displayName) => request("/api/guest/join", { method: "POST", body: JSON.stringify({ token, displayName }) }),
+  guestMessages: (roomId, guestToken) => fetch(`${API_BASE}/api/guest/rooms/${roomId}/messages`, { headers: { authorization: `Bearer ${guestToken}` } }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not load messages."); return data; }),
+  guestSendMessage: (roomId, guestToken, body) => fetch(`${API_BASE}/api/guest/rooms/${roomId}/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${guestToken}` }, body: JSON.stringify({ body }) }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not send message."); return data; }),
+  guestLiveUrl: (roomId, guestToken) => `${API_BASE.replace(/^http/, "ws")}/api/conversations/${roomId}/live?guestToken=${encodeURIComponent(guestToken)}`,
 };
