@@ -133,7 +133,7 @@ function AuthenticatedApp() {
         avatar: (c.title || c.peer_name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
         color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
         online: false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-        unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', preview: c.last_message || 'Start a conversation', messages: [],
+        unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), preview: c.last_message || 'Start a conversation', messages: [],
       }))
       setChats(mapped)
       setActiveId(mapped[0]?.id || null)
@@ -159,7 +159,7 @@ function AuthenticatedApp() {
     return () => { alive = false; clearTimeout(timer) }
   }, [newChatOpen, newChatQuery])
   const active = chats.find(c => c.id === activeId) || chats[0]
-  const filtered = useMemo(() => chats.filter(c => c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase())), [chats, query])
+  const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : true) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
   const setActive = async (id) => {
     setActiveId(id)
     setMobileChat(true)
@@ -464,7 +464,35 @@ function AuthenticatedApp() {
     finally { setGroupActionLoading(false) }
   }
 
-  const refreshConversations = async () => {
+
+  const openChatActions = async () => {
+    if (!active) return;
+    const choice = window.prompt("1 Archive/unarchive\n2 Restrict/unrestrict\n3 Secret chat on/off\n4 Block/unblock person\n5 Delete entire chat");
+    try {
+      if (choice === "1" || choice === "2" || choice === "3") {
+        const key = choice === "1" ? "archived" : choice === "2" ? "restricted" : "secretEnabled";
+        const value = !active[key === "secretEnabled" ? "secretEnabled" : key];
+        await api.updateConversationSettings(active.id, { [key]: value });
+        setChats(prev => prev.map(c => c.id === active.id ? { ...c, [key]: value } : c));
+        if (choice === "1" && value) setActiveId(null);
+      } else if (choice === "4" && active.peerId) {
+        const block = window.confirm("OK = Block, Cancel = Unblock");
+        if (block) await api.blockUser(active.peerId); else await api.unblockUser(active.peerId);
+      } else if (choice === "5" && window.confirm("Delete this chat from your Inbox only?")) {
+        await api.deleteChat(active.id);
+        setChats(prev => prev.filter(c => c.id !== active.id)); setActiveId(null); setMobileChat(false);
+      }
+    } catch (error) { setChatError(error.message); }
+  };
+  const deleteOneMessage = async (message) => {
+    const choice = window.prompt("1 Delete for me\n2 Delete for everyone (sender only)");
+    if (choice !== "1" && choice !== "2") return;
+    try {
+      await api.deleteMessage(active.id, message.id, choice === "2");
+      setChats(prev => prev.map(c => c.id === active.id ? { ...c, messages: c.messages.filter(m => m.id !== message.id) } : c));
+    } catch (error) { setChatError(error.message); }
+  };
+\n  const refreshConversations = async () => {
     try {
       const { conversations = [] } = await api.conversations();
       setChats(previous => conversations.map(c => {
@@ -547,7 +575,7 @@ function AuthenticatedApp() {
           <button className="icon-button new-chat" title="New message" onClick={() => setNewChatOpen(true)}><Plus /></button>
         </header>
         <div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search conversations..." /><kbd>⌘ K</kbd></div>
-        <div className="inbox-tabs"><button className="active">All <span>{chats.length}</span></button><button>Unread</button><button>Groups</button></div>
+        <div className="inbox-tabs"><button className={tab === "chats" ? "active" : ""} onClick={() => setTab("chats")}>Inbox</button><button className={tab === "archive" ? "active" : ""} onClick={() => setTab("archive")}>Archive</button><button className={tab === "restricted" ? "active" : ""} onClick={() => setTab("restricted")}>Restricted</button><button className={tab === "groups" ? "active" : ""} onClick={() => setTab("groups")}>Groups</button></div>
         <div className="conversation-list">
           <div className="section-label">YOUR CONVERSATIONS <MessageCircle size={12}/></div>
           {chatLoading && <div className="empty-search">Loading your conversations…</div>}
@@ -562,7 +590,7 @@ function AuthenticatedApp() {
           <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
           {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
           <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
-          <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className="icon-button" title="More"><MoreHorizontal/></button></div>
+          <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className="icon-button" title="Conversation settings" onClick={openChatActions}><MoreHorizontal/></button></div>
         </header>
         <div className="chat-scroll">
           {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
@@ -571,7 +599,7 @@ function AuthenticatedApp() {
           <div className="message-stack">
             {(active?.messages || []).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
               {m.from === 'them' && <div className="message-avatar">{m.name ? m.name[0] : active.avatar[0]}</div>}
-              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}</div></div>
+              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}<button type="button" className="message-delete" title="Delete message" onClick={() => deleteOneMessage(m)}>×</button></div></div>
             </div>)}
           </div>
           {chatError && <div className="chat-error">{chatError}</div>}
