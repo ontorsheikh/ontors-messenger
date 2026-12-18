@@ -234,7 +234,9 @@ async function handle(request, env) {
     const conversationId = liveMatch[1];
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "WebSocket upgrade required." }, 426);
-    return env.CHAT_ROOMS.get(conversationId).fetch(new Request("https://chat-room/live", request));
+    const headers = new Headers(request.headers);
+    headers.set("x-chat-user-id", user.id);
+    return env.CHAT_ROOMS.get(conversationId).fetch(new Request("https://chat-room/live", { headers }));
   }
 
   const messagesMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages$/i);
@@ -283,27 +285,42 @@ async function handle(request, env) {
 
 export class ChatRoom {
   constructor(ctx) { this.ctx = ctx; }
+  broadcast(payload, except) {
+    const encoded = JSON.stringify(payload);
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === except) continue;
+      try { socket.send(encoded); } catch { try { socket.close(1011, "Delivery failed"); } catch {} }
+    }
+  }
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname === "/broadcast" && request.method === "POST") {
-      const payload = await request.json();
-      const encoded = JSON.stringify(payload);
-      for (const socket of this.ctx.getWebSockets()) {
-        try { socket.send(encoded); } catch { try { socket.close(1011, "Delivery failed"); } catch {} }
-      }
-      return new Response("ok");
-    }
+    if (url.pathname === "/broadcast" && request.method === "POST") { this.broadcast(await request.json()); return new Response("ok"); }
     if (url.pathname === "/live" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+      const userId = request.headers.get("x-chat-user-id");
+      if (!userId) return new Response("Unauthorized", { status: 401 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
+      pair[1].serializeAttachment({ userId });
+      this.broadcast({ type: "presence", userId, online: true });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     return new Response("Not found", { status: 404 });
   }
   webSocketMessage(socket, message) {
-    if (message === "ping") { try { socket.send("pong"); } catch {} }
+    if (message === "ping") { try { socket.send("pong"); } catch {} return; }
+    if (typeof message !== "string" || message.length > 512) return;
+    try {
+      const payload = JSON.parse(message);
+      if (payload.type !== "typing" || typeof payload.isTyping !== "boolean") return;
+      const attachment = socket.deserializeAttachment();
+      if (attachment?.userId) this.broadcast({ type: "typing", userId: attachment.userId, isTyping: payload.isTyping }, socket);
+    } catch {}
   }
-  webSocketClose(socket) { try { socket.close(); } catch {} }
+  webSocketClose(socket) {
+    const attachment = socket.deserializeAttachment();
+    if (attachment?.userId) this.broadcast({ type: "presence", userId: attachment.userId, online: false });
+    try { socket.close(); } catch {}
+  }
   webSocketError(socket) { try { socket.close(1011, "Socket error"); } catch {} }
 }
 
