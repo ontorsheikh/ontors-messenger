@@ -8,8 +8,8 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8787").
 export default function GuestRoom({ token }) {
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem("ontors-guest-session") || "null"); } catch { return null; } })();
   const [displayName, setDisplayName] = useState(saved?.displayName || "");
-  const isGroup = session?.room?.type === "group";
   const [session, setSession] = useState(saved?.token === token ? saved : null);
+  const isGroup = session?.room?.type === "group";
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
