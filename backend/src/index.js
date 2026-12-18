@@ -590,12 +590,34 @@ export class ChatRoom {
   }
   webSocketMessage(socket, message) {
     if (message === "ping") { try { socket.send("pong"); } catch {} return; }
-    if (typeof message !== "string" || message.length > 512) return;
+    if (typeof message !== "string" || message.length > 65536) return;
     try {
       const payload = JSON.parse(message);
-      if (payload.type !== "typing" || typeof payload.isTyping !== "boolean") return;
       const attachment = socket.deserializeAttachment();
-      if (attachment?.userId || attachment?.guestId) this.broadcast({ type: "typing", userId: attachment.userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, isTyping: payload.isTyping }, socket);
+      if (!attachment?.userId) return; // Guests cannot start or join calls.
+      if (payload.type === "typing" && typeof payload.isTyping === "boolean") {
+        this.broadcast({ type: "typing", userId: attachment.userId, isTyping: payload.isTyping }, socket);
+        return;
+      }
+      const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
+      if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
+      if (payload.type === "call-signal") {
+        if (typeof payload.toUserId !== "string" || !payload.signal || typeof payload.signal !== "object") return;
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, signal: payload.signal }, socket);
+        return;
+      }
+      if (payload.type === "call-peer" && typeof payload.toUserId !== "string") return;
+      if (payload.type === "call-peer") {
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40) }, socket);
+        return;
+      }
+      this.broadcast({
+        type: payload.type,
+        callId: payload.callId,
+        fromUserId: attachment.userId,
+        displayName: String(payload.displayName || "").slice(0, 40),
+        mode: payload.mode === "video" ? "video" : "audio",
+      }, socket);
     } catch {}
   }
   webSocketClose(socket) {
