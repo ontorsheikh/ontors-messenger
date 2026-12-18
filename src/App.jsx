@@ -199,12 +199,17 @@ function AuthenticatedApp() {
       return
     }
     if (payload.type === 'call-end') { if (callRef.current.callId === payload.callId) closeCall(false); return }
-    if (payload.type === 'call-reject') return
+    if (payload.type === 'call-reject') {
+      if (callRef.current.callId === payload.callId) closeCall(false)
+      setChatError(payload.reason || 'You could not join this call.')
+      return
+    }
     if (payload.type === 'call-join') {
       if (callRef.current.callId !== payload.callId) return
       const peerId = payload.fromUserId
       callRef.current.participants.set(peerId, { id: peerId, name: payload.displayName || 'Participant' })
       sendCallEvent({ type: 'call-peer', callId: payload.callId, toUserId: peerId, displayName: user.displayName })
+      if (user.id.localeCompare(peerId) < 0) await createCallPeer(peerId, true)
       setCallState(prev => prev ? { ...prev, participants: [...callRef.current.participants.values()] } : prev)
       return
     }
@@ -551,7 +556,7 @@ function AuthenticatedApp() {
       </main>
 
       {incomingCall && <div className="call-incoming-card"><div><strong>{incomingCall.callerName}</strong><span>Incoming group {incomingCall.mode} call</span></div><button onClick={joinIncomingCall}>Join</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); setIncomingCall(null) }}>Decline</button></div>}
-      {callState && <div className="call-overlay"><div className="call-window"><div className="call-topline"><span className="call-live-dot"/> LIVE GROUP {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Group call'}</h2><p>{callState.participants.length + 1} joined · limit {callState.maximum}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}><video autoPlay playsInline ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} /><span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this window open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => { if (callState && callRef.current.callId) sendCallEvent({ type: 'call-end', callId: callRef.current.callId }); closeCall(false) }}>End call</button></div></div></div>}
+      {callState && <div className="call-overlay"><div className="call-window"><div className="call-topline"><span className="call-live-dot"/> LIVE GROUP {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Group call'}</h2><p>{callState.participants.length + 1} joined · limit {callState.maximum}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} /> : <audio autoPlay ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this window open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
       {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS & SETTINGS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div>
         {groupMembers.some(member => member.id === user.id && member.role === 'admin') && <button className="group-rename-button" onClick={renameGroup} disabled={groupActionLoading}><Settings size={15}/> Rename group</button>}
