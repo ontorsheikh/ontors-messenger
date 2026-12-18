@@ -142,6 +142,9 @@
 .emoji-categories::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--accent) 45%,transparent);border-radius:8px}
 .emoji-categories button{
   position:relative;
+  width:auto;
+  min-width:max-content;
+  max-width:100%;
   flex:0 0 auto;
   min-height:33px;
   padding:0 13px;
