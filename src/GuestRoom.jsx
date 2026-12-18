@@ -22,7 +22,7 @@ export default function GuestRoom({ token }) {
     let alive = true;
     api.guestMessages(session.room.id, session.guestToken)
       .then(({ messages: rows = [] }) => { if (alive) setMessages(rows.map(mapMessage)); })
-      .catch(err => { if (alive) setError(err.message); });
+      .catch(err => { if (alive) { setError(err.message); if (err.message.toLowerCase().includes("expired") || err.message.toLowerCase().includes("revoked")) { sessionStorage.removeItem("ontors-guest-session"); setSession(null); } } });
     const socket = new WebSocket(api.guestLiveUrl(session.room.id, session.guestToken));
     socketRef.current = socket;
     socket.onmessage = event => {
@@ -69,7 +69,7 @@ export default function GuestRoom({ token }) {
 
   if (!session) return <main className="guest-page"><form className="guest-join-card" onSubmit={join}>
     <div className="guest-logo">O</div><span className="guest-eyebrow">ONTORS MESSENGER · GUEST ACCESS</span>
-    <h1>Join the conversation</h1><p>You were invited to a private chat room. No account, email, password or OTP is needed.</p>
+    <h1>Join the conversation</h1><p>You were invited to a chat room. No account, email, password or OTP is needed.</p>
     <label htmlFor="guest-name">Your display name</label><input id="guest-name" autoFocus maxLength={40} value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Enter your name" />
     {error && <div className="guest-error">{error}</div>}
     <button className="guest-primary" disabled={loading || displayName.trim().length < 2}>{loading ? "Joining…" : "Join as Guest"}</button>
