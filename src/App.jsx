@@ -174,7 +174,7 @@ function AuthenticatedApp() {
       setChats(prev => prev.map(c => c.id === id ? { ...c, messages: messages.map(m => ({
         id: m.id, from: m.sender_id === user.id ? 'me' : 'them',
         name: m.sender_id === user.id ? undefined : m.sender_name, text: m.body,
-        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: true,
+        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at,
       })) } : c))
     } catch (error) { setChatError(error.message) }
   }
