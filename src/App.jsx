@@ -287,8 +287,8 @@ function AuthenticatedApp() {
     let typingTimer
     const connect = () => {
       if (stopped) return
-      const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787').replace(/\/$/, '')
-      const socketBase = apiBase.replace(/^http/, 'ws')
+      const apiBase = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? '' : 'http://localhost:8787')).replace(/\/$/, '')
+      const socketBase = (apiBase || window.location.origin).replace(/^http/, 'ws')
       socket = new WebSocket(socketBase + '/api/conversations/' + active.id + '/live')
       socketRef.current = socket
       socket.onopen = () => { try { socket.send("ping") } catch {} }
