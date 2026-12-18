@@ -110,7 +110,7 @@ async function listConversations(userId, env) {
     `SELECT c.id, c.title, c.is_group, c.created_at, mine.role AS my_role,
        (SELECT u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_name,
        (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,\n       (SELECT u.phone FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_phone,\n       (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_id,
-       COALESCE((SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ? AND ub.blocked_id = (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1)), 0) AS is_blocked,
+       CASE WHEN c.is_group = 0 THEN COALESCE((SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ? AND ub.blocked_id = (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1)), 0) ELSE 0 END AS is_blocked,
        (SELECT recent.body FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message,
        (SELECT recent.created_at FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message_at,
        COALESCE(settings.archived_at IS NOT NULL, 0) AS is_archived,
@@ -633,7 +633,7 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const messageBody = String(body.body || "").trim();
     if (!messageBody || messageBody.length > 5000) return json({ error: "Message must be 1–5000 characters." }, 400);
-    const peer = await env.DB.prepare("SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id != ? LIMIT 1").bind(conversationId,user.id).first();
+    const peer = await env.DB.prepare("SELECT cm.user_id FROM conversation_members cm JOIN conversations c ON c.id = cm.conversation_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND c.is_group = 0 LIMIT 1").bind(conversationId,user.id).first();
     if (peer) {
       const blocked = await env.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1").bind(peer.user_id,user.id,user.id,peer.user_id).first();
       if (blocked) return json({ error: "This conversation is unavailable because one participant has blocked the other." }, 403);
