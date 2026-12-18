@@ -503,8 +503,8 @@ function AuthenticatedApp() {
         const value = !active[key === "secretEnabled" ? "secretEnabled" : key];
         await api.updateConversationSettings(active.id, { [key]: value });
         setChats(prev => prev.map(c => c.id === active.id ? { ...c, [key]: value } : c));
-        if (choice === "1" && value) setActiveId(null);
-      } else if (choice === "4" && active.peerId) {
+        if (choice === "1" && value) { setActiveId(null); setMobileChat(false); }
+      } else if (choice === "4" && active.peerId && !active.group) {
         if (active.blocked) await api.unblockUser(active.peerId);
         else if (window.confirm("Block this person? They will not be able to send messages to you, and you cannot send messages to them.")) await api.blockUser(active.peerId);
         setChats(prev => prev.map(c => c.id === active.id ? { ...c, blocked: !c.blocked } : c));
