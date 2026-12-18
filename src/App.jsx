@@ -315,6 +315,10 @@ function AuthenticatedApp() {
       stopped = true
       clearTimeout(reconnectTimer)
       clearTimeout(typingTimer)
+      if (callRef.current.callId) {
+        try { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'call-end', callId: callRef.current.callId })) } catch {}
+        closeCall(false)
+      }
       if (socketRef.current === socket) socketRef.current = null
       if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     }
