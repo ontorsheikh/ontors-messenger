@@ -26,6 +26,7 @@ Cloudflare Workers + D1 + Durable Objects. The React client uses this API for ac
 - Passwords use PBKDF2-SHA-256 with a per-account random salt. Session tokens are random opaque values; only SHA-256 token hashes are stored in D1.
 - The browser receives the session token in an HttpOnly, Secure cookie.
 - Email verification uses the Resend email API. Mobile number is optional and stored uniquely; SMS verification is not enabled.
+- Authentication attempts (successful, failed, and unverified) record Cloudflare's edge-provided `CF-Connecting-IP`, timestamp, account email/user ID when known, and a limited User-Agent string. Client-supplied forwarding headers are not trusted. Logs older than 90 days are pruned during subsequent authentication events. IP-derived location is approximate and is not collected separately; no GPS tracking is performed.
 
 ## Deploy
 
@@ -40,11 +41,12 @@ Run these commands from the repository root in PowerShell or a terminal.
    `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0002_messaging.sql`
 6. Apply migration 0003 (group roles): `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0003_group_roles.sql`
 7. Apply migration 0004: `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0004_email_verification_phone.sql`
-8. Configure email: `npx wrangler secret put RESEND_API_KEY --config backend/wrangler.toml` (enter the key only in the terminal), and set the sender using `npx wrangler secret put EMAIL_FROM --config backend/wrangler.toml` (for example `ONTORS Messenger <no-reply@your-verified-domain>`; the domain must be verified in Resend). Never paste the API key into chat or commit it.
-9. Set `FRONTEND_ORIGIN` in `backend/wrangler.toml` to the exact frontend origin. Local Vite development uses `http://localhost:5173`.
-10. Deploy the Worker and its Durable Object migration:
+8. Apply migration 0005 (login IP/security history): `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0005_auth_login_logs.sql`
+9. Configure email: `npx wrangler secret put RESEND_API_KEY --config backend/wrangler.toml` (enter the key only in the terminal), and set the sender using `npx wrangler secret put EMAIL_FROM --config backend/wrangler.toml` (for example `ONTORS Messenger <no-reply@your-verified-domain>`; the domain must be verified in Resend). Never paste the API key into chat or commit it.
+10. Set `FRONTEND_ORIGIN` in `backend/wrangler.toml` to the exact frontend origin. Local Vite development uses `http://localhost:5173`.
+11. Deploy the Worker and its Durable Object migration:
    `npx wrangler deploy --config backend/wrangler.toml`
-11. Set `VITE_API_BASE_URL` in the frontend environment to the deployed API URL, then rebuild and redeploy the frontend.
+12. Set `VITE_API_BASE_URL` in the frontend environment to the deployed API URL, then rebuild and redeploy the frontend.
 
 The Durable Object binding and its first SQLite-backed class migration are declared in `backend/wrangler.toml`; Wrangler applies the migration during deployment.
 
