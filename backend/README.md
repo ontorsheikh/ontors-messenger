@@ -40,7 +40,7 @@ Run these commands from the repository root in PowerShell or a terminal.
    `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0002_messaging.sql`
 6. Apply migration 0003 (group roles): `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0003_group_roles.sql`
 7. Apply migration 0004: `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0004_email_verification_phone.sql`
-7. Configure email: `npx wrangler secret put RESEND_API_KEY --config backend/wrangler.toml` (enter the key only in the terminal), and set the sender using `npx wrangler secret put EMAIL_FROM --config backend/wrangler.toml` (for example `ONTORS Messenger <no-reply@your-verified-domain>`; the domain must be verified in Resend). Never paste the API key into chat or commit it.
+8. Configure email: `npx wrangler secret put RESEND_API_KEY --config backend/wrangler.toml` (enter the key only in the terminal), and set the sender using `npx wrangler secret put EMAIL_FROM --config backend/wrangler.toml` (for example `ONTORS Messenger <no-reply@your-verified-domain>`; the domain must be verified in Resend). Never paste the API key into chat or commit it.
 9. Set `FRONTEND_ORIGIN` in `backend/wrangler.toml` to the exact frontend origin. Local Vite development uses `http://localhost:5173`.
 10. Deploy the Worker and its Durable Object migration:
    `npx wrangler deploy --config backend/wrangler.toml`
