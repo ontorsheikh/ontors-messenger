@@ -321,6 +321,10 @@ function AuthenticatedApp() {
             return
           }
           if (payload.type === 'presence') { setChats(prev => prev.map(chat => chat.id === active.id && !chat.group ? { ...chat, online: payload.online } : chat)); return }
+          if (payload.type === 'message-seen' && payload.messageId) {
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, seen: true } : item) } : chat));
+            return
+          }
           if (payload.type === 'secret-expiry' && payload.messageId) {
             setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, expiresAt: payload.expiresAt } : item) } : chat));
             return
