@@ -502,6 +502,8 @@ async function handle(request, env) {
       const user = await currentUser(request, env);
       if (!user || !await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
       headers.set("x-chat-user-id", user.id);
+      const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
+      if (privacy?.restricted_at) headers.set("x-chat-hide-presence", "1");
     }
     return env.CHAT_ROOMS.get(conversationId).fetch(new Request("https://chat-room/live", { headers }));
   }
@@ -630,11 +632,12 @@ export class ChatRoom {
       const userId = request.headers.get("x-chat-user-id");
       const guestId = request.headers.get("x-chat-guest-id");
       const guestName = request.headers.get("x-chat-guest-name");
+      const hidePresence = request.headers.get("x-chat-hide-presence") === "1";
       if (!userId && !guestId) return new Response("Unauthorized", { status: 401 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ userId, guestId, guestName });
-      this.broadcast({ type: "presence", userId: userId || guestId, guestId: guestId || null, guestName: guestName || null, online: true });
+      pair[1].serializeAttachment({ userId, guestId, guestName, hidePresence });
+      if (!hidePresence) this.broadcast({ type: "presence", userId: userId || guestId, guestId: guestId || null, guestName: guestName || null, online: true });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     return new Response("Not found", { status: 404 });
@@ -705,7 +708,7 @@ export class ChatRoom {
   webSocketClose(socket) {
     const attachment = socket.deserializeAttachment();
     if (attachment?.activeCallId && attachment?.userId) this.broadcast({ type: "call-leave", callId: attachment.activeCallId, fromUserId: attachment.userId });
-    if (attachment?.userId || attachment?.guestId) this.broadcast({ type: "presence", userId: attachment.userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false });
+    if ((attachment?.userId || attachment?.guestId) && !attachment?.hidePresence) this.broadcast({ type: "presence", userId: attachment.userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false });
     try { socket.close(); } catch {}
   }
   webSocketError(socket) { try { socket.close(1011, "Socket error"); } catch {} }
