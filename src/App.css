@@ -231,3 +231,43 @@
   .emoji-picker .emoji-categories{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:9px 0 11px}
   .emoji-picker .emoji-categories button{min-height:35px;padding:6px 4px;font-size:10px}
 }
+
+
+/* Keep the conversation viewport scrollable while the composer stays visible */
+.chat-panel{
+  min-height:0;
+  height:100%;
+}
+.chat-scroll{
+  min-height:0;
+  flex:1 1 0%;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.composer,
+.composer-hint{
+  flex-shrink:0;
+}
+@media(max-width:760px){
+  .app-shell{
+    height:100dvh;
+    min-height:0;
+  }
+  .chat-panel{
+    min-height:0;
+    height:100%;
+  }
+  .chat-scroll{
+    min-height:0;
+    padding-bottom:16px;
+  }
+  .composer{
+    flex:0 0 auto;
+    margin-bottom:0;
+  }
+  .composer-hint{
+    padding-bottom:max(9px, env(safe-area-inset-bottom));
+  }
+}
