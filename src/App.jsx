@@ -79,6 +79,7 @@ function AuthenticatedApp() {
   const [emojiSearch, setEmojiSearch] = useState('')
   const [recentEmojis, setRecentEmojis] = useState(() => { try { return JSON.parse(localStorage.getItem('ontors-recent-emojis') || '[]') } catch { return [] } })
   const [favoriteEmojis, setFavoriteEmojis] = useState(() => { try { return JSON.parse(localStorage.getItem('ontors-favorite-emojis') || '[]') } catch { return [] } })
+  const [clockNow, setClockNow] = useState(Date.now())
   const [chatLoading, setChatLoading] = useState(false)
   const [chatError, setChatError] = useState('')
   const [sending, setSending] = useState(false)
@@ -141,7 +142,7 @@ function AuthenticatedApp() {
         const first = await api.messages(mapped[0].id)
         if (alive) setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: (first.messages || []).map(m => ({
           id: m.id, from: m.sender_id === user.id ? 'me' : 'them', name: m.sender_id === user.id ? undefined : m.sender_name,
-          text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: true,
+          text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at,
         })) } : c))
       }
     }).catch(error => { if (alive) setChatError(error.message) })
@@ -599,7 +600,7 @@ function AuthenticatedApp() {
           <div className="message-stack">
             {(active?.messages || []).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
               {m.from === 'them' && <div className="message-avatar">{m.name ? m.name[0] : active.avatar[0]}</div>}
-              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}<button type="button" className="message-delete" title="Delete message" onClick={() => deleteOneMessage(m)}>×</button></div></div>
+              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}<button type="button" className="message-delete" title="Delete message" onClick={() => deleteOneMessage(m)}>×</button></div></div>
             </div>)}
           </div>
           {chatError && <div className="chat-error">{chatError}</div>}
