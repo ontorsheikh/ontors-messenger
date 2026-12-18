@@ -355,8 +355,8 @@ async function handle(request, env) {
   if (guestMessagesMatch && request.method === "GET") {
     const session = await guestSession(request, env, guestMessagesMatch[1]);
     if (!session) return json({ error: "Guest session expired. Open the invite link again." }, 401);
-    const result = await env.DB.prepare("SELECT m.id, NULL AS sender_id, m.guest_id AS sender_guest_id, gs.display_name AS sender_name, m.body, m.created_at FROM guest_messages m JOIN guest_sessions gs ON gs.id = m.guest_id WHERE m.conversation_id = ? ORDER BY m.created_at DESC LIMIT 100")
-      .bind(session.conversation_id).all();
+    const result = await env.DB.prepare("SELECT id, sender_id, sender_guest_id, sender_name, body, created_at FROM (SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name, m.body, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? UNION ALL SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id, gs.display_name AS sender_name, gm.body, gm.created_at FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id WHERE gm.conversation_id = ?) ORDER BY created_at DESC LIMIT 100")
+      .bind(session.conversation_id, session.conversation_id).all();
     return json({ messages: (result.results || []).reverse() });
   }
 
