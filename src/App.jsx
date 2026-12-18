@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AuthScreen from './AuthScreen.jsx'
+import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
 import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
-  LogOut, UserRound, X, Sparkles, Circle, ChevronDown
+  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy
 } from 'lucide-react'
 import './App.css'
 
@@ -47,7 +48,7 @@ function Avatar({ person, size = 'normal' }) {
   return <div className={`avatar ${person.color} ${size} `}>{person.avatar}{person.online && <i />}</div>
 }
 
-function App() {
+function AuthenticatedApp() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [activeId, setActiveId] = useState(null)
@@ -76,6 +77,14 @@ function App() {
   const [groupMembers, setGroupMembers] = useState([])
   const [groupMembersLoading, setGroupMembersLoading] = useState(false)
   const [groupActionLoading, setGroupActionLoading] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteType, setInviteType] = useState('private')
+  const [inviteGroupId, setInviteGroupId] = useState('')
+  const [inviteExpiry, setInviteExpiry] = useState(24)
+  const [inviteUrl, setInviteUrl] = useState('')
+  const [inviteItems, setInviteItems] = useState([])
+  const [inviteLoading, setInviteLoading] = useState(false)
+  const [inviteError, setInviteError] = useState('')
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
@@ -285,6 +294,36 @@ function App() {
     finally { setGroupActionLoading(false) }
   }
 
+  const openInviteManager = async () => {
+    setInviteOpen(true); setInviteUrl(''); setInviteError('');
+    setInviteType(active?.group ? 'group' : 'private');
+    setInviteGroupId(active?.group ? active.id : (chats.find(chat => chat.group)?.id || ''));
+    try { const { invites = [] } = await api.guestInvites(); setInviteItems(invites); }
+    catch (error) { setInviteError(error.message); }
+  }
+  const createGuestInvite = async () => {
+    if (inviteType === 'group' && !inviteGroupId) { setInviteError('Choose a group first.'); return; }
+    setInviteLoading(true); setInviteError(''); setInviteUrl('');
+    try {
+      const { invite } = await api.createGuestInvite(inviteType, inviteType === 'group' ? inviteGroupId : undefined, Number(inviteExpiry));
+      const token = invite.url.split('/').pop();
+      setInviteUrl(window.location.origin + '/guest/' + token);
+      const { invites = [] } = await api.guestInvites(); setInviteItems(invites);
+    } catch (error) { setInviteError(error.message); }
+    finally { setInviteLoading(false); }
+  }
+  const revokeGuestInvite = async (id) => {
+    if (!window.confirm('Revoke this guest invite link? Anyone using it will lose access.')) return;
+    setInviteLoading(true); setInviteError('');
+    try { await api.revokeGuestInvite(id); const { invites = [] } = await api.guestInvites(); setInviteItems(invites); }
+    catch (error) { setInviteError(error.message); }
+    finally { setInviteLoading(false); }
+  }
+  const copyGuestInvite = async () => {
+    try { await navigator.clipboard.writeText(inviteUrl); setInviteError('Link copied. Share it with your guest.'); }
+    catch { setInviteError('Copy was blocked by the browser. Select and copy the link manually.'); }
+  }
+
   const changeTheme = (name) => {
     setTheme(name)
     localStorage.setItem('ontors-theme', name)
@@ -333,7 +372,7 @@ function App() {
           <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
           {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
           <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
-          <div className="header-actions"><button className="icon-button" title="Voice call"><PhoneCall/></button><button className="icon-button" title="Video call"><Video/></button><span className="action-divider"/><button className="icon-button" title="More"><MoreHorizontal/></button></div>
+          <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title="Voice call"><PhoneCall/></button><button className="icon-button" title="Video call"><Video/></button><span className="action-divider"/><button className="icon-button" title="More"><MoreHorizontal/></button></div>
         </header>
         <div className="chat-scroll">
           {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
@@ -363,6 +402,22 @@ function App() {
         <div className="group-members-foot">Admins can rename the group and remove members. The group creator cannot be removed.</div>
       </section></div>}
       {newChatOpen && <div className="overlay" onClick={() => setNewChatOpen(false)}><section className="modal new-chat-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">START A CONVERSATION</span><h2>New message</h2><p>Find someone by name or email address.</p></div><button className="icon-button" onClick={() => setNewChatOpen(false)}><X/></button></div><div className="new-chat-mode"><button className={newChatMode === 'direct' ? 'selected' : ''} onClick={() => setNewChatMode('direct')}>Direct message</button><button className={newChatMode === 'group' ? 'selected' : ''} onClick={() => setNewChatMode('group')}>Create group</button></div>{newChatMode === 'group' && <input className="group-title-input" value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name (optional)" />}<div className="new-chat-search"><Search size={17}/><input autoFocus value={newChatQuery} onChange={e => setNewChatQuery(e.target.value)} placeholder="Search people or email..." /></div>{newChatMode === 'group' && <div className="selected-people">{selectedPeople.map(person => <button key={person.id} onClick={() => toggleGroupPerson(person)}>{person.displayName} <X size={12}/></button>)}</div>}<div className="new-chat-results">{newChatLoading && <div className="empty-search">Searching…</div>}{!newChatLoading && newChatQuery.trim().length >= 2 && newChatResults.length === 0 && <div className="empty-search">No matching accounts found.</div>}{newChatResults.map(person => <button className={selectedPeople.some(item => item.id === person.id) ? "new-chat-person person-selected" : "new-chat-person"} key={person.id} onClick={() => newChatMode === 'group' ? toggleGroupPerson(person) : startConversation(person)}><span className="avatar blue">{person.displayName.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><span><strong>{person.displayName}</strong><small>{person.email}</small></span>{newChatMode === 'group' && selectedPeople.some(item => item.id === person.id) ? <Check size={17}/> : <Plus size={17}/>}</button>)}{newChatQuery.trim().length < 2 && <div className="empty-search">Type at least 2 characters to search.</div>}</div>{newChatMode === 'group' && <button className="create-group-button" disabled={!selectedPeople.length} onClick={startGroupConversation}>Create group · {selectedPeople.length + 1} members</button>}</section></div>}
+
+      {inviteOpen && <div className="overlay" onClick={() => setInviteOpen(false)}><section className="modal guest-invite-modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-heading"><div><span className="eyebrow">NO-ACCOUNT ACCESS</span><h2>Guest invite links</h2><p>Invite someone without email, password or OTP.</p></div><button className="icon-button" onClick={() => setInviteOpen(false)}><X/></button></div>
+        <div className="guest-invite-types">
+          <button className={inviteType === 'group' ? 'selected' : ''} onClick={() => {setInviteType('group');setInviteUrl('');setInviteError('')}} disabled={!chats.some(chat => chat.group)}>Group chat</button>
+          <button className={inviteType === 'private' ? 'selected' : ''} onClick={() => {setInviteType('private');setInviteUrl('');setInviteError('')}}>Private chat</button>
+        </div>
+        {inviteType === 'group' && <label className="guest-invite-label">Select group<select value={inviteGroupId} onChange={e => setInviteGroupId(e.target.value)}><option value="">Choose a group</option>{chats.filter(chat => chat.group).map(chat => <option key={chat.id} value={chat.id}>{chat.name}</option>)}</select></label>}
+        <label className="guest-invite-label">Link expires<select value={inviteExpiry} onChange={e => setInviteExpiry(Number(e.target.value))}><option value={1}>After 1 hour</option><option value={24}>After 24 hours</option><option value={168}>After 7 days</option><option value={0}>Never (until revoked)</option></select></label>
+        <button className="create-group-button guest-create-link" onClick={createGuestInvite} disabled={inviteLoading || (inviteType === 'group' && !inviteGroupId)}>{inviteLoading ? 'Please wait…' : 'Create invite link'}</button>
+        {inviteUrl && <div className="guest-created-link"><span>{inviteUrl}</span><button onClick={copyGuestInvite} title="Copy link"><Copy size={16}/></button></div>}
+        {inviteError && <div className="chat-error guest-invite-notice">{inviteError}</div>}
+        <div className="guest-invite-list-title">YOUR ACTIVE & REVOKED LINKS</div>
+        <div className="guest-invite-list">{inviteItems.map(item => <div className="guest-invite-item" key={item.id}><span><strong>{item.type === 'group' ? 'Group invite' : 'Private invite'}</strong><small>{item.title || 'Chat'} · {item.revokedAt ? 'Revoked' : item.expiresAt && Date.parse(item.expiresAt) < Date.now() ? 'Expired' : 'Active'}</small></span>{!item.revokedAt && (!item.expiresAt || Date.parse(item.expiresAt) > Date.now()) && <button disabled={inviteLoading} onClick={() => revokeGuestInvite(item.id)}>Revoke</button>}</div>)}</div>
+        <p className="guest-invite-foot">{inviteType === 'group' ? 'Guests can only access the selected group and chat with its members.' : 'A private invite creates a separate room. The guest can chat only with you.'} Copy the link now; for security, the full link is shown only when created.</p>
+      </section></div>}
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
       {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><div className="my-avatar big">OS</div><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div><button className="settings-row"><UserRound/> Edit profile <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
     </div>
@@ -374,6 +429,11 @@ function Conversation({ chat, active, onClick }) {
     <Avatar person={chat}/>
     <span className="conversation-copy"><span className="conversation-top"><strong>{chat.name}</strong><time>{chat.time}</time></span><span className="conversation-bottom"><span>{chat.preview}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</span></span>
   </button>
+}
+
+function App() {
+  const match = window.location.pathname.match(/^\/guest\/([^/]+)\/?$/);
+  return match ? <GuestRoom token={decodeURIComponent(match[1])} /> : <AuthenticatedApp />;
 }
 
 export default App
