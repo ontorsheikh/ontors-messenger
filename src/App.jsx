@@ -63,6 +63,10 @@ function App() {
   const [chatLoading, setChatLoading] = useState(false)
   const [chatError, setChatError] = useState('')
   const [sending, setSending] = useState(false)
+  const [newChatOpen, setNewChatOpen] = useState(false)
+  const [newChatQuery, setNewChatQuery] = useState('')
+  const [newChatResults, setNewChatResults] = useState([])
+  const [newChatLoading, setNewChatLoading] = useState(false)
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
@@ -98,6 +102,16 @@ function App() {
       .finally(() => { if (alive) setChatLoading(false) })
     return () => { alive = false }
   }, [user])
+  useEffect(() => {
+    if (!newChatOpen || newChatQuery.trim().length < 2) { setNewChatResults([]); return }
+    let alive = true
+    setNewChatLoading(true)
+    const timer = setTimeout(() => api.searchUsers(newChatQuery.trim())
+      .then(({ users = [] }) => { if (alive) setNewChatResults(users) })
+      .catch(error => { if (alive) setChatError(error.message) })
+      .finally(() => { if (alive) setNewChatLoading(false) }), 250)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [newChatOpen, newChatQuery])
   const active = chats.find(c => c.id === activeId) || chats[0]
   const filtered = useMemo(() => chats.filter(c => c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase())), [chats, query])
   const setActive = async (id) => {
@@ -130,6 +144,23 @@ function App() {
     } catch (error) { setChatError(error.message) }
     finally { setSending(false) }
   }
+  const startConversation = async (person) => {
+    try {
+      const { conversation } = await api.createConversation([person.id])
+      const chat = {
+        id: conversation.id, name: person.displayName, handle: person.email,
+        avatar: person.displayName.split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+        color: 'blue', online: false, time: 'Now', unread: 0, group: false,
+        preview: 'Start a conversation', messages: [],
+      }
+      setChats(prev => [chat, ...prev.filter(c => c.id !== chat.id)])
+      setActiveId(chat.id)
+      setMobileChat(true)
+      setNewChatOpen(false)
+      setNewChatQuery('')
+      setChatError('')
+    } catch (error) { setChatError(error.message) }
+  }
   const changeTheme = (name) => {
     setTheme(name)
     localStorage.setItem('ontors-theme', name)
@@ -160,7 +191,7 @@ function App() {
       <section className={`inbox-panel ${mobileChat ? 'mobile-hidden' : ''}`}>
         <header className="inbox-header">
           <div><div className="eyebrow">YOUR SPACE</div><h1>Messages<span className="live-dot" /></h1></div>
-          <button className="icon-button new-chat" title="New message"><Plus /></button>
+          <button className="icon-button new-chat" title="New message" onClick={() => setNewChatOpen(true)}><Plus /></button>
         </header>
         <div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search conversations..." /><kbd>⌘ K</kbd></div>
         <div className="inbox-tabs"><button className="active">All <span>{chats.length}</span></button><button>Unread</button><button>Groups</button></div>
@@ -200,6 +231,7 @@ function App() {
         <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
       </main>
 
+      {newChatOpen && <div className="overlay" onClick={() => setNewChatOpen(false)}><section className="modal new-chat-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">START A CONVERSATION</span><h2>New message</h2><p>Find someone by name or email address.</p></div><button className="icon-button" onClick={() => setNewChatOpen(false)}><X/></button></div><div className="new-chat-search"><Search size={17}/><input autoFocus value={newChatQuery} onChange={e => setNewChatQuery(e.target.value)} placeholder="Search people or email..." /></div><div className="new-chat-results">{newChatLoading && <div className="empty-search">Searching…</div>}{!newChatLoading && newChatQuery.trim().length >= 2 && newChatResults.length === 0 && <div className="empty-search">No matching accounts found.</div>}{newChatResults.map(person => <button className="new-chat-person" key={person.id} onClick={() => startConversation(person)}><span className="avatar blue">{person.displayName.split(/\\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><span><strong>{person.displayName}</strong><small>{person.email}</small></span><Plus size={17}/></button>)}{newChatQuery.trim().length < 2 && <div className="empty-search">Type at least 2 characters to search.</div>}</div></section></div>}
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
       {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><div className="my-avatar big">OS</div><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div><button className="settings-row"><UserRound/> Edit profile <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
     </div>
