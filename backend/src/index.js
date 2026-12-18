@@ -239,7 +239,7 @@ async function handle(request, env) {
     return json({ members: result.results || [] });
   }
 
-  const groupSettingsMatch = url.pathname.match(/^\\/api\\/conversations\\/([a-f0-9-]+)$/i);
+  const groupSettingsMatch = url.pathname.match(new RegExp("^/api/conversations/([a-f0-9-]+)$", "i"));
   if (groupSettingsMatch && request.method === "PATCH") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
@@ -256,7 +256,7 @@ async function handle(request, env) {
     return json({ ok: true, title });
   }
 
-  const removeMemberMatch = url.pathname.match(/^\\/api\\/conversations\\/([a-f0-9-]+)\\/members\\/([a-f0-9-]+)$/i);
+  const removeMemberMatch = url.pathname.match(new RegExp("^/api/conversations/([a-f0-9-]+)/members/([a-f0-9-]+)$", "i"));
   if (removeMemberMatch && request.method === "DELETE") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
