@@ -321,12 +321,21 @@ function AuthenticatedApp() {
             return
           }
           if (payload.type === 'presence') { setChats(prev => prev.map(chat => chat.id === active.id && !chat.group ? { ...chat, online: payload.online } : chat)); return }
+          if (payload.type === 'secret-expiry' && payload.messageId) {
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, expiresAt: payload.expiresAt } : item) } : chat));
+            return
+          }
           if (payload.type === 'message-deleted' && payload.messageId) {
             setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.filter(item => item.id !== payload.messageId) } : chat));
             return
           }
           if (payload.type !== 'message' || !payload.message) return
           const incoming = payload.message
+          if (incoming.sender_id !== user.id) {
+            api.markMessageSeen(active.id, incoming.id).then(({ expiresAt }) => {
+              if (expiresAt) setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === incoming.id ? { ...item, expiresAt } : item) } : chat));
+            }).catch(() => {});
+          }
           setChats(prev => prev.map(chat => {
             if (chat.id !== active.id || chat.messages.some(item => item.id === incoming.id)) return chat
             return { ...chat, preview: incoming.body, time: 'Now', messages: [...chat.messages, {
