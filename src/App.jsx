@@ -78,7 +78,7 @@ function App() {
     if (!user) return
     let alive = true
     setChatLoading(true)
-    api.conversations().then(({ conversations = [] }) => {
+    api.conversations().then(async ({ conversations = [] }) => {
       if (!alive) return
       const mapped = conversations.map(c => ({
         id: c.id,
