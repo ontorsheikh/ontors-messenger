@@ -9,6 +9,7 @@ async function request(path, options = {}) {
 
 export const api = {
   me: () => request("/api/auth/me", { method: "GET" }),
+  turnIceServers: () => request("/api/calls/ice-servers", { method: "GET" }),
   login: (email, password) => request("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
   register: (displayName, email, phone, password) => request("/api/auth/register", { method: "POST", body: JSON.stringify({ displayName, email, phone, password }) }),
   verifyEmail: (email, code) => request("/api/auth/verify-email", { method: "POST", body: JSON.stringify({ email, code }) }),
