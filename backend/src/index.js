@@ -302,10 +302,8 @@ async function handle(request, env) {
     } else {
       conversationId = randomId();
       title = "Private guest chat";
-      await env.DB.batch([
-        env.DB.prepare("INSERT INTO conversations (id, title, is_group, created_by) VALUES (?, ?, 0, ?)").bind(conversationId, title, user.id),
-        env.DB.prepare("INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'admin')").bind(conversationId, user.id),
-      ]);
+      // Invite anchor only; each joining guest receives a separate private room.
+      await env.DB.prepare("INSERT INTO conversations (id, title, is_group, created_by) VALUES (?, ?, 0, ?)").bind(conversationId, title, user.id).run();
     }
     const token = randomToken();
     const inviteId = randomId();
@@ -339,16 +337,26 @@ async function handle(request, env) {
     const displayName = String(body.displayName || "").trim();
     if (!token || token.length > 128) return json({ error: "Invalid invite link." }, 400);
     if (displayName.length < 2 || displayName.length > 40) return json({ error: "Guest name must be 2–40 characters." }, 400);
-    const invite = await env.DB.prepare("SELECT gi.id, gi.conversation_id, gi.invite_type, gi.expires_at, c.title, c.is_group, u.display_name AS host_name FROM guest_invites gi JOIN conversations c ON c.id = gi.conversation_id JOIN users u ON u.id = gi.created_by WHERE gi.token_hash = ? AND gi.revoked_at IS NULL AND (gi.expires_at IS NULL OR gi.expires_at > ?) LIMIT 1")
+    const invite = await env.DB.prepare("SELECT gi.id, gi.conversation_id, gi.invite_type, gi.expires_at, gi.created_by AS host_user_id, c.title, c.is_group, u.display_name AS host_name FROM guest_invites gi JOIN conversations c ON c.id = gi.conversation_id JOIN users u ON u.id = gi.created_by WHERE gi.token_hash = ? AND gi.revoked_at IS NULL AND (gi.expires_at IS NULL OR gi.expires_at > ?) LIMIT 1")
       .bind(await sha256(token), new Date().toISOString()).first();
     if (!invite) return json({ error: "This invite link is invalid, expired, or revoked." }, 404);
     if (invite.invite_type === "group" && !invite.is_group) return json({ error: "This group invite is no longer valid." }, 410);
     const guestToken = randomToken();
     const guestId = randomId();
+    const roomConversationId = invite.invite_type === "private" ? randomId() : invite.conversation_id;
     const guestExpiresAt = new Date(Math.min(Date.now() + 86400000, invite.expires_at ? Date.parse(invite.expires_at) : Infinity)).toISOString();
+    if (invite.invite_type === "private") {
+      const roomTitle = "Guest: " + displayName;
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO conversations (id, title, is_group, created_by) VALUES (?, ?, 0, ?)").bind(roomConversationId, roomTitle, invite.host_user_id),
+        env.DB.prepare("INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'admin')").bind(roomConversationId, invite.host_user_id),
+      ]);
+    }
     await env.DB.prepare("INSERT INTO guest_sessions (id, invite_id, conversation_id, display_name, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .bind(guestId, invite.id, invite.conversation_id, displayName, await sha256(guestToken), guestExpiresAt).run();
-    return json({ guestToken, guest: { id: guestId, displayName }, room: { id: invite.conversation_id, type: invite.invite_type, title: invite.title || "Chat", hostName: invite.host_name }, expiresAt: guestExpiresAt }, 201);
+      .bind(guestId, invite.id, roomConversationId, displayName, await sha256(guestToken), guestExpiresAt).run();
+    const roomTitle = invite.invite_type === "private" ? "Private chat with " + invite.host_name : (invite.title || "Group chat");
+    return json({ guestToken, guest: { id: guestId, displayName }, room: { id: roomConversationId, type: invite.invite_type, title: roomTitle, hostName: invite.host_name }, expiresAt: guestExpiresAt }, 201);
+
   }
 
   const guestMessagesMatch = url.pathname.match(/^\/api\/guest\/rooms\/([a-f0-9-]+)\/messages$/i);
