@@ -182,9 +182,9 @@ async function handle(request, env) {
     if (!user) return json({ error: "Please sign in." }, 401);
     const query = String(url.searchParams.get("q") || "").trim().slice(0, 80);
     if (query.length < 2) return json({ users: [] });
-    const pattern = "%" + query.replaceAll("%", "\\%").replaceAll("_", "\\_") + "%";
+    const pattern = "%" + query + "%";
     const result = await env.DB.prepare(
-      "SELECT id, display_name, email FROM users WHERE id != ? AND (display_name LIKE ? ESCAPE '\\\\' OR email LIKE ? ESCAPE '\\\\') ORDER BY display_name LIMIT 10",
+      "SELECT id, display_name, email FROM users WHERE id != ? AND (display_name LIKE ? OR email LIKE ?) ORDER BY display_name LIMIT 10",
     ).bind(user.id, pattern, pattern).all();
     return json({ users: (result.results || []).map(publicUser) });
   }
