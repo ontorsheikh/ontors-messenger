@@ -152,6 +152,40 @@ async function handle(request, env) {
     return json({ ok: true, service: "ONTORS Messenger API" });
   }
 
+  if (request.method === "GET" && url.pathname === "/api/calls/ice-servers") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in to get call connection settings." }, 401);
+    const fallbackIceServers = [
+      { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
+      { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
+    ];
+    if (!env.TURN_KEY_ID || !env.TURN_KEY_API_TOKEN) {
+      return json({ iceServers: fallbackIceServers, turnAvailable: false });
+    }
+    try {
+      const turnResponse = await fetch(
+        "https://rtc.live.cloudflare.com/v1/turn/keys/" + encodeURIComponent(env.TURN_KEY_ID) + "/credentials/generate-ice-servers",
+        {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + env.TURN_KEY_API_TOKEN,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ ttl: 3600 }),
+        },
+      );
+      if (!turnResponse.ok) return json({ iceServers: fallbackIceServers, turnAvailable: false });
+      const turnData = await turnResponse.json();
+      const turnIceServers = Array.isArray(turnData.iceServers) ? turnData.iceServers : [];
+      return json({
+        iceServers: [...turnIceServers, ...fallbackIceServers],
+        turnAvailable: turnIceServers.some((server) => String(server.urls || []).includes("turn:") || String(server.urls || []).includes("turns:")),
+      });
+    } catch {
+      return json({ iceServers: fallbackIceServers, turnAvailable: false });
+    }
+  }
+
   if (request.method === "POST" && url.pathname === "/api/auth/register") {
     let body;
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
