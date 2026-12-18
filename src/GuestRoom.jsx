@@ -76,13 +76,43 @@ export default function GuestRoom({ token }) {
     <div className="guest-privacy"><LockKeyhole size={14}/> Access is limited to this invited conversation.</div>
   </form></main>;
 
-  return <main className="guest-page"><section className="guest-chat">
-    <header className="guest-chat-header"><div className="guest-brand-mini">O</div><div><span className="guest-eyebrow">GUEST CHAT · {session.room.type === "group" ? "GROUP ROOM" : "PRIVATE ROOM"}</span><h1>{session.room.title}</h1><p><span className="guest-online-dot"/> Joined as {session.displayName}</p></div><span className="guest-badge">GUEST</span></header>
-    <div className="guest-chat-info"><ShieldCheck size={15}/>{session.room.type === "group" ? "You can chat only in this invited group." : "Only you and the person who invited you can access this chat."}</div>
-    <div className="guest-messages" ref={scrollRef}>{messages.map(item => <article key={item.id} className={item.mine ? "guest-message mine" : "guest-message"}><span>{item.name}</span><div>{item.text}</div><time>{item.time}</time></article>)}</div>
-    {error && <div className="guest-error guest-chat-error">{error}</div>}
-    <form className="guest-composer" onSubmit={send}><input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Write a message…" maxLength={5000}/><button disabled={!draft.trim() || sending} aria-label="Send message"><Send size={18}/></button></form>
-    <footer className="guest-chat-footer"><LockKeyhole size={12}/> Guest session · no account required</footer>
+  return <main className="guest-page guest-chat-page"><section className="guest-chat">
+    <header className="chat-header guest-chat-header">
+      <div className="guest-brand-mini">O</div>
+      <div className="chat-person guest-chat-person">
+        <strong>{session.room.title}</strong>
+        <span><i className="guest-online-dot"/> Joined as {session.displayName}</span>
+      </div>
+      <span className="guest-badge">GUEST</span>
+    </header>
+    <div className="guest-chat-info"><ShieldCheck size={15}/><span>{session.room.type === "group" ? "You can chat only in this invited group." : "Only you and the person who invited you can access this chat."}</span></div>
+    <div className="chat-scroll guest-messages" ref={scrollRef}>
+      <div className="conversation-intro guest-conversation-intro">
+        <div className="avatar blue guest-room-avatar">O</div>
+        <h2>{session.room.title}</h2>
+        <p>{session.room.type === "group" ? "Invited group conversation" : "Private invited conversation"}</p>
+        <span className="secure-label"><ShieldCheck size={13}/> Secure guest session</span>
+      </div>
+      <div className="date-divider"><span>TODAY</span></div>
+      <div className="message-stack">
+        {messages.map(item => <div key={item.id} className={`message-row ${item.mine ? "outgoing" : "incoming"} guest-message-row`}>
+          {!item.mine && <div className="message-avatar">{(item.name || "M").slice(0,1).toUpperCase()}</div>}
+          <div className="message-content">
+            {item.name && !item.mine && <span className="sender-name">{item.name}</span>}
+            <div className="bubble">{item.text}</div>
+            <div className="message-meta">{item.time}</div>
+          </div>
+        </div>)}
+      </div>
+      {error && <div className="chat-error guest-chat-error">{error}</div>}
+    </div>
+    <form className="composer guest-composer" onSubmit={send}>
+      <input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Write a message…" maxLength={5000} aria-label="Write a message"/>
+      <div className="composer-actions">
+        <button className="send-button" type="submit" disabled={!draft.trim() || sending} aria-label="Send message" title="Send"><Send size={17}/></button>
+      </div>
+    </form>
+    <div className="composer-hint guest-chat-footer"><LockKeyhole size={12}/> Guest session · no account required</div>
   </section></main>;
 }
 
