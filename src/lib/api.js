@@ -25,6 +25,7 @@ export const api = {
   createConversation: (participantIds, title = "", isGroup = false) => request("/api/conversations", {
     method: "POST", body: JSON.stringify({ participantIds, title, isGroup }),
   }),
+  groupMembers: (conversationId) => request(`/api/conversations/${conversationId}/members`, { method: "GET" }),
   messages: (conversationId) => request(`/api/conversations/${conversationId}/messages`, { method: "GET" }),
   sendMessage: (conversationId, body) => request(`/api/conversations/${conversationId}/messages`, {
     method: "POST", body: JSON.stringify({ body }),
