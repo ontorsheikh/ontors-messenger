@@ -219,8 +219,8 @@ async function handle(request, env) {
       env.DB.prepare("INSERT INTO conversations (id, title, is_group, created_by) VALUES (?, ?, ?, ?)")
         .bind(conversationId, title || null, isGroup ? 1 : 0, user.id),
       ...participantIds.map((id) => env.DB.prepare(
-        "INSERT INTO conversation_members (conversation_id, user_id) VALUES (?, ?)",
-      ).bind(conversationId, id)),
+        "INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, ?)",
+      ).bind(conversationId, id, isGroup && id === user.id ? "admin" : "member")),
     ];
     await env.DB.batch(statements);
     return json({ conversation: { id: conversationId, title: title || null, isGroup, participantIds } }, 201);
