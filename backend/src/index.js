@@ -226,6 +226,17 @@ async function handle(request, env) {
     return json({ conversation: { id: conversationId, title: title || null, isGroup, participantIds } }, 201);
   }
 
+
+  const liveMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/live$/i);
+  if (liveMatch && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = liveMatch[1];
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "WebSocket upgrade required." }, 426);
+    return env.CHAT_ROOMS.get(conversationId).fetch(new Request("https://chat-room/live", request));
+  }
+
   const messagesMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages$/i);
   if (messagesMatch && request.method === "GET") {
     const user = await currentUser(request, env);
@@ -254,12 +265,46 @@ async function handle(request, env) {
       "INSERT INTO messages (id, conversation_id, sender_id, body) VALUES (?, ?, ?, ?)",
     ).bind(messageId, conversationId, user.id, messageBody).run();
     const created = await env.DB.prepare(
-      "SELECT id, sender_id, body, created_at FROM messages WHERE id = ?",
+      "SELECT m.id, m.sender_id, u.display_name AS sender_name, m.body, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.id = ?",
     ).bind(messageId).first();
+    try {
+      await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "message", message: created }),
+      });
+    } catch { /* Message remains stored in D1 if live delivery is temporarily unavailable. */ }
     return json({ message: created }, 201);
   }
 
   return json({ error: "Not found." }, 404);
+}
+
+
+export class ChatRoom {
+  constructor(ctx) { this.ctx = ctx; }
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/broadcast" && request.method === "POST") {
+      const payload = await request.json();
+      const encoded = JSON.stringify(payload);
+      for (const socket of this.ctx.getWebSockets()) {
+        try { socket.send(encoded); } catch { try { socket.close(1011, "Delivery failed"); } catch {} }
+      }
+      return new Response("ok");
+    }
+    if (url.pathname === "/live" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+      const pair = new WebSocketPair();
+      this.ctx.acceptWebSocket(pair[1]);
+      return new Response(null, { status: 101, webSocket: pair[0] });
+    }
+    return new Response("Not found", { status: 404 });
+  }
+  webSocketMessage(socket, message) {
+    if (message === "ping") { try { socket.send("pong"); } catch {} }
+  }
+  webSocketClose(socket) { try { socket.close(); } catch {} }
+  webSocketError(socket) { try { socket.close(1011, "Socket error"); } catch {} }
 }
 
 export default {
