@@ -50,3 +50,12 @@
 .group-member-row small{font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
 .group-member-row>i{font-style:normal;font-size:9px;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);padding:5px 8px;border-radius:20px}
 .group-members-foot{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;color:var(--muted);font-size:10px}
+
+.group-rename-button{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;padding:10px;margin:-6px 0 12px;border:1px solid var(--line);border-radius:11px;background:var(--panel2);color:var(--text);font-size:11px;font-weight:650;cursor:pointer}
+.group-rename-button:hover{border-color:var(--accent);color:var(--accent)}
+.group-rename-button:disabled,.group-remove-button:disabled{opacity:.45;cursor:wait}
+.group-member-row .group-role-admin,.group-member-row .group-role-member{font-style:normal;font-size:9px;padding:5px 7px;border-radius:20px;white-space:nowrap}
+.group-role-admin{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.group-role-member{color:var(--muted);background:var(--panel2)}
+.group-remove-button{border:1px solid rgba(239,100,118,.3);border-radius:8px;padding:6px 8px;background:rgba(239,100,118,.08);color:#ef8491;font-size:9px;cursor:pointer}
+.group-remove-button:hover{background:rgba(239,100,118,.16)}
