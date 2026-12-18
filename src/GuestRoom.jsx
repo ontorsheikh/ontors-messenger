@@ -39,7 +39,14 @@ export default function GuestRoom({ token }) {
     return () => { alive = false; if (socketRef.current === socket) socketRef.current = null; socket.close(); };
   }, [session?.guestToken, session?.room?.id]);
 
-  useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }, [messages]);
+  useEffect(() => {
+    const viewport = scrollRef.current;
+    if (!viewport) return;
+    const frame = requestAnimationFrame(() => {
+      viewport.scrollTo({ top: viewport.scrollHeight, behavior: "auto" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [messages.length, messages[messages.length - 1]?.id]);
 
   const join = async event => {
     event.preventDefault();
