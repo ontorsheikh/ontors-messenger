@@ -66,7 +66,7 @@ function sessionCookie(token, maxAge = SESSION_TTL_SECONDS) {
 
 async function createSession(userId, env) {
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
-  const token = toBase64(tokenBytes).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+  const token = toBase64(tokenBytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
   const tokenHash = await sha256(token);
   const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000).toISOString();
   await env.DB.prepare(
@@ -110,7 +110,7 @@ async function handle(request, env) {
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
     if (displayName.length < 2 || displayName.length > 60) return json({ error: "Name must be 2–60 characters." }, 400);
-    if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
     if (password.length < 10 || password.length > 128) return json({ error: "Password must be 10–128 characters." }, 400);
 
     const salt = crypto.getRandomValues(new Uint8Array(16));
