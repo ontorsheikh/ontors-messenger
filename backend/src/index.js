@@ -128,12 +128,12 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const displayName = String(body.displayName || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
-    const rawPhone = String(body.phone || "").trim().replace(/[\\s()-]/g, "");
+    const rawPhone = String(body.phone || "").trim().replace(/[\s()-]/g, "");
     const phone = rawPhone ? (rawPhone.startsWith("+") ? rawPhone : rawPhone.startsWith("01") ? "+88" + rawPhone : rawPhone) : null;
     const password = String(body.password || "");
     if (displayName.length < 2 || displayName.length > 60) return json({ error: "Name must be 2–60 characters." }, 400);
-    if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
-    if (phone && !/^\\+8801[3-9]\\d{8}$/.test(phone)) return json({ error: "Enter a valid Bangladesh mobile number, e.g. 01712345678." }, 400);
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
+    if (phone && !/^\+8801[3-9]\d{8}$/.test(phone)) return json({ error: "Enter a valid Bangladesh mobile number, e.g. 01712345678." }, 400);
     if (password.length < 6 || password.length > 128) return json({ error: "Password must be at least 6 characters (maximum 128)." }, 400);
     if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return json({ error: "Email verification is not configured yet. Please try again later." }, 503);
     const salt = crypto.getRandomValues(new Uint8Array(16));
@@ -172,7 +172,7 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const email = String(body.email || "").trim().toLowerCase();
     const code = String(body.code || "").trim();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !/^\\d{6}$/.test(code)) return json({ error: "Enter your email and the 6-digit code." }, 400);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\d{6}$/.test(code)) return json({ error: "Enter your email and the 6-digit code." }, 400);
     const user = await env.DB.prepare("SELECT id, display_name, email, phone, email_verified_at FROM users WHERE email = ? LIMIT 1").bind(email).first();
     if (!user) return json({ error: "Invalid or expired verification code." }, 400);
     if (user.email_verified_at) return json({ error: "This email is already verified. Please sign in." }, 409);
