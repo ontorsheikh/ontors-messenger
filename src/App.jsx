@@ -67,6 +67,9 @@ function App() {
   const [newChatQuery, setNewChatQuery] = useState('')
   const [newChatResults, setNewChatResults] = useState([])
   const [newChatLoading, setNewChatLoading] = useState(false)
+  const [newChatMode, setNewChatMode] = useState('direct')
+  const [selectedPeople, setSelectedPeople] = useState([])
+  const [groupTitle, setGroupTitle] = useState('')
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
@@ -130,6 +133,44 @@ function App() {
       })) } : c))
     } catch (error) { setChatError(error.message) }
   }
+
+  useEffect(() => {
+    if (!active?.id || !user?.id) return
+    let stopped = false
+    let socket
+    let reconnectTimer
+    const connect = () => {
+      if (stopped) return
+      const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787').replace(/\/$/, '')
+      const socketBase = apiBase.replace(/^http/, 'ws')
+      socket = new WebSocket(socketBase + '/api/conversations/' + active.id + '/live')
+      socket.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data)
+          if (payload.type !== 'message' || !payload.message) return
+          const incoming = payload.message
+          setChats(prev => prev.map(chat => {
+            if (chat.id !== active.id || chat.messages.some(item => item.id === incoming.id)) return chat
+            return { ...chat, preview: incoming.body, time: 'Now', messages: [...chat.messages, {
+              id: incoming.id, from: incoming.sender_id === user.id ? 'me' : 'them',
+              name: incoming.sender_id === user.id ? undefined : incoming.sender_name,
+              text: incoming.body,
+              time: new Date(incoming.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+              seen: true,
+            }] }
+          }))
+        } catch { /* Ignore malformed live events. */ }
+      }
+      socket.onclose = () => { if (!stopped) reconnectTimer = setTimeout(connect, 2500) }
+      socket.onerror = () => socket.close()
+    }
+    connect()
+    return () => {
+      stopped = true
+      clearTimeout(reconnectTimer)
+      if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
+    }
+  }, [active?.id, user?.id])
   const sendMessage = async (e) => {
     e.preventDefault()
     const text = message.trim()
@@ -149,7 +190,7 @@ function App() {
       const { conversation } = await api.createConversation([person.id])
       const chat = {
         id: conversation.id, name: person.displayName, handle: person.email,
-        avatar: person.displayName.split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+        avatar: person.displayName.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
         color: 'blue', online: false, time: 'Now', unread: 0, group: false,
         preview: 'Start a conversation', messages: [],
       }
@@ -158,6 +199,34 @@ function App() {
       setMobileChat(true)
       setNewChatOpen(false)
       setNewChatQuery('')
+      setChatError('')
+    } catch (error) { setChatError(error.message) }
+  }
+
+  const toggleGroupPerson = (person) => {
+    setSelectedPeople(prev => prev.some(item => item.id === person.id)
+      ? prev.filter(item => item.id !== person.id)
+      : [...prev, person])
+  }
+  const startGroupConversation = async () => {
+    if (!selectedPeople.length) return
+    try {
+      const title = groupTitle.trim() || selectedPeople.map(person => person.displayName.split(' ')[0]).join(', ')
+      const { conversation } = await api.createConversation(selectedPeople.map(person => person.id), title, true)
+      const chat = {
+        id: conversation.id, name: title, handle: (selectedPeople.length + 1) + ' members',
+        avatar: title.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+        color: 'mint', online: false, time: 'Now', unread: 0, group: true,
+        preview: 'Group created — say hello!', messages: [],
+      }
+      setChats(prev => [chat, ...prev.filter(item => item.id !== chat.id)])
+      setActiveId(chat.id)
+      setMobileChat(true)
+      setNewChatOpen(false)
+      setNewChatQuery('')
+      setSelectedPeople([])
+      setGroupTitle('')
+      setNewChatMode('direct')
       setChatError('')
     } catch (error) { setChatError(error.message) }
   }
@@ -231,7 +300,7 @@ function App() {
         <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
       </main>
 
-      {newChatOpen && <div className="overlay" onClick={() => setNewChatOpen(false)}><section className="modal new-chat-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">START A CONVERSATION</span><h2>New message</h2><p>Find someone by name or email address.</p></div><button className="icon-button" onClick={() => setNewChatOpen(false)}><X/></button></div><div className="new-chat-search"><Search size={17}/><input autoFocus value={newChatQuery} onChange={e => setNewChatQuery(e.target.value)} placeholder="Search people or email..." /></div><div className="new-chat-results">{newChatLoading && <div className="empty-search">Searching…</div>}{!newChatLoading && newChatQuery.trim().length >= 2 && newChatResults.length === 0 && <div className="empty-search">No matching accounts found.</div>}{newChatResults.map(person => <button className="new-chat-person" key={person.id} onClick={() => startConversation(person)}><span className="avatar blue">{person.displayName.split(/\\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><span><strong>{person.displayName}</strong><small>{person.email}</small></span><Plus size={17}/></button>)}{newChatQuery.trim().length < 2 && <div className="empty-search">Type at least 2 characters to search.</div>}</div></section></div>}
+      {newChatOpen && <div className="overlay" onClick={() => setNewChatOpen(false)}><section className="modal new-chat-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">START A CONVERSATION</span><h2>New message</h2><p>Find someone by name or email address.</p></div><button className="icon-button" onClick={() => setNewChatOpen(false)}><X/></button></div><div className="new-chat-mode"><button className={newChatMode === 'direct' ? 'selected' : ''} onClick={() => setNewChatMode('direct')}>Direct message</button><button className={newChatMode === 'group' ? 'selected' : ''} onClick={() => setNewChatMode('group')}>Create group</button></div>{newChatMode === 'group' && <input className="group-title-input" value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name (optional)" />}<div className="new-chat-search"><Search size={17}/><input autoFocus value={newChatQuery} onChange={e => setNewChatQuery(e.target.value)} placeholder="Search people or email..." /></div>{newChatMode === 'group' && <div className="selected-people">{selectedPeople.map(person => <button key={person.id} onClick={() => toggleGroupPerson(person)}>{person.displayName} <X size={12}/></button>)}</div>}<div className="new-chat-results">{newChatLoading && <div className="empty-search">Searching…</div>}{!newChatLoading && newChatQuery.trim().length >= 2 && newChatResults.length === 0 && <div className="empty-search">No matching accounts found.</div>}{newChatResults.map(person => <button className={selectedPeople.some(item => item.id === person.id) ? "new-chat-person person-selected" : "new-chat-person"} key={person.id} onClick={() => newChatMode === 'group' ? toggleGroupPerson(person) : startConversation(person)}><span className="avatar blue">{person.displayName.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><span><strong>{person.displayName}</strong><small>{person.email}</small></span>{newChatMode === 'group' && selectedPeople.some(item => item.id === person.id) ? <Check size={17}/> : <Plus size={17}/>}</button>)}{newChatQuery.trim().length < 2 && <div className="empty-search">Type at least 2 characters to search.</div>}</div>{newChatMode === 'group' && <button className="create-group-button" disabled={!selectedPeople.length} onClick={startGroupConversation}>Create group · {selectedPeople.length + 1} members</button>}</section></div>}
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
       {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><div className="my-avatar big">OS</div><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div><button className="settings-row"><UserRound/> Edit profile <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
     </div>
