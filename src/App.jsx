@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import AuthScreen from './AuthScreen.jsx'
 import { api } from './lib/api.js'
 import {
@@ -63,6 +63,8 @@ function App() {
   const [chatLoading, setChatLoading] = useState(false)
   const [chatError, setChatError] = useState('')
   const [sending, setSending] = useState(false)
+  const [remoteTyping, setRemoteTyping] = useState(false)
+  const socketRef = useRef(null)
   const [newChatOpen, setNewChatOpen] = useState(false)
   const [newChatQuery, setNewChatQuery] = useState('')
   const [newChatResults, setNewChatResults] = useState([])
@@ -139,14 +141,22 @@ function App() {
     let stopped = false
     let socket
     let reconnectTimer
+    let typingTimer
     const connect = () => {
       if (stopped) return
       const apiBase = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787').replace(/\/$/, '')
       const socketBase = apiBase.replace(/^http/, 'ws')
       socket = new WebSocket(socketBase + '/api/conversations/' + active.id + '/live')
+      socketRef.current = socket
+      socket.onopen = () => { try { socket.send("ping") } catch {} }
       socket.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data)
+          if (payload.type === 'typing') {
+            if (payload.userId !== user.id) { setRemoteTyping(Boolean(payload.isTyping)); clearTimeout(typingTimer); if (payload.isTyping) typingTimer = setTimeout(() => setRemoteTyping(false), 3000) }
+            return
+          }
+          if (payload.type === 'presence') { setChats(prev => prev.map(chat => chat.id === active.id && !chat.group ? { ...chat, online: payload.online } : chat)); return }
           if (payload.type !== 'message' || !payload.message) return
           const incoming = payload.message
           setChats(prev => prev.map(chat => {
@@ -168,6 +178,8 @@ function App() {
     return () => {
       stopped = true
       clearTimeout(reconnectTimer)
+      clearTimeout(typingTimer)
+      if (socketRef.current === socket) socketRef.current = null
       if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     }
   }, [active?.id, user?.id])
@@ -182,6 +194,7 @@ function App() {
       const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
       setChats(prev => prev.map(c => c.id === active.id ? { ...c, preview: next.text, time: 'Now', messages: [...c.messages, next] } : c))
       setMessage('')
+      if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'typing', isTyping: false }))
     } catch (error) { setChatError(error.message) }
     finally { setSending(false) }
   }
@@ -283,6 +296,7 @@ function App() {
         <div className="chat-scroll">
           {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
           <div className="date-divider"><span>TODAY</span></div>
+          {remoteTyping && <div className="typing-indicator">{active?.name || "Someone"} is typing <span>•••</span></div>}
           <div className="message-stack">
             {(active?.messages || []).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
               {m.from === 'them' && <div className="message-avatar">{m.name ? m.name[0] : active.avatar[0]}</div>}
@@ -293,7 +307,7 @@ function App() {
         </div>
         <form className="composer" onSubmit={sendMessage}>
           <div className="composer-tools"><button type="button" title="Attach file"><Paperclip/></button><button type="button" title="Send image"><Image/></button></div>
-          <input value={message} onChange={e => setMessage(e.target.value)} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
+          <input value={message} onChange={e => { const value = e.target.value; setMessage(value); if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "typing", isTyping: Boolean(value.trim()) })) }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
           <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title="Voice message"><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
           {showEmoji && <div className="emoji-popover">{['😀','😂','🥰','😍','🔥','✨','❤️','👍','🎉','🙏','👋','💯'].map(e => <button type="button" key={e} onClick={() => {setMessage(v => v + e); setShowEmoji(false)}}>{e}</button>)}</div>}
         </form>
