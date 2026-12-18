@@ -85,6 +85,7 @@ function AuthenticatedApp() {
   const [sending, setSending] = useState(false)
   const [remoteTyping, setRemoteTyping] = useState(false)
   const socketRef = useRef(null)
+  const chatScrollRef = useRef(null)
   const [newChatOpen, setNewChatOpen] = useState(false)
   const [newChatQuery, setNewChatQuery] = useState('')
   const [newChatResults, setNewChatResults] = useState([])
@@ -167,6 +168,15 @@ function AuthenticatedApp() {
     return () => { alive = false; clearTimeout(timer) }
   }, [newChatOpen, newChatQuery])
   const active = chats.find(c => c.id === activeId) || chats[0]
+  const lastActiveMessageId = active?.messages?.[active.messages.length - 1]?.id
+  useEffect(() => {
+    const viewport = chatScrollRef.current
+    if (!viewport) return
+    const frame = requestAnimationFrame(() => {
+      viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'auto' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [activeId, active?.messages?.length, lastActiveMessageId])
   const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : !c.restricted) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
   const setActive = async (id) => {
     setActiveId(id)
@@ -623,7 +633,7 @@ function AuthenticatedApp() {
           <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
           <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className="icon-button" title="Conversation settings" onClick={openChatActions}><MoreHorizontal/></button></div>
         </header>
-        <div className="chat-scroll">
+        <div className="chat-scroll" ref={chatScrollRef}>
           {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
           <div className="date-divider"><span>TODAY</span></div>
           {remoteTyping && <div className="typing-indicator">{active?.name || "Someone"} is typing <span>•••</span></div>}
