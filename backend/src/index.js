@@ -107,7 +107,7 @@ async function requireMembership(env, conversationId, userId) {
 
 async function listConversations(userId, env) {
   return env.DB.prepare(
-    `SELECT c.id, c.title, c.is_group, c.created_at,
+    `SELECT c.id, c.title, c.is_group, c.created_at, mine.role AS my_role,
        (SELECT u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_name,
        (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,\n       (SELECT u.phone FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_phone,
        (SELECT recent.body FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message,
