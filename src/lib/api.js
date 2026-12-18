@@ -1,5 +1,27 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? "" : "http://localhost:8787")).replace(/\/$/, "");
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? "https://ontors-messenger-api.skontorsheikh1613.workers.dev" : "http://localhost:8787")).replace(/\/$/, "");
 const SOCKET_BASE = (API_BASE || window.location.origin).replace(/^http/, "ws");
+const PASSWORD_ITERATIONS = 310000;
+
+function toBase64(bytes) {
+  let binary = "";
+  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+function fromBase64(value) {
+  return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+
+async function derivePassword(password, salt) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: PASSWORD_ITERATIONS, hash: "SHA-256" },
+    key, 256,
+  );
+  return toBase64(bits);
+}
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, { ...options, credentials: "include", headers: { "content-type": "application/json", ...options.headers } });
@@ -10,8 +32,19 @@ async function request(path, options = {}) {
 
 export const api = {
   me: () => request("/api/auth/me", { method: "GET" }),
-  login: (email, password) => request("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
-  register: (displayName, email, phone, password) => request("/api/auth/register", { method: "POST", body: JSON.stringify({ displayName, email, phone, password }) }),
+  login: async (email, password) => {
+    const { salt } = await request("/api/auth/password-salt", { method: "POST", body: JSON.stringify({ email }) });
+    const passwordHash = await derivePassword(password, fromBase64(salt));
+    return request("/api/auth/login", { method: "POST", body: JSON.stringify({ email, passwordHash }) });
+  },
+  register: async (displayName, email, phone, password) => {
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const passwordHash = await derivePassword(password, salt);
+    return request("/api/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ displayName, email, phone, passwordHash, passwordSalt: toBase64(salt) }),
+    });
+  },
   verifyEmail: (email, code) => request("/api/auth/verify-email", { method: "POST", body: JSON.stringify({ email, code }) }),
   resendVerification: (email) => request("/api/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) }),
   logout: () => request("/api/auth/logout", { method: "POST", body: "{}" }),
@@ -24,6 +57,12 @@ export const api = {
   setGroupMemberRole: (conversationId, userId, role) => request(`/api/conversations/${conversationId}/members/${userId}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
   messages: (conversationId) => request(`/api/conversations/${conversationId}/messages`, { method: "GET" }),
   sendMessage: (conversationId, body) => request(`/api/conversations/${conversationId}/messages`, { method: "POST", body: JSON.stringify({ body }) }),
+  updateConversationSettings: (id, settings) => request(`/api/conversations/${id}/settings`, { method: "PATCH", body: JSON.stringify(settings) }),
+  blockUser: (id) => request(`/api/users/${id}/block`, { method: "POST", body: "{}" }),
+  unblockUser: (id) => fetch(`${API_BASE}/api/users/${id}/block`, { method: "DELETE", credentials: "include" }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not unblock user."); return data; }),
+  markMessageSeen: (conversationId, messageId) => request(`/api/conversations/${conversationId}/messages/${messageId}/seen`, { method: "POST", body: "{}" }),
+  deleteMessage: (conversationId, messageId, forEveryone = false) => fetch(`${API_BASE}/api/conversations/${conversationId}/messages/${messageId}`, { method: "DELETE", credentials: "include", headers: { "content-type": "application/json" }, body: JSON.stringify({ forEveryone }) }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not delete message."); return data; }),
+  deleteChat: (id) => fetch(`${API_BASE}/api/conversations/${id}/delete-chat`, { method: "DELETE", credentials: "include" }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not delete chat."); return data; }),
   createGuestInvite: (type, conversationId, expiresHours) => request("/api/guest/invites", { method: "POST", body: JSON.stringify({ type, conversationId, expiresHours }) }),
   guestInvites: () => request("/api/guest/invites", { method: "GET" }),
   revokeGuestInvite: (inviteId) => fetch(`${API_BASE}/api/guest/invites/${inviteId}`, { method: "DELETE", credentials: "include" }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not revoke invite."); return data; }),

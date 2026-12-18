@@ -44,6 +44,20 @@ const themes = [
   ['Crimson','#26151a','#ef6476'],['Glass','#172033','#78a8ff'],['AMOLED','#000000','#4e8cff'],
 ]
 
+
+const emojiCategories = {
+  'Smileys': '😀 😃 😄 😁 😆 😅 😂 🤣 🥲 ☺️ 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥸 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 ☹️ 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😶‍🌫️ 😱 😨 😰 😥 😓 🤗 🤔 🫣 🤭 🫢 🫡 🤫 🫠 🤥 😶 🫥 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 😵‍💫 🫨 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👹 👺 💀 ☠️ 👻 👽 👾 🤖 💩',
+  'People': '👋 🤚 🖐️ ✋ 🖖 🫱 🫲 🫳 🫴 🫷 🫸 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 🫶 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🦿 🦵 🦶 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 🫦 👶 🧒 👦 👧 🧑 👨 👩 🧔 🧔‍♂️ 🧔‍♀️ 👱 👱‍♂️ 👱‍♀️ 👨‍🦰 👩‍🦰 👨‍🦱 👩‍🦱 👨‍🦳 👩‍🦳 👨‍🦲 👩‍🦲 🧓 👴 👵 🙍 🙎 🙅 🙆 💁 🙋 🧏 🙇 🤦 🤷 👮 🕵️ 💂 🥷 👷 🤴 👸 👳 👲 🧕 🤵 👰 🤰 🫃 🫄 🤱 👩‍🍼 👨‍🍼 🧑‍🍼 🎅 🤶 🧑‍🎄 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟 💆 💇 🚶 🧍 🧎 🏃 💃 🕺 🕴️ 👯 🧖 🧗 🤺 🏇 ⛷️ 🏂 🏌️ 🏄 🚣 🏊 ⛹️ 🏋️ 🚴 🚵 🤸 🤼 🤽 🤾 🤹 🧘 🛀 🛌',
+  'Animals': '🐵 🙈 🙉 🙊 🐒 🦍 🦧 🐶 🐕 🦮 🐕‍🦺 🐩 🐺 🦊 🦝 🐱 🐈 🐈‍⬛ 🦁 🐯 🐅 🐆 🐴 🫎 🫏 🐎 🦄 🦓 🦌 🦬 🐮 🐂 🐃 🐄 🐷 🐖 🐗 🐽 🐏 🐑 🐐 🐪 🐫 🦙 🦒 🐘 🦣 🦏 🦛 🐭 🐁 🐀 🐹 🐰 🐇 🐿️ 🦫 🦔 🦇 🐻 🐻‍❄️ 🐨 🐼 🦥 🦦 🦨 🦘 🦡 🐾 🦃 🐔 🐓 🐣 🐤 🐥 🐦 🐧 🕊️ 🦅 🦆 🦢 🦉 🦤 🪶 🦩 🦚 🦜 🪽 🐸 🐊 🐢 🦎 🐍 🐲 🐉 🦕 🦖 🐳 🐋 🐬 🦭 🐟 🐠 🐡 🦈 🐙 🐚 🪸 🪼 🦀 🦞 🦐 🦑 🦪 🐌 🦋 🐛 🐜 🐝 🪲 🐞 🦗 🪳 🕷️ 🕸️ 🦂 🦟 🪰 🪱 🦠',
+  'Nature': '💐 🌸 💮 🪷 🏵️ 🌹 🥀 🌺 🌻 🌼 🌷 🪻 🌱 🪴 🌲 🌳 🌴 🌵 🌾 🌿 ☘️ 🍀 🍁 🍂 🍃 🪹 🪺 🍄 🌰 🪵 🌍 🌎 🌏 🌐 🌑 🌒 🌓 🌔 🌕 🌖 🌗 🌘 🌙 🌚 🌛 🌜 🌝 🌞 🪐 ⭐ 🌟 🌠 🌌 ☀️ 🌤️ ⛅ 🌥️ 🌦️ 🌧️ ⛈️ 🌩️ 🌨️ ❄️ ☃️ ⛄ 🌬️ 💨 🌪️ 🌫️ 🌈 ☔ 💧 💦 🌊',
+  'Food': '🍏 🍎 🍐 🍊 🍋 🍋‍🟩 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🫒 🥑 🍆 🥔 🥕 🌽 🌶️ 🫑 🥒 🥬 🥦 🧄 🧅 🥜 🫘 🌰 🍞 🥐 🥖 🫓 🥨 🥯 🥞 🧇 🧀 🍖 🍗 🥩 🥓 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🫔 🥙 🧆 🥚 🍳 🥘 🍲 🫕 🥣 🥗 🍿 🧈 🧂 🥫 🍱 🍘 🍙 🍚 🍛 🍜 🍝 🍠 🍢 🍣 🍤 🍥 🥮 🍡 🥟 🥠 🥡 🦪 🍦 🍧 🍨 🍩 🍪 🎂 🍰 🧁 🥧 🍫 🍬 🍭 🍮 🍯 🍼 🥛 ☕ 🫖 🍵 🍶 🍾 🍷 🍸 🍹 🍺 🍻 🥂 🥃 🫗 🥤 🧋 🧃 🧉 🧊',
+  'Travel': '🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🦯 🦽 🦼 🛴 🚲 🛵 🏍️ 🛺 🚨 🚔 🚍 🚘 🚖 🚡 🚠 🚟 🚃 🚋 🚞 🚝 🚄 🚅 🚈 🚂 🚆 🚇 🚊 🚉 ✈️ 🛫 🛬 🛩️ 💺 🛰️ 🚀 🛸 🚁 🛶 ⛵ 🚤 🛥️ 🛳️ ⛴️ 🚢 ⚓ 🛟 🗺️ 🗾 🧭 🏔️ ⛰️ 🌋 🗻 🏕️ 🏖️ 🏜️ 🏝️ 🏞️ 🏟️ 🏛️ 🏗️ 🧱 🪨 🪵 🛖 🏘️ 🏚️ 🏠 🏡 🏢 🏣 🏤 🏥 🏦 🏨 🏩 🏪 🏫 🏬 🏭 🏯 🏰 💒 🗼 🗽 ⛪ 🕌 🛕 🕍 ⛩️ 🕋 ⛲ 🌁 🌃 🏙️ 🌄 🌅 🌆 🌇 🌉 🌌',
+  'Activities': '⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🪃 🏓 🏸 🥅 🏒 🏑 🥍 🏏 🏹 🥊 🥋 🥇 🥈 🥉 🏆 🏅 🎖️ 🏵️ 🎗️ 🎫 🎟️ 🎪 🤹 🎭 🩰 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🪘 🪇 🎷 🎺 🪗 🎸 🪕 🎻 🪈 🎲 ♟️ 🎯 🎳 🎮 🕹️ 🎰 🧩 🪄 🪅 🪩 🧸 🪆 🪁 🏹 🧵 🪡 🧶 🪢',
+  'Objects': '⌚ 📱 📲 💻 🖥️ 🖨️ ⌨️ 🖱️ 🖲️ 💽 💾 💿 📀 📼 📷 📸 📹 🎥 📽️ 🎞️ 📞 ☎️ 📟 📠 📺 📻 🎙️ 🎚️ 🎛️ 🧭 ⏱️ ⏲️ ⏰ 🕰️ ⌛ ⏳ 📡 🔋 🪫 🔌 💡 🔦 🕯️ 🪔 🧯 🛢️ 💸 💵 💴 💶 💷 🪙 💰 💳 🧾 💎 ⚖️ 🪜 🧰 🪛 🔧 🔨 ⚒️ 🛠️ ⛏️ 🪚 🔩 ⚙️ 🪤 🧱 ⛓️ 🧲 🔫 💣 🧨 🪓 🔪 🗡️ ⚔️ 🛡️ 🚬 ⚰️ 🪦 ⚱️ 🏺 🔮 📿 🧿 🪬 💈 ⚗️ 🔭 🔬 🕳️ 🩹 🩺 💊 💉 🩸 🧬 🦠 🧫 🧪 🌡️ 🧹 🪠 🧺 🧻 🚽 🚿 🛁 🧼 🪥 🪒 🧽 🪣 🧴 🛎️ 🔑 🗝️ 🚪 🪑 🛋️ 🛏️ 🛌 🧸 🖼️ 🛍️ 🛒 🎁 🎈 🎏 🎀 🪄 🪅 🪆',
+  'Symbols': '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 🩷 🩵 🩶 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ♥️ 💌 💋 💯 💢 💥 💫 💦 💨 🕳️ 💬 🗨️ 🗯️ 💭 💤 🏳️ 🏴 🏁 🚩 🏳️‍🌈 🏳️‍⚧️ ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ 🉑 ☢️ ☣️ 📴 📳 🈶 🈚 🈸 🈺 🈷️ ✴️ 🆚 💮 🉐 ㊙️ ㊗️ 🈴 🈵 🈹 🈲 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 🔱 ⚜️ 🔰 ♻️ ✅ 🈯 💹 ❇️ ✳️ ❎ 🌐 💠 Ⓜ️ 🌀 💤 🏧 🚾 🛗 🚻 🚹 🚺 🚼 🚮 🎦 📶 🈁 🔣 ℹ️ 🔤 🔡 🔠 🔢 🔣 🔤 ➕ ➖ ➗ ✖️ ♾️ 💲 💱 ™️ ©️ ®️ #️⃣ *️⃣ 0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪ 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ 🔶 🔷 🔸 🔹 🔺 🔻 💠 🔘 🔳 🔲',
+  'Flags': '🇧🇩 🇺🇸 🇬🇧 🇨🇦 🇦🇺 🇳🇿 🇮🇳 🇵🇰 🇳🇵 🇱🇰 🇲🇻 🇸🇦 🇦🇪 🇶🇦 🇰🇼 🇴🇲 🇧🇭 🇹🇷 🇯🇵 🇰🇷 🇨🇳 🇭🇰 🇹🇭 🇸🇬 🇲🇾 🇮🇩 🇵🇭 🇻🇳 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇵🇹 🇳🇱 🇧🇪 🇨🇭 🇸🇪 🇳🇴 🇩🇰 🇫🇮 🇮🇪 🇺🇦 🇷🇺 🇧🇷 🇦🇷 🇲🇽 🇿🇦 🇪🇬 🇳🇬 🇰🇪 🇬🇭 🇲🇦 🇯🇲 🇨🇺 🇺🇳 🏴‍☠️'
+}
+
 function Avatar({ person, size = 'normal' }) {
   return <div className={`avatar ${person.color} ${size} `}>{person.avatar}{person.online && <i />}</div>
 }
@@ -61,6 +75,11 @@ function AuthenticatedApp() {
   const [mobileChat, setMobileChat] = useState(false)
   const [tab, setTab] = useState('chats')
   const [showEmoji, setShowEmoji] = useState(false)
+  const [emojiCategory, setEmojiCategory] = useState('Smileys')
+  const [emojiSearch, setEmojiSearch] = useState('')
+  const [recentEmojis, setRecentEmojis] = useState(() => { try { return JSON.parse(localStorage.getItem('ontors-recent-emojis') || '[]') } catch { return [] } })
+  const [favoriteEmojis, setFavoriteEmojis] = useState(() => { try { return JSON.parse(localStorage.getItem('ontors-favorite-emojis') || '[]') } catch { return [] } })
+  const [clockNow, setClockNow] = useState(Date.now())
   const [chatLoading, setChatLoading] = useState(false)
   const [chatError, setChatError] = useState('')
   const [sending, setSending] = useState(false)
@@ -95,6 +114,7 @@ function AuthenticatedApp() {
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
   ])
+  useEffect(() => { const timer = setInterval(() => setClockNow(Date.now()), 1000); return () => clearInterval(timer) }, [])
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
@@ -115,16 +135,22 @@ function AuthenticatedApp() {
         avatar: (c.title || c.peer_name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
         color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
         online: false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-        unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', preview: c.last_message || 'Start a conversation', messages: [],
+        unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: c.last_message || 'Start a conversation', messages: [],
       }))
       setChats(mapped)
       setActiveId(mapped[0]?.id || null)
       if (mapped[0]) {
         const first = await api.messages(mapped[0].id)
-        if (alive) setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: (first.messages || []).map(m => ({
-          id: m.id, from: m.sender_id === user.id ? 'me' : 'them', name: m.sender_id === user.id ? undefined : m.sender_name,
-          text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: true,
-        })) } : c))
+        if (alive) {
+          const loaded = (first.messages || []).map(m => ({
+            id: m.id, from: m.sender_id === user.id ? 'me' : 'them', name: m.sender_id === user.id ? undefined : m.sender_name,
+            text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at),
+          }));
+          setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: loaded } : c));
+          loaded.filter(m => m.from === 'them' && !m.seen).forEach(m => api.markMessageSeen(mapped[0].id, m.id).then(({ expiresAt }) => {
+            setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: c.messages.map(item => item.id === m.id ? { ...item, seen: true, expiresAt: expiresAt || item.expiresAt } : item) } : c));
+          }).catch(() => {}));
+        }
       }
     }).catch(error => { if (alive) setChatError(error.message) })
       .finally(() => { if (alive) setChatLoading(false) })
@@ -141,7 +167,7 @@ function AuthenticatedApp() {
     return () => { alive = false; clearTimeout(timer) }
   }, [newChatOpen, newChatQuery])
   const active = chats.find(c => c.id === activeId) || chats[0]
-  const filtered = useMemo(() => chats.filter(c => c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase())), [chats, query])
+  const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : !c.restricted) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
   const setActive = async (id) => {
     setActiveId(id)
     setMobileChat(true)
@@ -151,11 +177,15 @@ function AuthenticatedApp() {
     if (selected?.messages?.length) return
     try {
       const { messages = [] } = await api.messages(id)
-      setChats(prev => prev.map(c => c.id === id ? { ...c, messages: messages.map(m => ({
+      const loaded = messages.map(m => ({
         id: m.id, from: m.sender_id === user.id ? 'me' : 'them',
         name: m.sender_id === user.id ? undefined : m.sender_name, text: m.body,
-        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: true,
-      })) } : c))
+        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at),
+      }))
+      setChats(prev => prev.map(c => c.id === id ? { ...c, messages: loaded } : c))
+      loaded.filter(m => m.from === 'them' && !m.seen).forEach(m => api.markMessageSeen(id, m.id).then(({ expiresAt }) => {
+        setChats(prev => prev.map(c => c.id === id ? { ...c, messages: c.messages.map(item => item.id === m.id ? { ...item, seen: true, expiresAt: expiresAt || item.expiresAt } : item) } : c))
+      }).catch(() => {}))
     } catch (error) { setChatError(error.message) }
   }
 
@@ -301,8 +331,25 @@ function AuthenticatedApp() {
             return
           }
           if (payload.type === 'presence') { setChats(prev => prev.map(chat => chat.id === active.id && !chat.group ? { ...chat, online: payload.online } : chat)); return }
+          if (payload.type === 'message-seen' && payload.messageId) {
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, seen: true } : item) } : chat));
+            return
+          }
+          if (payload.type === 'secret-expiry' && payload.messageId) {
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, expiresAt: payload.expiresAt } : item) } : chat));
+            return
+          }
+          if (payload.type === 'message-deleted' && payload.messageId) {
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: payload.forEveryone ? chat.messages.map(item => item.id === payload.messageId ? { ...item, text: "This message was deleted", deleted: true } : item) : chat.messages.filter(item => item.id !== payload.messageId) } : chat));
+            return
+          }
           if (payload.type !== 'message' || !payload.message) return
           const incoming = payload.message
+          if (incoming.sender_id !== user.id) {
+            api.markMessageSeen(active.id, incoming.id).then(({ expiresAt }) => {
+              if (expiresAt) setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === incoming.id ? { ...item, expiresAt } : item) } : chat));
+            }).catch(() => {});
+          }
           setChats(prev => prev.map(chat => {
             if (chat.id !== active.id || chat.messages.some(item => item.id === incoming.id)) return chat
             return { ...chat, preview: incoming.body, time: 'Now', messages: [...chat.messages, {
@@ -446,6 +493,36 @@ function AuthenticatedApp() {
     finally { setGroupActionLoading(false) }
   }
 
+
+  const openChatActions = async () => {
+    if (!active) return;
+    const choice = window.prompt("1 Archive/unarchive\n2 Restrict/unrestrict\n3 Secret chat on/off\n4 Block/unblock person\n5 Delete entire chat");
+    try {
+      if (choice === "1" || choice === "2" || choice === "3") {
+        const key = choice === "1" ? "archived" : choice === "2" ? "restricted" : "secretEnabled";
+        const value = !active[key === "secretEnabled" ? "secretEnabled" : key];
+        await api.updateConversationSettings(active.id, { [key]: value });
+        setChats(prev => prev.map(c => c.id === active.id ? { ...c, [key]: value } : c));
+        if (choice === "1" && value) { setActiveId(null); setMobileChat(false); }
+      } else if (choice === "4" && active.peerId && !active.group) {
+        if (active.blocked) await api.unblockUser(active.peerId);
+        else if (window.confirm("Block this person? They will not be able to send messages to you, and you cannot send messages to them.")) await api.blockUser(active.peerId);
+        setChats(prev => prev.map(c => c.id === active.id ? { ...c, blocked: !c.blocked } : c));
+      } else if (choice === "5" && window.confirm("Delete this chat from your Inbox only?")) {
+        await api.deleteChat(active.id);
+        setChats(prev => prev.filter(c => c.id !== active.id)); setActiveId(null); setMobileChat(false);
+      }
+    } catch (error) { setChatError(error.message); }
+  };
+  const deleteOneMessage = async (message) => {
+    const choice = window.prompt("1 Delete for me\n2 Delete for everyone (sender only)");
+    if (choice !== "1" && choice !== "2") return;
+    try {
+      await api.deleteMessage(active.id, message.id, choice === "2");
+      setChats(prev => prev.map(c => c.id === active.id ? { ...c, messages: choice === "2" ? c.messages.map(m => m.id === message.id ? { ...m, text: "This message was deleted", deleted: true } : m) : c.messages.filter(m => m.id !== message.id) } : c));
+    } catch (error) { setChatError(error.message); }
+  };
+
   const refreshConversations = async () => {
     try {
       const { conversations = [] } = await api.conversations();
@@ -458,7 +535,7 @@ function AuthenticatedApp() {
           avatar: (name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
           color: existing?.color || ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
           online: existing?.online || false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-          unread: existing?.unread || 0, group: Boolean(c.is_group), role: c.my_role || 'member', preview: c.last_message || 'Start a conversation',
+          unread: existing?.unread || 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: c.last_message || 'Start a conversation',
           messages: existing?.messages || [],
         };
       }));
@@ -529,7 +606,7 @@ function AuthenticatedApp() {
           <button className="icon-button new-chat" title="New message" onClick={() => setNewChatOpen(true)}><Plus /></button>
         </header>
         <div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search conversations..." /><kbd>⌘ K</kbd></div>
-        <div className="inbox-tabs"><button className="active">All <span>{chats.length}</span></button><button>Unread</button><button>Groups</button></div>
+        <div className="inbox-tabs"><button className={tab === "chats" ? "active" : ""} onClick={() => setTab("chats")}>Inbox</button><button className={tab === "archive" ? "active" : ""} onClick={() => setTab("archive")}>Archive</button><button className={tab === "restricted" ? "active" : ""} onClick={() => setTab("restricted")}>Restricted</button><button className={tab === "groups" ? "active" : ""} onClick={() => setTab("groups")}>Groups</button></div>
         <div className="conversation-list">
           <div className="section-label">YOUR CONVERSATIONS <MessageCircle size={12}/></div>
           {chatLoading && <div className="empty-search">Loading your conversations…</div>}
@@ -544,16 +621,16 @@ function AuthenticatedApp() {
           <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
           {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
           <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
-          <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className="icon-button" title="More"><MoreHorizontal/></button></div>
+          <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className="icon-button" title="Conversation settings" onClick={openChatActions}><MoreHorizontal/></button></div>
         </header>
         <div className="chat-scroll">
           {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
           <div className="date-divider"><span>TODAY</span></div>
           {remoteTyping && <div className="typing-indicator">{active?.name || "Someone"} is typing <span>•••</span></div>}
           <div className="message-stack">
-            {(active?.messages || []).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
+            {(active?.messages || []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > clockNow).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
               {m.from === 'them' && <div className="message-avatar">{m.name ? m.name[0] : active.avatar[0]}</div>}
-              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}</div></div>
+              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}<button type="button" className="message-delete" title="Delete message" onClick={() => deleteOneMessage(m)}>×</button></div></div>
             </div>)}
           </div>
           {chatError && <div className="chat-error">{chatError}</div>}
@@ -562,7 +639,27 @@ function AuthenticatedApp() {
           <div className="composer-tools"><button type="button" title="Attach file"><Paperclip/></button><button type="button" title="Send image"><Image/></button></div>
           <input value={message} onChange={e => { const value = e.target.value; setMessage(value); if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "typing", isTyping: Boolean(value.trim()) })) }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
           <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title="Voice message"><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
-          {showEmoji && <div className="emoji-popover">{['😀','😂','🥰','😍','🔥','✨','❤️','👍','🎉','🙏','👋','💯'].map(e => <button type="button" key={e} onClick={() => {setMessage(v => v + e); setShowEmoji(false)}}>{e}</button>)}</div>}
+          {showEmoji && <section className="emoji-picker" aria-label="Emoji picker">
+            <div className="emoji-picker-top"><strong>Emoji</strong><button type="button" className="emoji-close" onClick={() => setShowEmoji(false)} aria-label="Close emoji picker">×</button></div>
+            <input className="emoji-search" value={emojiSearch} onKeyDown={e => { if (e.key === "Enter") e.preventDefault() }} onChange={e => setEmojiSearch(e.target.value)} placeholder="Search emoji or category…" aria-label="Search emoji" />
+            <div className="emoji-categories">
+              {['Smileys','People','Animals','Nature','Food','Travel','Activities','Objects','Symbols','Flags','Recent','Favorites'].map(category => <button type="button" key={category} className={emojiCategory === category ? 'active' : ''} onClick={() => {setEmojiCategory(category); setEmojiSearch('')}}>{category}</button>)}
+            </div>
+            <div className="emoji-grid">
+              {(emojiSearch.trim()
+                ? Object.entries(emojiCategories).filter(([category]) => category.toLowerCase().includes(emojiSearch.trim().toLowerCase())).flatMap(([, list]) => list.split(' '))
+                    .concat(Object.values(emojiCategories).flatMap(list => list.split(' ')).filter(emoji => emoji.includes(emojiSearch.trim())))
+                : emojiCategory === 'Recent' ? recentEmojis
+                : emojiCategory === 'Favorites' ? favoriteEmojis
+                : (emojiCategories[emojiCategory] || '').split(' ')
+              ).filter((emoji, index, all) => emoji && all.indexOf(emoji) === index).map(emoji => <div className="emoji-cell" key={emoji}>
+                <button type="button" className="emoji-choice" title={emoji} onClick={() => {setMessage(value => value + emoji); setRecentEmojis(previous => {const next = [emoji, ...previous.filter(item => item !== emoji)].slice(0, 32); localStorage.setItem('ontors-recent-emojis', JSON.stringify(next)); return next})}}>{emoji}</button>
+                <button type="button" className={favoriteEmojis.includes(emoji) ? 'emoji-favorite saved' : 'emoji-favorite'} title={favoriteEmojis.includes(emoji) ? 'Remove favorite' : 'Add favorite'} onClick={() => setFavoriteEmojis(previous => {const next = previous.includes(emoji) ? previous.filter(item => item !== emoji) : [...previous, emoji]; localStorage.setItem('ontors-favorite-emojis', JSON.stringify(next)); return next})}>★</button>
+              </div>)}
+              {emojiCategory === 'Favorites' && !favoriteEmojis.length && !emojiSearch && <p className="emoji-empty">Tap ★ on any emoji to save it here.</p>}
+              {emojiCategory === 'Recent' && !recentEmojis.length && !emojiSearch && <p className="emoji-empty">Your recently used emoji will appear here.</p>}
+            </div>
+          </section>}
         </form>
         <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
       </main>

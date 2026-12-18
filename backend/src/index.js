@@ -1,6 +1,7 @@
 const SESSION_COOKIE = "ontors_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const PASSWORD_ITERATIONS = 310000;
+const DUMMY_PASSWORD_SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -47,6 +48,15 @@ function toBase64(bytes) {
 
 function fromBase64(value) {
   return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+
+function isBase64Bytes(value, length) {
+  if (typeof value !== "string" || value.length !== Math.ceil(length / 3) * 4) return false;
+  try {
+    return fromBase64(value).length === length;
+  } catch {
+    return false;
+  }
 }
 
 async function sha256(value) {
@@ -109,13 +119,21 @@ async function listConversations(userId, env) {
   return env.DB.prepare(
     `SELECT c.id, c.title, c.is_group, c.created_at, mine.role AS my_role,
        (SELECT u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_name,
-       (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,\n       (SELECT u.phone FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_phone,
+       (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,
+       (SELECT u.phone FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_phone,
+       (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_id,
+       CASE WHEN c.is_group = 0 THEN COALESCE((SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ? AND ub.blocked_id = (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1)), 0) ELSE 0 END AS is_blocked,
        (SELECT recent.body FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message,
-       (SELECT recent.created_at FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message_at
+       (SELECT recent.created_at FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message_at,
+       COALESCE(settings.archived_at IS NOT NULL, 0) AS is_archived,
+       COALESCE(settings.restricted_at IS NOT NULL, 0) AS is_restricted,
+       COALESCE(settings.secret_enabled, 0) AS secret_enabled
      FROM conversations c
      JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
+     LEFT JOIN conversation_user_settings settings ON settings.conversation_id = c.id AND settings.user_id = ?
+     WHERE COALESCE(settings.deleted_at, '') = ''
      ORDER BY COALESCE(last_message_at, c.created_at) DESC LIMIT 100`,
-  ).bind(userId, userId, userId, userId).all();
+  ).bind(userId, userId, userId, userId, userId, userId, userId, userId).all();
 }
 
 async function readBody(request) {
@@ -160,40 +178,34 @@ async function handle(request, env) {
     const rawPhone = String(body.phone || "").trim().replace(/[\s()-]/g, "");
     const phone = rawPhone ? (rawPhone.startsWith("+") ? rawPhone : rawPhone.startsWith("01") ? "+88" + rawPhone : rawPhone) : null;
     const password = String(body.password || "");
+    const passwordHashInput = String(body.passwordHash || "");
+    const passwordSaltInput = String(body.passwordSalt || "");
+    const hasClientPassword = Boolean(passwordHashInput || passwordSaltInput);
     if (displayName.length < 2 || displayName.length > 60) return json({ error: "Name must be 2–60 characters." }, 400);
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
     if (phone && !/^\+8801[3-9]\d{8}$/.test(phone)) return json({ error: "Enter a valid Bangladesh mobile number, e.g. 01712345678." }, 400);
-    if (password.length < 6 || password.length > 128) return json({ error: "Password must be at least 6 characters (maximum 128)." }, 400);
-    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return json({ error: "Email verification is not configured yet. Please try again later." }, 503);
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const passwordSalt = toBase64(salt);
-    const passwordHash = await derivePassword(password, salt);
-    const userId = randomId();
-    try {
-      await env.DB.prepare("INSERT INTO users (id, display_name, email, phone, password_hash, password_salt) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(userId, displayName, email, phone, passwordHash, passwordSalt).run();
-    } catch { return json({ error: "An account with this email or mobile number may already exist." }, 409); }
-    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
-    const codeHash = await sha256(userId + ":" + code);
-    const now = new Date().toISOString();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-    await env.DB.prepare("INSERT INTO email_verification_codes (user_id, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)")
-      .bind(userId, codeHash, expiresAt, now).run();
-    try {
-      const mail = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { "authorization": "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
-        body: JSON.stringify({
-          from: env.EMAIL_FROM, to: [email], subject: "Verify your ONTORS Messenger email",
-          html: "<div style='font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;color:#172033'><h2>Verify your email</h2><p>Use this one-time code to finish creating your ONTORS Messenger account:</p><div style='font-size:32px;font-weight:700;letter-spacing:8px;padding:18px;background:#f1f4ff;border-radius:12px;text-align:center'>" + code + "</div><p>This code expires in 10 minutes. If you did not request this, ignore this email.</p></div>"
-        })
-      });
-      if (!mail.ok) throw new Error("Email provider rejected message");
-    } catch {
-      await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
-      return json({ error: "We could not send the verification email. Check the email address and try again." }, 502);
+    if (hasClientPassword && (!isBase64Bytes(passwordHashInput, 32) || !isBase64Bytes(passwordSaltInput, 16))) {
+      return json({ error: "Invalid password data." }, 400);
     }
-    return json({ verificationRequired: true, email }, 201);
+    if (!hasClientPassword && (password.length < 6 || password.length > 128)) {
+      return json({ error: "Password must be at least 6 characters (maximum 128)." }, 400);
+    }
+    let passwordHash = passwordHashInput;
+    let passwordSalt = passwordSaltInput;
+    if (!hasClientPassword) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      passwordSalt = toBase64(salt);
+      passwordHash = await derivePassword(password, salt);
+    }
+    const userId = randomId();
+    const verifiedAt = new Date().toISOString();
+    try {
+      await env.DB.prepare("INSERT INTO users (id, display_name, email, phone, password_hash, password_salt, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(userId, displayName, email, phone, passwordHash, passwordSalt, verifiedAt).run();
+    } catch { return json({ error: "An account with this email or mobile number may already exist." }, 409); }
+    await logAuthEvent(request, env, "register_success", userId, email);
+    const token = await createSession(userId, env);
+    return json({ user: { id: userId, displayName, email, phone, emailVerified: true } }, 201, { "set-cookie": sessionCookie(token) });
   }
 
   if (request.method === "POST" && url.pathname === "/api/auth/verify-email") {
@@ -243,12 +255,26 @@ async function handle(request, env) {
     return json({ sent: true });
   }
 
+  if (request.method === "POST" && url.pathname === "/api/auth/password-salt") {
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const email = String(body.email || "").trim().toLowerCase();
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return json({ error: "Enter a valid email address." }, 400);
+    }
+    const row = await env.DB.prepare("SELECT password_salt FROM users WHERE email = ? LIMIT 1").bind(email).first();
+    return json({ salt: row?.password_salt || DUMMY_PASSWORD_SALT });
+  }
+
   if (request.method === "POST" && url.pathname === "/api/auth/login") {
     let body;
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
-    if (!email || password.length < 6 || password.length > 128) return json({ error: "Enter your email and a password of at least 6 characters." }, 400);
+    const passwordHashInput = String(body.passwordHash || "");
+    if (!email || (passwordHashInput ? !isBase64Bytes(passwordHashInput, 32) : password.length < 6 || password.length > 128)) {
+      return json({ error: "Enter your email and a password of at least 6 characters." }, 400);
+    }
     const row = await env.DB.prepare(
       "SELECT id, display_name, email, phone, email_verified_at, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
     ).bind(email).first();
@@ -256,11 +282,7 @@ async function handle(request, env) {
       await logAuthEvent(request, env, "login_failed", null, email);
       return json({ error: "Email or password is incorrect." }, 401);
     }
-    if (!row.email_verified_at) {
-      await logAuthEvent(request, env, "login_unverified", row.id, email);
-      return json({ error: "Please verify your email before signing in." }, 403);
-    }
-    const candidate = await derivePassword(password, fromBase64(row.password_salt));
+    const candidate = passwordHashInput || await derivePassword(password, fromBase64(row.password_salt));
     if (candidate !== row.password_hash) {
       await logAuthEvent(request, env, "login_failed", row.id, email);
       return json({ error: "Email or password is incorrect." }, 401);
@@ -519,8 +541,97 @@ async function handle(request, env) {
       const user = await currentUser(request, env);
       if (!user || !await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
       headers.set("x-chat-user-id", user.id);
+      const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
+      if (privacy?.restricted_at) headers.set("x-chat-hide-presence", "1");
     }
     return env.CHAT_ROOMS.get(conversationId).fetch(new Request("https://chat-room/live", { headers }));
+  }
+
+
+  // Per-user conversation controls: archive, restrict, delete-chat, block.
+  const settingsMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/settings$/i);
+  if (settingsMatch && request.method === "PATCH") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = settingsMatch[1];
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const allowed = ["archived", "restricted", "secretEnabled"];
+    if (!allowed.some(key => Object.hasOwn(body, key))) return json({ error: "No supported setting supplied." }, 400);
+    await env.DB.prepare("INSERT OR IGNORE INTO conversation_user_settings (conversation_id,user_id) VALUES (?,?)").bind(conversationId,user.id).run();
+    const updates = [];
+    if (Object.hasOwn(body,"archived")) updates.push(["archived_at", body.archived ? new Date().toISOString() : null]);
+    if (Object.hasOwn(body,"restricted")) updates.push(["restricted_at", body.restricted ? new Date().toISOString() : null]);
+    if (Object.hasOwn(body,"secretEnabled")) updates.push(["secret_enabled", body.secretEnabled ? 1 : 0]);
+    for (const [column,value] of updates) await env.DB.prepare("UPDATE conversation_user_settings SET " + column + " = ? WHERE conversation_id = ? AND user_id = ?").bind(value,conversationId,user.id).run();
+    return json({ ok: true });
+  }
+
+  const blockMatch = url.pathname.match(/^\/api\/users\/([a-f0-9-]+)\/block$/i);
+  if (blockMatch && (request.method === "POST" || request.method === "DELETE")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const targetId = blockMatch[1];
+    if (targetId === user.id || !await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(targetId).first()) return json({ error: "User not found." }, 404);
+    if (request.method === "POST") await env.DB.prepare("INSERT OR IGNORE INTO user_blocks (blocker_id,blocked_id) VALUES (?,?)").bind(user.id,targetId).run();
+    else await env.DB.prepare("DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?").bind(user.id,targetId).run();
+    return json({ ok: true, blocked: request.method === "POST" });
+  }
+
+
+  const seenMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages\/([a-f0-9-]+)\/seen$/i);
+  if (seenMatch && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const [, conversationId, messageId] = seenMatch;
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    const message = await env.DB.prepare("SELECT sender_id FROM messages WHERE id = ? AND conversation_id = ?").bind(messageId,conversationId).first();
+    if (!message || message.sender_id === user.id) return json({ ok: true, expiresAt: null });
+    const secret = await env.DB.prepare("SELECT 1 AS enabled FROM conversation_user_settings WHERE conversation_id = ? AND secret_enabled = 1 LIMIT 1").bind(conversationId).first();
+    const now = new Date().toISOString();
+    const expiresAt = secret?.enabled ? new Date(Date.now()+60000).toISOString() : null;
+    await env.DB.prepare("UPDATE messages SET seen_at = COALESCE(seen_at, ?), expires_at = COALESCE(expires_at, ?) WHERE id = ?").bind(now,expiresAt,messageId).run();
+    const row = await env.DB.prepare("SELECT expires_at FROM messages WHERE id = ?").bind(messageId).first();
+    const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
+    if (!privacy?.restricted_at) {
+      try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-seen",messageId,userId:user.id})}); } catch {}
+    }
+    if (row?.expires_at && !privacy?.restricted_at) {
+      try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"secret-expiry",messageId,expiresAt:row.expires_at})}); } catch {}
+    }
+    return json({ ok: true, expiresAt: row?.expires_at || null });
+  }
+
+  const messageActionMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages\/([a-f0-9-]+)$/i);
+  if (messageActionMatch && request.method === "DELETE") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const [, conversationId, messageId] = messageActionMatch;
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const message = await env.DB.prepare("SELECT id,sender_id FROM messages WHERE id = ? AND conversation_id = ?").bind(messageId,conversationId).first();
+    if (!message) return json({ error: "Message not found." }, 404);
+    if (body.forEveryone === true) {
+      if (message.sender_id !== user.id) return json({ error: "Only the sender can delete this message for everyone." }, 403);
+      await env.DB.prepare("UPDATE messages SET deleted_at = ?, body = 'This message was deleted' WHERE id = ?").bind(new Date().toISOString(),messageId).run();
+    } else {
+      await env.DB.prepare("INSERT OR IGNORE INTO message_hidden_for (message_id,user_id) VALUES (?,?)").bind(messageId,user.id).run();
+    }
+    if (body.forEveryone === true) {
+      try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-deleted",messageId,forEveryone:true})}); } catch {}
+    }
+    return json({ ok: true });
+  }
+
+  const deleteChatMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/delete-chat$/i);
+  if (deleteChatMatch && request.method === "DELETE") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = deleteChatMatch[1];
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    await env.DB.prepare("INSERT OR IGNORE INTO conversation_user_settings (conversation_id,user_id) VALUES (?,?)").bind(conversationId,user.id).run();
+    await env.DB.prepare("UPDATE conversation_user_settings SET deleted_at = ? WHERE conversation_id = ? AND user_id = ?").bind(new Date().toISOString(),conversationId,user.id).run();
+    return json({ ok: true });
   }
 
   const messagesMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages$/i);
@@ -529,7 +640,25 @@ async function handle(request, env) {
     if (!user) return json({ error: "Please sign in." }, 401);
     const conversationId = messagesMatch[1];
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
-    const result = await env.DB.prepare("SELECT id, sender_id, sender_guest_id, sender_name, body, created_at FROM (SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name, m.body, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? UNION ALL SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id, gs.display_name AS sender_name, gm.body, gm.created_at FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id WHERE gm.conversation_id = ?) ORDER BY created_at DESC LIMIT 100").bind(conversationId, conversationId).all();
+    const now = new Date().toISOString();
+    await env.DB.prepare("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?").bind(conversationId, now).run();
+    const result = await env.DB.prepare(
+      `SELECT id, sender_id, sender_guest_id, sender_name, body, created_at, seen_at, expires_at, deleted_at
+       FROM (
+         SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name,
+           m.body, m.created_at, m.seen_at, m.expires_at, m.deleted_at
+         FROM messages m JOIN users u ON u.id = m.sender_id
+         WHERE m.conversation_id = ?
+           AND (m.expires_at IS NULL OR m.expires_at > ?)
+           AND NOT EXISTS (SELECT 1 FROM message_hidden_for h WHERE h.message_id = m.id AND h.user_id = ?)
+         UNION ALL
+         SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id,
+           gs.display_name AS sender_name, gm.body, gm.created_at,
+           NULL AS seen_at, NULL AS expires_at, NULL AS deleted_at
+         FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id
+         WHERE gm.conversation_id = ?
+       ) ORDER BY created_at DESC LIMIT 100`,
+    ).bind(conversationId, now, user.id, conversationId).all();
     return json({ messages: (result.results || []).reverse() });
   }
 
@@ -542,6 +671,11 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const messageBody = String(body.body || "").trim();
     if (!messageBody || messageBody.length > 5000) return json({ error: "Message must be 1–5000 characters." }, 400);
+    const peer = await env.DB.prepare("SELECT cm.user_id FROM conversation_members cm JOIN conversations c ON c.id = cm.conversation_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND c.is_group = 0 LIMIT 1").bind(conversationId,user.id).first();
+    if (peer) {
+      const blocked = await env.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1").bind(peer.user_id,user.id,user.id,peer.user_id).first();
+      if (blocked) return json({ error: "This conversation is unavailable because one participant has blocked the other." }, 403);
+    }
     const messageId = randomId();
     await env.DB.prepare(
       "INSERT INTO messages (id, conversation_id, sender_id, body) VALUES (?, ?, ?, ?)",
@@ -579,11 +713,12 @@ export class ChatRoom {
       const userId = request.headers.get("x-chat-user-id");
       const guestId = request.headers.get("x-chat-guest-id");
       const guestName = request.headers.get("x-chat-guest-name");
+      const hidePresence = request.headers.get("x-chat-hide-presence") === "1";
       if (!userId && !guestId) return new Response("Unauthorized", { status: 401 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ userId, guestId, guestName });
-      this.broadcast({ type: "presence", userId: userId || guestId, guestId: guestId || null, guestName: guestName || null, online: true });
+      pair[1].serializeAttachment({ userId, guestId, guestName, hidePresence });
+      if (!hidePresence) this.broadcast({ type: "presence", userId: userId || guestId, guestId: guestId || null, guestName: guestName || null, online: true });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     return new Response("Not found", { status: 404 });
@@ -654,13 +789,16 @@ export class ChatRoom {
   webSocketClose(socket) {
     const attachment = socket.deserializeAttachment();
     if (attachment?.activeCallId && attachment?.userId) this.broadcast({ type: "call-leave", callId: attachment.activeCallId, fromUserId: attachment.userId });
-    if (attachment?.userId || attachment?.guestId) this.broadcast({ type: "presence", userId: attachment.userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false });
+    if ((attachment?.userId || attachment?.guestId) && !attachment?.hidePresence) this.broadcast({ type: "presence", userId: attachment.userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false });
     try { socket.close(); } catch {}
   }
   webSocketError(socket) { try { socket.close(1011, "Socket error"); } catch {} }
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    await env.DB.prepare("DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?").bind(new Date().toISOString()).run();
+  },
   async fetch(request, env) {
     const origin = request.headers.get("origin");
     const origins = allowedOrigins(env);
@@ -676,7 +814,14 @@ export default {
       headers.set("x-content-type-options", "nosniff");
       headers.set("referrer-policy", "strict-origin-when-cross-origin");
       return new Response(response.body, { status: response.status, headers });
-    } catch {
+    } catch (error) {
+      // Keep the client response generic, but log the server-side cause for diagnosis.
+      console.error("[ONTORS API] Unhandled request error", {
+        method: request.method,
+        path: new URL(request.url).pathname,
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      });
       return json({ error: "Something went wrong. Please try again." }, 500, cors);
     }
   },

@@ -8,7 +8,7 @@ database_name = "ontors-messenger"
 database_id = "5c41e0a0-2ac5-4188-9b84-2cf1b35f3dde"
 
 [vars]
-FRONTEND_ORIGIN = "http://localhost:5173"
+FRONTEND_ORIGIN = "https://ontors-messenger.pages.dev,https://feature-temporary-no-email-o.ontors-messenger.pages.dev,http://localhost:5173"
 
 [[durable_objects.bindings]]
 name = "CHAT_ROOMS"
@@ -17,3 +17,6 @@ class_name = "ChatRoom"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ChatRoom"]
+
+[triggers]
+crons = ["* * * * *"]
