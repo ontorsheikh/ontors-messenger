@@ -29,7 +29,7 @@ export default function GuestRoom({ token }) {
       try {
         const payload = JSON.parse(event.data);
         if (payload.type === "message" && payload.message) {
-          const next = mapMessage(payload.message);
+          const next = mapMessage(payload.message, session.guest.id);
           setMessages(prev => prev.some(item => item.id === next.id) ? prev : [...prev, next]);
         }
       } catch { /* Ignore malformed events. */ }
@@ -60,7 +60,7 @@ export default function GuestRoom({ token }) {
     setSending(true); setError("");
     try {
       const { message } = await api.guestSendMessage(session.room.id, session.guestToken, text);
-      const next = mapMessage(message);
+      const next = mapMessage(message, session.guest.id);
       setMessages(prev => prev.some(item => item.id === next.id) ? prev : [...prev, next]);
       setDraft("");
     } catch (err) { setError(err.message); }
@@ -86,6 +86,6 @@ export default function GuestRoom({ token }) {
   </section></main>;
 }
 
-function mapMessage(message) {
-  return { id: message.id, name: message.sender_name || "Guest", mine: false, text: message.body, time: new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+function mapMessage(message, guestId) {
+  return { id: message.id, name: message.sender_name || "Member", mine: message.sender_guest_id === guestId, text: message.body, time: new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
 }
