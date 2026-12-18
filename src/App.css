@@ -82,3 +82,5 @@
 .guest-invite-item button{border:1px solid rgba(239,100,118,.3);border-radius:8px;padding:6px 9px;background:rgba(239,100,118,.08);color:#ef8491;font-size:9px}
 .guest-invite-item button:disabled{opacity:.4}
 .guest-invite-foot{margin:14px 0 0;color:var(--muted);font-size:9px;line-height:1.65}
+
+.inbox-footer-actions{display:flex;align-items:center;gap:10px}.inbox-footer-actions button{display:flex;align-items:center;gap:5px;border:0;background:none;color:var(--accent);font-size:10px;padding:5px 0}
