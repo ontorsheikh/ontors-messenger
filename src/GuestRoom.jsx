@@ -9,6 +9,7 @@ export default function GuestRoom({ token }) {
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem("ontors-guest-session") || "null"); } catch { return null; } })();
   const [displayName, setDisplayName] = useState(saved?.displayName || "");
   const [session, setSession] = useState(saved?.token === token ? saved : null);
+  const isGroup = session?.room?.type === "group";
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(false);
@@ -76,7 +77,7 @@ export default function GuestRoom({ token }) {
     <div className="guest-privacy"><LockKeyhole size={14}/> Access is limited to this invited conversation.</div>
   </form></main>;
 
-  return <main className="guest-page guest-chat-page"><section className="guest-chat">
+  return <main className="guest-page guest-chat-page"><section className={`guest-chat ${isGroup ? "guest-group-chat" : "guest-personal-chat"}`}>
     <header className="chat-header guest-chat-header">
       <div className="guest-brand-mini">O</div>
       <div className="chat-person guest-chat-person">
@@ -85,12 +86,12 @@ export default function GuestRoom({ token }) {
       </div>
       <span className="guest-badge">GUEST</span>
     </header>
-    <div className="guest-chat-info"><ShieldCheck size={15}/><span>{session.room.type === "group" ? "You can chat only in this invited group." : "Only you and the person who invited you can access this chat."}</span></div>
+    <div className="guest-chat-info"><ShieldCheck size={15}/><span>{isGroup ? "You can chat only in this invited group." : "Only you and the person who invited you can access this chat."}</span></div>
     <div className="chat-scroll guest-messages" ref={scrollRef}>
       <div className="conversation-intro guest-conversation-intro">
         <div className="avatar blue guest-room-avatar">O</div>
         <h2>{session.room.title}</h2>
-        <p>{session.room.type === "group" ? "Invited group conversation" : "Private invited conversation"}</p>
+        <p>{isGroup ? "Invited group conversation" : "Private one-to-one conversation"}</p>
         <span className="secure-label"><ShieldCheck size={13}/> Secure guest session</span>
       </div>
       <div className="date-divider"><span>TODAY</span></div>
@@ -98,7 +99,7 @@ export default function GuestRoom({ token }) {
         {messages.map(item => <div key={item.id} className={`message-row ${item.mine ? "outgoing" : "incoming"} guest-message-row`}>
           {!item.mine && <div className="message-avatar">{(item.name || "M").slice(0,1).toUpperCase()}</div>}
           <div className="message-content">
-            {item.name && !item.mine && <span className="sender-name">{item.name}</span>}
+            {isGroup && item.name && !item.mine && <span className="sender-name">{item.name}</span>}
             <div className="bubble">{item.text}</div>
             <div className="message-meta">{item.time}</div>
           </div>
