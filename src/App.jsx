@@ -80,13 +80,20 @@ function App() {
         id: c.id,
         name: c.title || c.peer_name || 'Direct conversation',
         handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
-        avatar: (c.title || c.peer_name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+        avatar: (c.title || c.peer_name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
         color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
         online: false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
         unread: 0, group: Boolean(c.is_group), preview: c.last_message || 'Start a conversation', messages: [],
       }))
       setChats(mapped)
       setActiveId(mapped[0]?.id || null)
+      if (mapped[0]) {
+        const first = await api.messages(mapped[0].id)
+        if (alive) setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: (first.messages || []).map(m => ({
+          id: m.id, from: m.sender_id === user.id ? 'me' : 'them', name: m.sender_id === user.id ? undefined : m.sender_name,
+          text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: true,
+        })) } : c))
+      }
     }).catch(error => { if (alive) setChatError(error.message) })
       .finally(() => { if (alive) setChatLoading(false) })
     return () => { alive = false }
@@ -158,7 +165,7 @@ function App() {
         <div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search conversations..." /><kbd>⌘ K</kbd></div>
         <div className="inbox-tabs"><button className="active">All <span>{chats.length}</span></button><button>Unread</button><button>Groups</button></div>
         <div className="conversation-list">
-          <div className="section-label">PINNED <Pin size={12}/></div>
+          <div className="section-label">YOUR CONVERSATIONS <MessageCircle size={12}/></div>
           {chatLoading && <div className="empty-search">Loading your conversations…</div>}
           {!chatLoading && filtered.map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} onClick={() => setActive(c.id)} />)}
           {!chatLoading && filtered.length === 0 && <div className="empty-search">{chatError || 'No conversations yet. Start a new chat to begin.'}</div>}
