@@ -1,4 +1,5 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8787").replace(/\/$/, "");
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? "" : "http://localhost:8787")).replace(/\/$/, "");
+const SOCKET_BASE = (API_BASE || window.location.origin).replace(/^http/, "ws");
 
 async function request(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, { ...options, credentials: "include", headers: { "content-type": "application/json", ...options.headers } });
@@ -29,5 +30,5 @@ export const api = {
   joinGuest: (token, displayName) => request("/api/guest/join", { method: "POST", body: JSON.stringify({ token, displayName }) }),
   guestMessages: (roomId, guestToken) => fetch(`${API_BASE}/api/guest/rooms/${roomId}/messages`, { headers: { authorization: `Bearer ${guestToken}` } }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not load messages."); return data; }),
   guestSendMessage: (roomId, guestToken, body) => fetch(`${API_BASE}/api/guest/rooms/${roomId}/messages`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${guestToken}` }, body: JSON.stringify({ body }) }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not send message."); return data; }),
-  guestLiveUrl: (roomId, guestToken) => `${API_BASE.replace(/^http/, "ws")}/api/conversations/${roomId}/live?guestToken=${encodeURIComponent(guestToken)}`,
+  guestLiveUrl: (roomId, guestToken) => `${SOCKET_BASE}/api/conversations/${roomId}/live?guestToken=${encodeURIComponent(guestToken)}`,
 };
