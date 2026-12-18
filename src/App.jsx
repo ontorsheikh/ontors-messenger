@@ -171,7 +171,7 @@ function AuthenticatedApp() {
   const createCallPeer = async (peerId, initiator) => {
     const current = callRef.current
     if (!current.stream || current.peers.has(peerId)) return
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] })
+    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun2.l.google.com:19302' }] })
     current.peers.set(peerId, pc)
     current.stream.getTracks().forEach(track => pc.addTrack(track, current.stream))
     pc.onicecandidate = event => { if (event.candidate) sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { candidate: event.candidate } }) }
@@ -247,6 +247,10 @@ function AuthenticatedApp() {
   }
   const startGroupCall = async mode => {
     if (!active?.group || callRef.current.callId) return
+    if (socketRef.current?.readyState !== WebSocket.OPEN) {
+      setChatError('Connecting to the group chat. Please try the call again in a moment.')
+      return
+    }
     const maximum = mode === 'video' ? 8 : 12
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' })
