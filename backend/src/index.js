@@ -14,7 +14,7 @@ function corsHeaders(origin) {
     "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
     "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    "access-control-allow-headers": "content-type",
+    "access-control-allow-headers": "content-type, authorization",
     "vary": "Origin",
   };
 }
@@ -26,6 +26,17 @@ function allowedOrigins(env) {
 
 function randomId() {
   return crypto.randomUUID();
+}
+
+function randomToken() {
+  return toBase64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+async function guestSession(request, env, conversationId) {
+  const authorization = request.headers.get("authorization") || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (!token) return null;
+  return env.DB.prepare("SELECT gs.id, gs.conversation_id, gs.display_name, gs.expires_at, gs.invite_id FROM guest_sessions gs JOIN guest_invites gi ON gi.id = gs.invite_id WHERE gs.token_hash = ? AND gs.conversation_id = ? AND gs.expires_at > ? AND gi.revoked_at IS NULL AND (gi.expires_at IS NULL OR gi.expires_at > ?) LIMIT 1").bind(await sha256(token), conversationId, new Date().toISOString(), new Date().toISOString()).first();
 }
 
 function toBase64(bytes) {
@@ -96,11 +107,11 @@ async function requireMembership(env, conversationId, userId) {
 
 async function listConversations(userId, env) {
   return env.DB.prepare(
-    `SELECT c.id, c.title, c.is_group, c.created_at,
+    `SELECT c.id, c.title, c.is_group, c.created_at, mine.role AS my_role,
        (SELECT u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_name,
        (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,\n       (SELECT u.phone FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_phone,
-       (SELECT m.body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,
-       (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message_at
+       (SELECT recent.body FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message,
+       (SELECT recent.created_at FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message_at
      FROM conversations c
      JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
      ORDER BY COALESCE(last_message_at, c.created_at) DESC LIMIT 100`,
@@ -272,6 +283,113 @@ async function handle(request, env) {
 
 
 
+
+  if (request.method === "POST" && url.pathname === "/api/guest/invites") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in to create an invite." }, 401);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const type = body.type === "group" ? "group" : body.type === "private" ? "private" : "";
+    if (!type) return json({ error: "Choose a group or private invite." }, 400);
+    const expiresHours = body.expiresHours === 0 ? 0 : [1, 24, 168].includes(Number(body.expiresHours)) ? Number(body.expiresHours) : 24;
+    let conversationId = String(body.conversationId || "");
+    let title = "";
+    if (type === "group") {
+      if (!conversationId) return json({ error: "Choose a group." }, 400);
+      const group = await env.DB.prepare("SELECT id, title, is_group FROM conversations WHERE id = ?").bind(conversationId).first();
+      if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found or you are not a member." }, 404);
+      const inviterRole = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+      if (inviterRole?.role !== "admin") return json({ error: "Only group admins can create group guest invite links." }, 403);
+      title = group.title || "Group chat";
+    } else {
+      conversationId = randomId();
+      title = "Private guest chat";
+      // Invite anchor only; each joining guest receives a separate private room.
+      await env.DB.prepare("INSERT INTO conversations (id, title, is_group, created_by) VALUES (?, ?, 0, ?)").bind(conversationId, title, user.id).run();
+    }
+    const token = randomToken();
+    const inviteId = randomId();
+    const expiresAt = expiresHours ? new Date(Date.now() + expiresHours * 3600000).toISOString() : null;
+    await env.DB.prepare("INSERT INTO guest_invites (id, conversation_id, invite_type, created_by, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(inviteId, conversationId, type, user.id, await sha256(token), expiresAt).run();
+    return json({ invite: { id: inviteId, type, conversationId, title, expiresAt, url: (allowedOrigins(env)[0] || url.origin) + "/guest/" + token } }, 201);
+  }
+
+  if (request.method === "GET" && url.pathname === "/api/guest/invites") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const result = await env.DB.prepare("SELECT gi.id, gi.conversation_id AS conversationId, gi.invite_type AS type, gi.expires_at AS expiresAt, gi.revoked_at AS revokedAt, gi.created_at AS createdAt, c.title FROM guest_invites gi JOIN conversations c ON c.id = gi.conversation_id WHERE gi.created_by = ? ORDER BY gi.created_at DESC LIMIT 100").bind(user.id).all();
+    return json({ invites: result.results || [] });
+  }
+
+  const revokeInviteMatch = url.pathname.match(/^\/api\/guest\/invites\/([a-f0-9-]+)$/i);
+  if (revokeInviteMatch && request.method === "DELETE") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const result = await env.DB.prepare("UPDATE guest_invites SET revoked_at = ? WHERE id = ? AND created_by = ? AND revoked_at IS NULL")
+      .bind(new Date().toISOString(), revokeInviteMatch[1], user.id).run();
+    if (!result.meta?.changes) return json({ error: "Invite not found or already revoked." }, 404);
+    return json({ ok: true });
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/guest/join") {
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const token = String(body.token || "").trim();
+    const displayName = String(body.displayName || "").trim();
+    if (!token || token.length > 128) return json({ error: "Invalid invite link." }, 400);
+    if (displayName.length < 2 || displayName.length > 40) return json({ error: "Guest name must be 2–40 characters." }, 400);
+    const invite = await env.DB.prepare("SELECT gi.id, gi.conversation_id, gi.invite_type, gi.expires_at, gi.created_by AS host_user_id, c.title, c.is_group, u.display_name AS host_name FROM guest_invites gi JOIN conversations c ON c.id = gi.conversation_id JOIN users u ON u.id = gi.created_by WHERE gi.token_hash = ? AND gi.revoked_at IS NULL AND (gi.expires_at IS NULL OR gi.expires_at > ?) LIMIT 1")
+      .bind(await sha256(token), new Date().toISOString()).first();
+    if (!invite) return json({ error: "This invite link is invalid, expired, or revoked." }, 404);
+    if (invite.invite_type === "group" && !invite.is_group) return json({ error: "This group invite is no longer valid." }, 410);
+    const guestToken = randomToken();
+    const guestId = randomId();
+    const roomConversationId = invite.invite_type === "private" ? randomId() : invite.conversation_id;
+    const guestExpiresAt = new Date(Math.min(Date.now() + 86400000, invite.expires_at ? Date.parse(invite.expires_at) : Infinity)).toISOString();
+    if (invite.invite_type === "private") {
+      const roomTitle = "Guest: " + displayName;
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO conversations (id, title, is_group, created_by) VALUES (?, ?, 0, ?)").bind(roomConversationId, roomTitle, invite.host_user_id),
+        env.DB.prepare("INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'admin')").bind(roomConversationId, invite.host_user_id),
+      ]);
+    }
+    await env.DB.prepare("INSERT INTO guest_sessions (id, invite_id, conversation_id, display_name, token_hash, expires_at) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(guestId, invite.id, roomConversationId, displayName, await sha256(guestToken), guestExpiresAt).run();
+    const roomTitle = invite.invite_type === "private" ? "Private chat with " + invite.host_name : (invite.title || "Group chat");
+    return json({ guestToken, guest: { id: guestId, displayName }, room: { id: roomConversationId, type: invite.invite_type, title: roomTitle, hostName: invite.host_name }, expiresAt: guestExpiresAt }, 201);
+
+  }
+
+  const guestMessagesMatch = url.pathname.match(/^\/api\/guest\/rooms\/([a-f0-9-]+)\/messages$/i);
+  if (guestMessagesMatch && request.method === "GET") {
+    const session = await guestSession(request, env, guestMessagesMatch[1]);
+    if (!session) return json({ error: "Guest session expired. Open the invite link again." }, 401);
+    const result = await env.DB.prepare("SELECT id, sender_id, sender_guest_id, sender_name, body, created_at FROM (SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name, m.body, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? UNION ALL SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id, gs.display_name AS sender_name, gm.body, gm.created_at FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id WHERE gm.conversation_id = ?) ORDER BY created_at DESC LIMIT 100")
+      .bind(session.conversation_id, session.conversation_id).all();
+    return json({ messages: (result.results || []).reverse() });
+  }
+
+  if (guestMessagesMatch && request.method === "POST") {
+    const session = await guestSession(request, env, guestMessagesMatch[1]);
+    if (!session) return json({ error: "Guest session expired. Open the invite link again." }, 401);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const messageBody = String(body.body || "").trim();
+    if (!messageBody || messageBody.length > 5000) return json({ error: "Message must be 1–5000 characters." }, 400);
+    const previous = await env.DB.prepare("SELECT last_message_at FROM guest_sessions WHERE id = ?").bind(session.id).first();
+    if (previous?.last_message_at && Date.now() - Date.parse(previous.last_message_at) < 800) return json({ error: "Please wait before sending another message." }, 429);
+    const messageId = randomId();
+    const createdAt = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO guest_messages (id, conversation_id, guest_id, body, created_at) VALUES (?, ?, ?, ?, ?)").bind(messageId, session.conversation_id, session.id, messageBody, createdAt),
+      env.DB.prepare("UPDATE guest_sessions SET last_message_at = ? WHERE id = ?").bind(createdAt, session.id),
+    ]);
+    const created = { id: messageId, sender_id: null, sender_guest_id: session.id, sender_name: session.display_name, body: messageBody, created_at: createdAt };
+    try { await env.CHAT_ROOMS.get(session.conversation_id).fetch("https://chat-room/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "message", message: created }) }); } catch { /* Stored message remains available on refresh. */ }
+    return json({ message: created }, 201);
+  }
+
   if (request.method === "GET" && url.pathname === "/api/users/search") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
@@ -300,8 +418,9 @@ async function handle(request, env) {
     const isGroup = Boolean(body.isGroup);
     const rawIds = Array.isArray(body.participantIds) ? body.participantIds : [];
     const participantIds = [...new Set([user.id, ...rawIds.map(String)])];
-    if (participantIds.length < 2 || participantIds.length > 50) {
-      return json({ error: "A conversation needs 2–50 participants." }, 400);
+    const maximumParticipants = isGroup ? 500 : 2;
+    if (participantIds.length < 2 || participantIds.length > maximumParticipants) {
+      return json({ error: isGroup ? "A group can have 2–500 members, including its creator." : "A direct conversation must have exactly two participants." }, 400);
     }
     const placeholders = participantIds.map(() => "?").join(",");
     const found = await env.DB.prepare(
@@ -351,6 +470,25 @@ async function handle(request, env) {
     return json({ ok: true, title });
   }
 
+  const memberRoleMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/members\/([a-f0-9-]+)\/role$/i);
+  if (memberRoleMatch && request.method === "PATCH") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const [, conversationId, targetUserId] = memberRoleMatch;
+    const group = await env.DB.prepare("SELECT is_group, created_by FROM conversations WHERE id = ?").bind(conversationId).first();
+    if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found." }, 404);
+    const actor = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+    if (actor?.role !== "admin") return json({ error: "Only group admins can manage roles." }, 403);
+    if (targetUserId === group.created_by) return json({ error: "The group creator must remain an admin." }, 400);
+    if (!await requireMembership(env, conversationId, targetUserId)) return json({ error: "Member not found." }, 404);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const role = body.role === "admin" ? "admin" : body.role === "member" ? "member" : "";
+    if (!role) return json({ error: "Choose admin or member role." }, 400);
+    await env.DB.prepare("UPDATE conversation_members SET role = ? WHERE conversation_id = ? AND user_id = ?").bind(role, conversationId, targetUserId).run();
+    return json({ ok: true, userId: targetUserId, role });
+  }
+
   const removeMemberMatch = url.pathname.match(new RegExp("^/api/conversations/([a-f0-9-]+)/members/([a-f0-9-]+)$", "i"));
   if (removeMemberMatch && request.method === "DELETE") {
     const user = await currentUser(request, env);
@@ -367,13 +505,21 @@ async function handle(request, env) {
   }
   const liveMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/live$/i);
   if (liveMatch && request.method === "GET") {
-    const user = await currentUser(request, env);
-    if (!user) return json({ error: "Please sign in." }, 401);
     const conversationId = liveMatch[1];
-    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "WebSocket upgrade required." }, 426);
     const headers = new Headers(request.headers);
-    headers.set("x-chat-user-id", user.id);
+    const guestToken = url.searchParams.get("guestToken") || "";
+    if (guestToken) {
+      const guestRequest = new Request(request.url, { headers: { authorization: "Bearer " + guestToken } });
+      const guest = await guestSession(guestRequest, env, conversationId);
+      if (!guest) return json({ error: "Guest session expired or invite revoked." }, 401);
+      headers.set("x-chat-guest-id", guest.id);
+      headers.set("x-chat-guest-name", guest.display_name);
+    } else {
+      const user = await currentUser(request, env);
+      if (!user || !await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+      headers.set("x-chat-user-id", user.id);
+    }
     return env.CHAT_ROOMS.get(conversationId).fetch(new Request("https://chat-room/live", { headers }));
   }
 
@@ -383,11 +529,7 @@ async function handle(request, env) {
     if (!user) return json({ error: "Please sign in." }, 401);
     const conversationId = messagesMatch[1];
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
-    const result = await env.DB.prepare(
-      `SELECT m.id, m.sender_id, u.display_name AS sender_name, m.body, m.created_at
-       FROM messages m JOIN users u ON u.id = m.sender_id
-       WHERE m.conversation_id = ? ORDER BY m.created_at DESC LIMIT 100`,
-    ).bind(conversationId).all();
+    const result = await env.DB.prepare("SELECT id, sender_id, sender_guest_id, sender_name, body, created_at FROM (SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name, m.body, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? UNION ALL SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id, gs.display_name AS sender_name, gm.body, gm.created_at FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id WHERE gm.conversation_id = ?) ORDER BY created_at DESC LIMIT 100").bind(conversationId, conversationId).all();
     return json({ messages: (result.results || []).reverse() });
   }
 
@@ -435,28 +577,84 @@ export class ChatRoom {
     if (url.pathname === "/broadcast" && request.method === "POST") { this.broadcast(await request.json()); return new Response("ok"); }
     if (url.pathname === "/live" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       const userId = request.headers.get("x-chat-user-id");
-      if (!userId) return new Response("Unauthorized", { status: 401 });
+      const guestId = request.headers.get("x-chat-guest-id");
+      const guestName = request.headers.get("x-chat-guest-name");
+      if (!userId && !guestId) return new Response("Unauthorized", { status: 401 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ userId });
-      this.broadcast({ type: "presence", userId, online: true });
+      pair[1].serializeAttachment({ userId, guestId, guestName });
+      this.broadcast({ type: "presence", userId: userId || guestId, guestId: guestId || null, guestName: guestName || null, online: true });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     return new Response("Not found", { status: 404 });
   }
   webSocketMessage(socket, message) {
     if (message === "ping") { try { socket.send("pong"); } catch {} return; }
-    if (typeof message !== "string" || message.length > 512) return;
+    if (typeof message !== "string" || message.length > 65536) return;
     try {
       const payload = JSON.parse(message);
-      if (payload.type !== "typing" || typeof payload.isTyping !== "boolean") return;
       const attachment = socket.deserializeAttachment();
-      if (attachment?.userId) this.broadcast({ type: "typing", userId: attachment.userId, isTyping: payload.isTyping }, socket);
+      if (!attachment?.userId) return; // Guests cannot start or join calls.
+      if (payload.type === "typing" && typeof payload.isTyping === "boolean") {
+        this.broadcast({ type: "typing", userId: attachment.userId, isTyping: payload.isTyping }, socket);
+        return;
+      }
+      const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
+      if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
+      if (payload.type === "call-join") {
+        const activeSockets = this.ctx.getWebSockets().filter((candidate) => {
+          try { return candidate !== socket && candidate.deserializeAttachment()?.activeCallId === payload.callId; } catch { return false; }
+        });
+        const existingCallMode = activeSockets.map(candidate => {
+          try { return candidate.deserializeAttachment()?.activeCallMode; } catch { return null; }
+        }).find(Boolean);
+        const callMode = existingCallMode || (payload.mode === "video" ? "video" : "audio");
+        const maximum = callMode === "video" ? 8 : 12;
+        if (activeSockets.length >= maximum) {
+          socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "This call has reached its participant limit." }));
+          return;
+        }
+        attachment.activeCallId = payload.callId;
+        attachment.activeCallMode = callMode;
+        socket.serializeAttachment(attachment);
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), mode: attachment.activeCallMode }, socket);
+        return;
+      }
+      if (payload.type === "call-signal") {
+        if (typeof payload.toUserId !== "string" || !payload.signal || typeof payload.signal !== "object") return;
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, signal: payload.signal }, socket);
+        return;
+      }
+      if (payload.type === "call-peer" && typeof payload.toUserId !== "string") return;
+      if (payload.type === "call-peer") {
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40) }, socket);
+        return;
+      }
+      if (payload.type === "call-leave" || payload.type === "call-end") {
+        if (payload.type === "call-end") {
+          for (const candidate of this.ctx.getWebSockets()) {
+            try {
+              const item = candidate.deserializeAttachment();
+              if (item?.activeCallId === payload.callId) { delete item.activeCallId; delete item.activeCallMode; candidate.serializeAttachment(item); }
+            } catch {}
+          }
+        } else {
+          delete attachment.activeCallId; delete attachment.activeCallMode; socket.serializeAttachment(attachment);
+        }
+      }
+      this.broadcast({
+        type: payload.type,
+        callId: payload.callId,
+        fromUserId: attachment.userId,
+        displayName: String(payload.displayName || "").slice(0, 40),
+        mode: payload.mode === "video" ? "video" : "audio",
+      }, socket);
     } catch {}
   }
   webSocketClose(socket) {
     const attachment = socket.deserializeAttachment();
-    if (attachment?.userId) this.broadcast({ type: "presence", userId: attachment.userId, online: false });
+    if (attachment?.activeCallId && attachment?.userId) this.broadcast({ type: "call-leave", callId: attachment.activeCallId, fromUserId: attachment.userId });
+    if (attachment?.userId || attachment?.guestId) this.broadcast({ type: "presence", userId: attachment.userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false });
     try { socket.close(); } catch {}
   }
   webSocketError(socket) { try { socket.close(1011, "Socket error"); } catch {} }

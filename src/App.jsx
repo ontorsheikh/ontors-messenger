@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AuthScreen from './AuthScreen.jsx'
+import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
 import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
-  LogOut, UserRound, X, Sparkles, Circle, ChevronDown
+  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw
 } from 'lucide-react'
 import './App.css'
 
@@ -47,7 +48,7 @@ function Avatar({ person, size = 'normal' }) {
   return <div className={`avatar ${person.color} ${size} `}>{person.avatar}{person.online && <i />}</div>
 }
 
-function App() {
+function AuthenticatedApp() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
   const [activeId, setActiveId] = useState(null)
@@ -76,6 +77,24 @@ function App() {
   const [groupMembers, setGroupMembers] = useState([])
   const [groupMembersLoading, setGroupMembersLoading] = useState(false)
   const [groupActionLoading, setGroupActionLoading] = useState(false)
+  const [inviteOpen, setInviteOpen] = useState(false)
+  const [inviteType, setInviteType] = useState('private')
+  const [inviteGroupId, setInviteGroupId] = useState('')
+  const [inviteExpiry, setInviteExpiry] = useState(24)
+  const [inviteUrl, setInviteUrl] = useState('')
+  const [inviteItems, setInviteItems] = useState([])
+  const [inviteLoading, setInviteLoading] = useState(false)
+  const [inviteError, setInviteError] = useState('')
+  const [callState, setCallState] = useState(null)
+  const [incomingCall, setIncomingCall] = useState(null)
+  const [remoteStreams, setRemoteStreams] = useState([])
+  const [callMuted, setCallMuted] = useState(false)
+  const [cameraEnabled, setCameraEnabled] = useState(true)
+  const callRef = useRef({ callId: null, mode: null, stream: null, peers: new Map(), participants: new Map() })
+  const callIceServersRef = useRef([
+    { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
+    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
+  ])
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
@@ -96,7 +115,7 @@ function App() {
         avatar: (c.title || c.peer_name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
         color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
         online: false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-        unread: 0, group: Boolean(c.is_group), preview: c.last_message || 'Start a conversation', messages: [],
+        unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', preview: c.last_message || 'Start a conversation', messages: [],
       }))
       setChats(mapped)
       setActiveId(mapped[0]?.id || null)
@@ -140,6 +159,126 @@ function App() {
     } catch (error) { setChatError(error.message) }
   }
 
+  const sendCallEvent = (payload) => {
+    if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify(payload))
+  }
+  const closeCall = (notify = true) => {
+    const current = callRef.current
+    if (notify && current.callId) sendCallEvent({ type: 'call-leave', callId: current.callId })
+    current.peers.forEach(pc => { try { pc.close() } catch {} })
+    current.peers.clear()
+    if (current.stream) current.stream.getTracks().forEach(track => track.stop())
+    callRef.current = { callId: null, mode: null, stream: null, peers: new Map(), participants: new Map() }
+    setCallState(null); setIncomingCall(null); setRemoteStreams([])
+    setCallMuted(false); setCameraEnabled(true)
+  }
+  const createCallPeer = async (peerId, initiator) => {
+    const current = callRef.current
+    if (!current.stream || current.peers.has(peerId)) return
+    const pc = new RTCPeerConnection({ iceServers: callIceServersRef.current, iceCandidatePoolSize: 10 })
+    current.peers.set(peerId, pc)
+    current.stream.getTracks().forEach(track => pc.addTrack(track, current.stream))
+    pc.onicecandidate = event => { if (event.candidate) sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { candidate: event.candidate } }) }
+    pc.ontrack = event => {
+      const stream = event.streams?.[0]
+      if (stream) setRemoteStreams(prev => prev.some(item => item.userId === peerId) ? prev.map(item => item.userId === peerId ? { ...item, stream } : item) : [...prev, { userId: peerId, name: current.participants.get(peerId)?.name || 'Participant', stream }])
+    }
+    pc.onconnectionstatechange = () => {
+      if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) {
+        pc.close(); current.peers.delete(peerId)
+        setRemoteStreams(prev => prev.filter(item => item.userId !== peerId))
+      }
+    }
+    if (initiator) {
+      const offer = await pc.createOffer()
+      await pc.setLocalDescription(offer)
+      sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { description: pc.localDescription } })
+    }
+  }
+  const handleCallEvent = async payload => {
+    if (!payload?.type?.startsWith('call-') || payload.fromUserId === user?.id) return
+    if (payload.type === 'call-invite') {
+      if (callRef.current.callId || incomingCall) return
+      setIncomingCall({ callId: payload.callId, mode: payload.mode, callerName: payload.displayName || 'Group member' })
+      return
+    }
+    if (payload.type === 'call-end') { if (callRef.current.callId === payload.callId) closeCall(false); return }
+    if (payload.type === 'call-reject') {
+      if (callRef.current.callId === payload.callId) closeCall(false)
+      setChatError(payload.reason || 'You could not join this call.')
+      return
+    }
+    if (payload.type === 'call-join') {
+      if (callRef.current.callId !== payload.callId) return
+      const peerId = payload.fromUserId
+      callRef.current.participants.set(peerId, { id: peerId, name: payload.displayName || 'Participant' })
+      sendCallEvent({ type: 'call-peer', callId: payload.callId, toUserId: peerId, displayName: user.displayName })
+      if (user.id.localeCompare(peerId) < 0) await createCallPeer(peerId, true)
+      setCallState(prev => prev ? { ...prev, participants: [...callRef.current.participants.values()] } : prev)
+      return
+    }
+    if (payload.type === 'call-peer' && payload.toUserId === user?.id) {
+      if (callRef.current.callId !== payload.callId) return
+      callRef.current.participants.set(payload.fromUserId, { id: payload.fromUserId, name: payload.displayName || 'Participant' })
+      setCallState(prev => prev ? { ...prev, participants: [...callRef.current.participants.values()] } : prev)
+      if (user.id.localeCompare(payload.fromUserId) < 0) await createCallPeer(payload.fromUserId, true)
+      return
+    }
+    if (payload.type === 'call-signal' && payload.toUserId === user?.id) {
+      if (callRef.current.callId !== payload.callId) return
+      let pc = callRef.current.peers.get(payload.fromUserId)
+      if (!pc) await createCallPeer(payload.fromUserId, false)
+      pc = callRef.current.peers.get(payload.fromUserId)
+      if (!pc) return
+      try {
+        if (payload.signal?.description) {
+          await pc.setRemoteDescription(payload.signal.description)
+          if (payload.signal.description.type === 'offer') {
+            const answer = await pc.createAnswer()
+            await pc.setLocalDescription(answer)
+            sendCallEvent({ type: 'call-signal', callId: payload.callId, toUserId: payload.fromUserId, signal: { description: pc.localDescription } })
+          }
+        } else if (payload.signal?.candidate) await pc.addIceCandidate(payload.signal.candidate)
+      } catch (error) { setChatError('Call connection error: ' + error.message) }
+    }
+    if (payload.type === 'call-leave' && callRef.current.callId === payload.callId) {
+      callRef.current.peers.get(payload.fromUserId)?.close()
+      callRef.current.peers.delete(payload.fromUserId)
+      callRef.current.participants.delete(payload.fromUserId)
+      setRemoteStreams(prev => prev.filter(item => item.userId !== payload.fromUserId))
+      setCallState(prev => prev ? { ...prev, participants: [...callRef.current.participants.values()] } : prev)
+    }
+  }
+  const startConversationCall = async mode => {
+    if (!active?.id || callRef.current.callId) return
+    if (socketRef.current?.readyState !== WebSocket.OPEN) {
+      setChatError('Connecting to the group chat. Please try the call again in a moment.')
+      return
+    }
+    const maximum = mode === 'video' ? 8 : 12
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' })
+      const callId = crypto.randomUUID()
+      callRef.current = { callId, mode, stream, peers: new Map(), participants: new Map() }
+      setCallState({ callId, mode, participants: [] })
+      sendCallEvent({ type: 'call-invite', callId, mode, displayName: user.displayName })
+      sendCallEvent({ type: 'call-join', callId, mode, displayName: user.displayName })
+      setCallState({ callId, mode, participants: [], maximum })
+    } catch (error) { setChatError(error.name === 'NotAllowedError' ? 'Allow microphone/camera permission to start a call.' : 'Could not start call: ' + error.message) }
+  }
+  const joinIncomingCall = async () => {
+    if (!incomingCall || !active?.id) return
+    const invite = incomingCall
+    const maximum = invite.mode === 'video' ? 8 : 12
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: invite.mode === 'video' })
+      callRef.current = { callId: invite.callId, mode: invite.mode, stream, peers: new Map(), participants: new Map() }
+      setCallState({ callId: invite.callId, mode: invite.mode, participants: [], maximum })
+      setIncomingCall(null)
+      sendCallEvent({ type: 'call-join', callId: invite.callId, mode: invite.mode, displayName: user.displayName })
+    } catch (error) { setChatError('Could not join call: ' + error.message); setIncomingCall(null) }
+  }
+
   useEffect(() => {
     if (!active?.id || !user?.id) return
     let stopped = false
@@ -156,6 +295,7 @@ function App() {
       socket.onmessage = (event) => {
         try {
           const payload = JSON.parse(event.data)
+          if (payload.type?.startsWith('call-')) { handleCallEvent(payload); return }
           if (payload.type === 'typing') {
             if (payload.userId !== user.id) { setRemoteTyping(Boolean(payload.isTyping)); clearTimeout(typingTimer); if (payload.isTyping) typingTimer = setTimeout(() => setRemoteTyping(false), 3000) }
             return
@@ -183,6 +323,10 @@ function App() {
       stopped = true
       clearTimeout(reconnectTimer)
       clearTimeout(typingTimer)
+      if (callRef.current.callId) {
+        try { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'call-end', callId: callRef.current.callId })) } catch {}
+        closeCall(false)
+      }
       if (socketRef.current === socket) socketRef.current = null
       if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     }
@@ -221,9 +365,14 @@ function App() {
   }
 
   const toggleGroupPerson = (person) => {
-    setSelectedPeople(prev => prev.some(item => item.id === person.id)
-      ? prev.filter(item => item.id !== person.id)
-      : [...prev, person])
+    setSelectedPeople(prev => {
+      if (prev.some(item => item.id === person.id)) return prev.filter(item => item.id !== person.id)
+      if (prev.length >= 499) {
+        setChatError('A group can have at most 500 members, including you.')
+        return prev
+      }
+      return [...prev, person]
+    })
   }
   const startGroupConversation = async () => {
     if (!selectedPeople.length) return
@@ -285,6 +434,68 @@ function App() {
     finally { setGroupActionLoading(false) }
   }
 
+  const changeGroupMemberRole = async (member, role) => {
+    if (!active?.group || !groupMembers.some(item => item.id === user.id && item.role === 'admin') || member.id === active.createdBy) return
+    const action = role === 'admin' ? 'Make ' + member.displayName + ' an admin?' : 'Remove admin role from ' + member.displayName + '?'
+    if (!window.confirm(action)) return
+    setGroupActionLoading(true)
+    try {
+      await api.setGroupMemberRole(active.id, member.id, role)
+      setGroupMembers(prev => prev.map(item => item.id === member.id ? { ...item, role } : item))
+    } catch (error) { setChatError(error.message) }
+    finally { setGroupActionLoading(false) }
+  }
+
+  const refreshConversations = async () => {
+    try {
+      const { conversations = [] } = await api.conversations();
+      setChats(previous => conversations.map(c => {
+        const existing = previous.find(chat => chat.id === c.id);
+        const name = c.title || c.peer_name || 'Direct conversation';
+        return {
+          ...existing, id: c.id, name,
+          handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
+          avatar: (name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+          color: existing?.color || ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
+          online: existing?.online || false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
+          unread: existing?.unread || 0, group: Boolean(c.is_group), role: c.my_role || 'member', preview: c.last_message || 'Start a conversation',
+          messages: existing?.messages || [],
+        };
+      }));
+      setChatError('');
+    } catch (error) { setChatError(error.message); }
+  }
+
+  const openInviteManager = async () => {
+    setInviteOpen(true); setInviteUrl(''); setInviteError('');
+    setInviteType(active?.group ? 'group' : 'private');
+    setInviteGroupId(active?.group ? active.id : (chats.find(chat => chat.group)?.id || ''));
+    try { const { invites = [] } = await api.guestInvites(); setInviteItems(invites); }
+    catch (error) { setInviteError(error.message); }
+  }
+  const createGuestInvite = async () => {
+    if (inviteType === 'group' && !inviteGroupId) { setInviteError('Choose a group first.'); return; }
+    setInviteLoading(true); setInviteError(''); setInviteUrl('');
+    try {
+      const { invite } = await api.createGuestInvite(inviteType, inviteType === 'group' ? inviteGroupId : undefined, Number(inviteExpiry));
+      const token = invite.url.split('/').pop();
+      setInviteUrl(window.location.origin + '/guest/' + token);
+      const { invites = [] } = await api.guestInvites(); setInviteItems(invites);
+    } catch (error) { setInviteError(error.message); }
+    finally { setInviteLoading(false); }
+  }
+  const revokeGuestInvite = async (id) => {
+    if (!window.confirm('Revoke this guest invite link? Anyone using it will lose access.')) return;
+    setInviteLoading(true); setInviteError('');
+    try { await api.revokeGuestInvite(id); const { invites = [] } = await api.guestInvites(); setInviteItems(invites); }
+    catch (error) { setInviteError(error.message); }
+    finally { setInviteLoading(false); }
+  }
+  const copyGuestInvite = async () => {
+    try { await navigator.clipboard.writeText(inviteUrl); setInviteError('Link copied. Share it with your guest.'); }
+    catch { setInviteError('Copy was blocked by the browser. Select and copy the link manually.'); }
+  }
+
   const changeTheme = (name) => {
     setTheme(name)
     localStorage.setItem('ontors-theme', name)
@@ -325,7 +536,7 @@ function App() {
           {!chatLoading && filtered.map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} onClick={() => setActive(c.id)} />)}
           {!chatLoading && filtered.length === 0 && <div className="empty-search">{chatError || 'No conversations yet. Start a new chat to begin.'}</div>}
         </div>
-        <footer className="inbox-footer"><div className="sync-indicator"><span/> All messages synced</div><button onClick={() => setShowThemes(true)}><Sparkles size={14}/> Personalize</button></footer>
+        <footer className="inbox-footer"><div className="sync-indicator"><span/> All messages synced</div><div className="inbox-footer-actions"><button onClick={refreshConversations}><RefreshCw size={13}/> Refresh</button><button onClick={() => setShowThemes(true)}><Sparkles size={14}/> Personalize</button></div></footer>
       </section>
 
       <main className={`chat-panel ${mobileChat ? 'mobile-visible' : ''}`}>
@@ -333,7 +544,7 @@ function App() {
           <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
           {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
           <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
-          <div className="header-actions"><button className="icon-button" title="Voice call"><PhoneCall/></button><button className="icon-button" title="Video call"><Video/></button><span className="action-divider"/><button className="icon-button" title="More"><MoreHorizontal/></button></div>
+          <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className="icon-button" title="More"><MoreHorizontal/></button></div>
         </header>
         <div className="chat-scroll">
           {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
@@ -356,13 +567,31 @@ function App() {
         <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
       </main>
 
+      {incomingCall && <div className="call-incoming-card"><div><strong>{incomingCall.callerName}</strong><span>Incoming {active?.group ? 'group' : 'personal'} {incomingCall.mode} call</span></div><button onClick={joinIncomingCall}>Join</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); setIncomingCall(null) }}>Decline</button></div>}
+      {callState && <div className="call-overlay"><div className="call-window"><div className="call-topline"><span className="call-live-dot"/> LIVE {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p>{active?.group ? `${callState.participants.length + 1} joined · limit ${callState.maximum}` : 'One-to-one secure call'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} /> : <audio autoPlay ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this conversation open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
       {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS & SETTINGS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div>
         {groupMembers.some(member => member.id === user.id && member.role === 'admin') && <button className="group-rename-button" onClick={renameGroup} disabled={groupActionLoading}><Settings size={15}/> Rename group</button>}
-        <div className="group-members-list">{groupMembersLoading ? <div className="empty-search">Loading members…</div> : groupMembers.map(member => <div className="group-member-row" key={member.id}><span className="avatar blue">{member.displayName.split(/\s+/).slice(0,2).map(x => x[0]).join("").toUpperCase()}</span><span><strong>{member.displayName}</strong><small>{member.email}</small></span><i className={member.role === 'admin' ? 'group-role-admin' : 'group-role-member'}>{member.id === user.id ? 'You · ' : ''}{member.role === 'admin' ? 'Admin' : 'Member'}</i>{groupMembers.some(item => item.id === user.id && item.role === 'admin') && member.id !== user.id && <button className="group-remove-button" disabled={groupActionLoading} onClick={() => removeGroupMember(member)}>Remove</button>}</div>)}</div>
-        <div className="group-members-foot">Admins can rename the group and remove members. The group creator cannot be removed.</div>
+        <div className="group-members-list">{groupMembersLoading ? <div className="empty-search">Loading members…</div> : groupMembers.map(member => <div className="group-member-row" key={member.id}><span className="avatar blue">{member.displayName.split(/\s+/).slice(0,2).map(x => x[0]).join("").toUpperCase()}</span><span><strong>{member.displayName}</strong><small>{member.email}</small></span><i className={member.role === 'admin' ? 'group-role-admin' : 'group-role-member'}>{member.id === user.id ? 'You · ' : ''}{member.role === 'admin' ? 'Admin' : 'Member'}</i>{groupMembers.some(item => item.id === user.id && item.role === 'admin') && member.id !== user.id && <div className="group-member-actions">{member.role === 'admin' ? <button className="group-role-button" disabled={groupActionLoading} onClick={() => changeGroupMemberRole(member, 'member')}>Remove admin</button> : <button className="group-role-button" disabled={groupActionLoading} onClick={() => changeGroupMemberRole(member, 'admin')}>Make admin</button>}<button className="group-remove-button" disabled={groupActionLoading} onClick={() => removeGroupMember(member)}>Remove</button></div>}</div>)}</div>
+        <div className="group-members-foot">Admins can rename the group, manage admin roles, and remove members. The group creator always remains an admin.</div>
       </section></div>}
-      {newChatOpen && <div className="overlay" onClick={() => setNewChatOpen(false)}><section className="modal new-chat-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">START A CONVERSATION</span><h2>New message</h2><p>Find someone by name or email address.</p></div><button className="icon-button" onClick={() => setNewChatOpen(false)}><X/></button></div><div className="new-chat-mode"><button className={newChatMode === 'direct' ? 'selected' : ''} onClick={() => setNewChatMode('direct')}>Direct message</button><button className={newChatMode === 'group' ? 'selected' : ''} onClick={() => setNewChatMode('group')}>Create group</button></div>{newChatMode === 'group' && <input className="group-title-input" value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name (optional)" />}<div className="new-chat-search"><Search size={17}/><input autoFocus value={newChatQuery} onChange={e => setNewChatQuery(e.target.value)} placeholder="Search people or email..." /></div>{newChatMode === 'group' && <div className="selected-people">{selectedPeople.map(person => <button key={person.id} onClick={() => toggleGroupPerson(person)}>{person.displayName} <X size={12}/></button>)}</div>}<div className="new-chat-results">{newChatLoading && <div className="empty-search">Searching…</div>}{!newChatLoading && newChatQuery.trim().length >= 2 && newChatResults.length === 0 && <div className="empty-search">No matching accounts found.</div>}{newChatResults.map(person => <button className={selectedPeople.some(item => item.id === person.id) ? "new-chat-person person-selected" : "new-chat-person"} key={person.id} onClick={() => newChatMode === 'group' ? toggleGroupPerson(person) : startConversation(person)}><span className="avatar blue">{person.displayName.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><span><strong>{person.displayName}</strong><small>{person.email}</small></span>{newChatMode === 'group' && selectedPeople.some(item => item.id === person.id) ? <Check size={17}/> : <Plus size={17}/>}</button>)}{newChatQuery.trim().length < 2 && <div className="empty-search">Type at least 2 characters to search.</div>}</div>{newChatMode === 'group' && <button className="create-group-button" disabled={!selectedPeople.length} onClick={startGroupConversation}>Create group · {selectedPeople.length + 1} members</button>}</section></div>}
+      {newChatOpen && <div className="overlay" onClick={() => setNewChatOpen(false)}><section className="modal new-chat-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">START A CONVERSATION</span><h2>New message</h2><p>Find someone by name or email address.</p></div><button className="icon-button" onClick={() => setNewChatOpen(false)}><X/></button></div><div className="new-chat-mode"><button className={newChatMode === 'direct' ? 'selected' : ''} onClick={() => setNewChatMode('direct')}>Direct message</button><button className={newChatMode === 'group' ? 'selected' : ''} onClick={() => setNewChatMode('group')}>Create group</button></div>{newChatMode === 'group' && <input className="group-title-input" value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name (optional)" />}<div className="new-chat-search"><Search size={17}/><input autoFocus value={newChatQuery} onChange={e => setNewChatQuery(e.target.value)} placeholder="Search people or email..." /></div>{newChatMode === 'group' && <div className="selected-people">{selectedPeople.map(person => <button key={person.id} onClick={() => toggleGroupPerson(person)}>{person.displayName} <X size={12}/></button>)}</div>}<div className="new-chat-results">{newChatLoading && <div className="empty-search">Searching…</div>}{!newChatLoading && newChatQuery.trim().length >= 2 && newChatResults.length === 0 && <div className="empty-search">No matching accounts found.</div>}{newChatResults.map(person => <button className={selectedPeople.some(item => item.id === person.id) ? "new-chat-person person-selected" : "new-chat-person"} key={person.id} onClick={() => newChatMode === 'group' ? toggleGroupPerson(person) : startConversation(person)}><span className="avatar blue">{person.displayName.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><span><strong>{person.displayName}</strong><small>{person.email}</small></span>{newChatMode === 'group' && selectedPeople.some(item => item.id === person.id) ? <Check size={17}/> : <Plus size={17}/>}</button>)}{newChatQuery.trim().length < 2 && <div className="empty-search">Type at least 2 characters to search.</div>}</div>{newChatMode === 'group' && <button className="create-group-button" disabled={!selectedPeople.length} onClick={startGroupConversation}>Create group · {selectedPeople.length + 1}/500 members</button>}</section></div>}
+
+      {inviteOpen && <div className="overlay" onClick={() => setInviteOpen(false)}><section className="modal guest-invite-modal" onClick={e => e.stopPropagation()}>
+        <div className="modal-heading"><div><span className="eyebrow">NO-ACCOUNT ACCESS</span><h2>Guest invite links</h2><p>Invite someone without email, password or OTP.</p></div><button className="icon-button" onClick={() => setInviteOpen(false)}><X/></button></div>
+        <div className="guest-invite-types">
+          <button className={inviteType === 'group' ? 'selected' : ''} onClick={() => {setInviteType('group');setInviteUrl('');setInviteError('')}} disabled={!chats.some(chat => chat.group && chat.role === 'admin')}>Group chat</button>
+          <button className={inviteType === 'private' ? 'selected' : ''} onClick={() => {setInviteType('private');setInviteUrl('');setInviteError('')}}>Private chat</button>
+        </div>
+        {inviteType === 'group' && <label className="guest-invite-label">Select group<select value={inviteGroupId} onChange={e => setInviteGroupId(e.target.value)}><option value="">Choose a group</option>{chats.filter(chat => chat.group && chat.role === 'admin').map(chat => <option key={chat.id} value={chat.id}>{chat.name}</option>)}</select></label>}
+        <label className="guest-invite-label">Link expires<select value={inviteExpiry} onChange={e => setInviteExpiry(Number(e.target.value))}><option value={1}>After 1 hour</option><option value={24}>After 24 hours</option><option value={168}>After 7 days</option><option value={0}>Never (until revoked)</option></select></label>
+        <button className="create-group-button guest-create-link" onClick={createGuestInvite} disabled={inviteLoading || (inviteType === 'group' && !inviteGroupId)}>{inviteLoading ? 'Please wait…' : 'Create invite link'}</button>
+        {inviteUrl && <div className="guest-created-link"><span>{inviteUrl}</span><button onClick={copyGuestInvite} title="Copy link"><Copy size={16}/></button></div>}
+        {inviteError && <div className="chat-error guest-invite-notice">{inviteError}</div>}
+        <div className="guest-invite-list-title">YOUR ACTIVE & REVOKED LINKS</div>
+        <div className="guest-invite-list">{inviteItems.map(item => <div className="guest-invite-item" key={item.id}><span><strong>{item.type === 'group' ? 'Group invite' : 'Private invite'}</strong><small>{item.title || 'Chat'} · {item.revokedAt ? 'Revoked' : item.expiresAt && Date.parse(item.expiresAt) < Date.now() ? 'Expired' : 'Active'}</small></span>{!item.revokedAt && (!item.expiresAt || Date.parse(item.expiresAt) > Date.now()) && <button disabled={inviteLoading} onClick={() => revokeGuestInvite(item.id)}>Revoke</button>}</div>)}</div>
+        <p className="guest-invite-foot">{inviteType === 'group' ? 'Only group admins can create links. Guests can only access the selected group and chat with its members.' : 'Each guest gets a separate private room and can chat only with you.'} Copy the link now; for security, the full link is shown only when created.</p>
+      </section></div>}
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
       {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><div className="my-avatar big">OS</div><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div><button className="settings-row"><UserRound/> Edit profile <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
     </div>
@@ -374,6 +603,11 @@ function Conversation({ chat, active, onClick }) {
     <Avatar person={chat}/>
     <span className="conversation-copy"><span className="conversation-top"><strong>{chat.name}</strong><time>{chat.time}</time></span><span className="conversation-bottom"><span>{chat.preview}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</span></span>
   </button>
+}
+
+function App() {
+  const match = window.location.pathname.match(/^\/guest\/([^/]+)\/?$/);
+  return match ? <GuestRoom token={decodeURIComponent(match[1])} /> : <AuthenticatedApp />;
 }
 
 export default App
