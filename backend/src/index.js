@@ -478,15 +478,17 @@ async function handle(request, env) {
     const conversationId = liveMatch[1];
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "WebSocket upgrade required." }, 426);
     const headers = new Headers(request.headers);
-    const user = await currentUser(request, env);
-    if (user && await requireMembership(env, conversationId, user.id)) headers.set("x-chat-user-id", user.id);
-    else {
-      const guestToken = url.searchParams.get("guestToken") || "";
+    const guestToken = url.searchParams.get("guestToken") || "";
+    if (guestToken) {
       const guestRequest = new Request(request.url, { headers: { authorization: "Bearer " + guestToken } });
       const guest = await guestSession(guestRequest, env, conversationId);
-      if (!guest) return json({ error: "Conversation not found." }, 404);
+      if (!guest) return json({ error: "Guest session expired or invite revoked." }, 401);
       headers.set("x-chat-guest-id", guest.id);
       headers.set("x-chat-guest-name", guest.display_name);
+    } else {
+      const user = await currentUser(request, env);
+      if (!user || !await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+      headers.set("x-chat-user-id", user.id);
     }
     return env.CHAT_ROOMS.get(conversationId).fetch(new Request("https://chat-room/live", { headers }));
   }
