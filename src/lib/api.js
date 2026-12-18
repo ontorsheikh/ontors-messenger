@@ -1,4 +1,4 @@
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? "" : "http://localhost:8787")).replace(/\/$/, "");
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? "https://ontors-messenger-api.skontorsheikh1613.workers.dev" : "http://localhost:8787")).replace(/\/$/, "");
 const SOCKET_BASE = (API_BASE || window.location.origin).replace(/^http/, "ws");
 const PASSWORD_ITERATIONS = 310000;
 
