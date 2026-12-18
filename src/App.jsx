@@ -161,7 +161,7 @@ function AuthenticatedApp() {
     return () => { alive = false; clearTimeout(timer) }
   }, [newChatOpen, newChatQuery])
   const active = chats.find(c => c.id === activeId) || chats[0]
-  const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : true) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
+  const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : !c.restricted) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
   const setActive = async (id) => {
     setActiveId(id)
     setMobileChat(true)
