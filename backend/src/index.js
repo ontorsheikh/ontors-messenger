@@ -317,6 +317,7 @@ export default {
     if (!["GET", "POST"].includes(request.method)) return json({ error: "Method not allowed." }, 405, cors);
     try {
       const response = await handle(request, env);
+      if (response.webSocket) return response;
       const headers = new Headers(response.headers);
       for (const [key, value] of Object.entries(cors)) headers.set(key, value);
       headers.set("x-content-type-options", "nosniff");
