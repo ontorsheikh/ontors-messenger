@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import AuthScreen from './AuthScreen.jsx'
+import { api } from './lib/api.js'
 import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck,
@@ -46,6 +48,8 @@ function Avatar({ person, size = 'normal' }) {
 }
 
 function App() {
+  const [user, setUser] = useState(null)
+  const [authLoading, setAuthLoading] = useState(true)
   const [activeId, setActiveId] = useState(1)
   const [chats, setChats] = useState(people)
   const [query, setQuery] = useState('')
@@ -56,6 +60,13 @@ function App() {
   const [mobileChat, setMobileChat] = useState(false)
   const [tab, setTab] = useState('chats')
   const [showEmoji, setShowEmoji] = useState(false)
+  useEffect(() => {
+    let alive = true
+    api.me().then((data) => { if (alive) setUser(data.user) })
+      .catch(() => { if (alive) setUser(null) })
+      .finally(() => { if (alive) setAuthLoading(false) })
+    return () => { alive = false }
+  }, [])
   const active = chats.find(c => c.id === activeId) || chats[0]
   const filtered = useMemo(() => chats.filter(c => c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase())), [chats, query])
   const setActive = (id) => {
@@ -76,6 +87,10 @@ function App() {
     setShowThemes(false)
   }
   const currentTheme = themes.find(t => t[0] === theme) || themes[0]
+  const logout = async () => { try { await api.logout() } finally { setUser(null); setShowProfile(false) } }
+
+  if (authLoading) return <div className="auth-loading"><span className="auth-spinner"/>Loading your secure session…</div>
+  if (!user) return <AuthScreen onAuthenticated={setUser} />
 
   return (
     <div className={`app-shell theme-${theme.toLowerCase()}`} style={{ '--accent': currentTheme[2] }}>
@@ -138,7 +153,7 @@ function App() {
       </main>
 
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
-      {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><div className="my-avatar big">OS</div><div><strong>Ontor Sheikh</strong><span>ontorsheikh</span></div></div><button className="settings-row"><UserRound/> Edit profile <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
+      {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><div className="my-avatar big">OS</div><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div><button className="settings-row"><UserRound/> Edit profile <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
     </div>
   )
 }
