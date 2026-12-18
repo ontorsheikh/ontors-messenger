@@ -539,6 +539,26 @@ async function handle(request, env) {
     return json({ ok: true, blocked: request.method === "POST" });
   }
 
+
+  const seenMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages\/([a-f0-9-]+)\/seen$/i);
+  if (seenMatch && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const [, conversationId, messageId] = seenMatch;
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    const message = await env.DB.prepare("SELECT sender_id FROM messages WHERE id = ? AND conversation_id = ?").bind(messageId,conversationId).first();
+    if (!message || message.sender_id === user.id) return json({ ok: true, expiresAt: null });
+    const secret = await env.DB.prepare("SELECT secret_enabled FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
+    const now = new Date().toISOString();
+    const expiresAt = secret?.secret_enabled ? new Date(Date.now()+60000).toISOString() : null;
+    await env.DB.prepare("UPDATE messages SET seen_at = COALESCE(seen_at, ?), expires_at = COALESCE(expires_at, ?) WHERE id = ?").bind(now,expiresAt,messageId).run();
+    const row = await env.DB.prepare("SELECT expires_at FROM messages WHERE id = ?").bind(messageId).first();
+    if (row?.expires_at) {
+      try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"secret-expiry",messageId,expiresAt:row.expires_at})}); } catch {}
+    }
+    return json({ ok: true, expiresAt: row?.expires_at || null });
+  }
+
   const messageActionMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages\/([a-f0-9-]+)$/i);
   if (messageActionMatch && request.method === "DELETE") {
     const user = await currentUser(request, env);
