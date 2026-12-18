@@ -227,6 +227,18 @@ async function handle(request, env) {
   }
 
 
+  const membersMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/members$/i);
+  if (membersMatch && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = membersMatch[1];
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    const conversation = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
+    if (!conversation?.is_group) return json({ error: "This is not a group conversation." }, 400);
+    const result = await env.DB.prepare("SELECT u.id, u.display_name AS displayName, u.email, cm.joined_at AS joinedAt FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? ORDER BY CASE WHEN u.id = ? THEN 0 ELSE 1 END, u.display_name COLLATE NOCASE").bind(conversationId, user.id).all();
+    return json({ members: result.results || [] });
+  }
+
   const liveMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/live$/i);
   if (liveMatch && request.method === "GET") {
     const user = await currentUser(request, env);
