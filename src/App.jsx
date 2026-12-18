@@ -44,6 +44,20 @@ const themes = [
   ['Crimson','#26151a','#ef6476'],['Glass','#172033','#78a8ff'],['AMOLED','#000000','#4e8cff'],
 ]
 
+
+const emojiCategories = {
+  'Smileys': '😀 😃 😄 😁 😆 😅 😂 🤣 🥲 ☺️ 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥸 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 ☹️ 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😶‍🌫️ 😱 😨 😰 😥 😓 🤗 🤔 🫣 🤭 🫢 🫡 🤫 🫠 🤥 😶 🫥 😐 😑 😬 🙄 😯 😦 😧 😮 😲 🥱 😴 🤤 😪 😵 😵‍💫 🫨 🤐 🥴 🤢 🤮 🤧 😷 🤒 🤕 🤑 🤠 😈 👿 👹 👺 💀 ☠️ 👻 👽 👾 🤖 💩',
+  'People': '👋 🤚 🖐️ ✋ 🖖 🫱 🫲 🫳 🫴 🫷 🫸 👌 🤌 🤏 ✌️ 🤞 🫰 🤟 🤘 🤙 👈 👉 👆 🖕 👇 ☝️ 👍 👎 ✊ 👊 🤛 🤜 👏 🙌 🫶 👐 🤲 🤝 🙏 ✍️ 💅 🤳 💪 🦾 🦿 🦵 🦶 👂 🦻 👃 🧠 🫀 🫁 🦷 🦴 👀 👁️ 👅 👄 🫦 👶 🧒 👦 👧 🧑 👨 👩 🧔 🧔‍♂️ 🧔‍♀️ 👱 👱‍♂️ 👱‍♀️ 👨‍🦰 👩‍🦰 👨‍🦱 👩‍🦱 👨‍🦳 👩‍🦳 👨‍🦲 👩‍🦲 🧓 👴 👵 🙍 🙎 🙅 🙆 💁 🙋 🧏 🙇 🤦 🤷 👮 🕵️ 💂 🥷 👷 🤴 👸 👳 👲 🧕 🤵 👰 🤰 🫃 🫄 🤱 👩‍🍼 👨‍🍼 🧑‍🍼 🎅 🤶 🧑‍🎄 🦸 🦹 🧙 🧚 🧛 🧜 🧝 🧞 🧟 💆 💇 🚶 🧍 🧎 🏃 💃 🕺 🕴️ 👯 🧖 🧗 🤺 🏇 ⛷️ 🏂 🏌️ 🏄 🚣 🏊 ⛹️ 🏋️ 🚴 🚵 🤸 🤼 🤽 🤾 🤹 🧘 🛀 🛌',
+  'Animals': '🐵 🙈 🙉 🙊 🐒 🦍 🦧 🐶 🐕 🦮 🐕‍🦺 🐩 🐺 🦊 🦝 🐱 🐈 🐈‍⬛ 🦁 🐯 🐅 🐆 🐴 🫎 🫏 🐎 🦄 🦓 🦌 🦬 🐮 🐂 🐃 🐄 🐷 🐖 🐗 🐽 🐏 🐑 🐐 🐪 🐫 🦙 🦒 🐘 🦣 🦏 🦛 🐭 🐁 🐀 🐹 🐰 🐇 🐿️ 🦫 🦔 🦇 🐻 🐻‍❄️ 🐨 🐼 🦥 🦦 🦨 🦘 🦡 🐾 🦃 🐔 🐓 🐣 🐤 🐥 🐦 🐧 🕊️ 🦅 🦆 🦢 🦉 🦤 🪶 🦩 🦚 🦜 🪽 🐸 🐊 🐢 🦎 🐍 🐲 🐉 🦕 🦖 🐳 🐋 🐬 🦭 🐟 🐠 🐡 🦈 🐙 🐚 🪸 🪼 🦀 🦞 🦐 🦑 🦪 🐌 🦋 🐛 🐜 🐝 🪲 🐞 🦗 🪳 🕷️ 🕸️ 🦂 🦟 🪰 🪱 🦠',
+  'Nature': '💐 🌸 💮 🪷 🏵️ 🌹 🥀 🌺 🌻 🌼 🌷 🪻 🌱 🪴 🌲 🌳 🌴 🌵 🌾 🌿 ☘️ 🍀 🍁 🍂 🍃 🪹 🪺 🍄 🌰 🪵 🌍 🌎 🌏 🌐 🌑 🌒 🌓 🌔 🌕 🌖 🌗 🌘 🌙 🌚 🌛 🌜 🌝 🌞 🪐 ⭐ 🌟 🌠 🌌 ☀️ 🌤️ ⛅ 🌥️ 🌦️ 🌧️ ⛈️ 🌩️ 🌨️ ❄️ ☃️ ⛄ 🌬️ 💨 🌪️ 🌫️ 🌈 ☔ 💧 💦 🌊',
+  'Food': '🍏 🍎 🍐 🍊 🍋 🍋‍🟩 🍌 🍉 🍇 🍓 🫐 🍈 🍒 🍑 🥭 🍍 🥥 🥝 🍅 🫒 🥑 🍆 🥔 🥕 🌽 🌶️ 🫑 🥒 🥬 🥦 🧄 🧅 🥜 🫘 🌰 🍞 🥐 🥖 🫓 🥨 🥯 🥞 🧇 🧀 🍖 🍗 🥩 🥓 🍔 🍟 🍕 🌭 🥪 🌮 🌯 🫔 🥙 🧆 🥚 🍳 🥘 🍲 🫕 🥣 🥗 🍿 🧈 🧂 🥫 🍱 🍘 🍙 🍚 🍛 🍜 🍝 🍠 🍢 🍣 🍤 🍥 🥮 🍡 🥟 🥠 🥡 🦪 🍦 🍧 🍨 🍩 🍪 🎂 🍰 🧁 🥧 🍫 🍬 🍭 🍮 🍯 🍼 🥛 ☕ 🫖 🍵 🍶 🍾 🍷 🍸 🍹 🍺 🍻 🥂 🥃 🫗 🥤 🧋 🧃 🧉 🧊',
+  'Travel': '🚗 🚕 🚙 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🛻 🚚 🚛 🚜 🦯 🦽 🦼 🛴 🚲 🛵 🏍️ 🛺 🚨 🚔 🚍 🚘 🚖 🚡 🚠 🚟 🚃 🚋 🚞 🚝 🚄 🚅 🚈 🚂 🚆 🚇 🚊 🚉 ✈️ 🛫 🛬 🛩️ 💺 🛰️ 🚀 🛸 🚁 🛶 ⛵ 🚤 🛥️ 🛳️ ⛴️ 🚢 ⚓ 🛟 🗺️ 🗾 🧭 🏔️ ⛰️ 🌋 🗻 🏕️ 🏖️ 🏜️ 🏝️ 🏞️ 🏟️ 🏛️ 🏗️ 🧱 🪨 🪵 🛖 🏘️ 🏚️ 🏠 🏡 🏢 🏣 🏤 🏥 🏦 🏨 🏩 🏪 🏫 🏬 🏭 🏯 🏰 💒 🗼 🗽 ⛪ 🕌 🛕 🕍 ⛩️ 🕋 ⛲ 🌁 🌃 🏙️ 🌄 🌅 🌆 🌇 🌉 🌌',
+  'Activities': '⚽ 🏀 🏈 ⚾ 🥎 🎾 🏐 🏉 🥏 🪃 🏓 🏸 🥅 🏒 🏑 🥍 🏏 🏹 🥊 🥋 🥇 🥈 🥉 🏆 🏅 🎖️ 🏵️ 🎗️ 🎫 🎟️ 🎪 🤹 🎭 🩰 🎨 🎬 🎤 🎧 🎼 🎹 🥁 🪘 🪇 🎷 🎺 🪗 🎸 🪕 🎻 🪈 🎲 ♟️ 🎯 🎳 🎮 🕹️ 🎰 🧩 🪄 🪅 🪩 🧸 🪆 🪁 🏹 🧵 🪡 🧶 🪢',
+  'Objects': '⌚ 📱 📲 💻 🖥️ 🖨️ ⌨️ 🖱️ 🖲️ 💽 💾 💿 📀 📼 📷 📸 📹 🎥 📽️ 🎞️ 📞 ☎️ 📟 📠 📺 📻 🎙️ 🎚️ 🎛️ 🧭 ⏱️ ⏲️ ⏰ 🕰️ ⌛ ⏳ 📡 🔋 🪫 🔌 💡 🔦 🕯️ 🪔 🧯 🛢️ 💸 💵 💴 💶 💷 🪙 💰 💳 🧾 💎 ⚖️ 🪜 🧰 🪛 🔧 🔨 ⚒️ 🛠️ ⛏️ 🪚 🔩 ⚙️ 🪤 🧱 ⛓️ 🧲 🔫 💣 🧨 🪓 🔪 🗡️ ⚔️ 🛡️ 🚬 ⚰️ 🪦 ⚱️ 🏺 🔮 📿 🧿 🪬 💈 ⚗️ 🔭 🔬 🕳️ 🩹 🩺 💊 💉 🩸 🧬 🦠 🧫 🧪 🌡️ 🧹 🪠 🧺 🧻 🚽 🚿 🛁 🧼 🪥 🪒 🧽 🪣 🧴 🛎️ 🔑 🗝️ 🚪 🪑 🛋️ 🛏️ 🛌 🧸 🖼️ 🛍️ 🛒 🎁 🎈 🎏 🎀 🪄 🪅 🪆',
+  'Symbols': '❤️ 🧡 💛 💚 💙 💜 🖤 🤍 🤎 🩷 🩵 🩶 💔 ❣️ 💕 💞 💓 💗 💖 💘 💝 💟 ♥️ 💌 💋 💯 💢 💥 💫 💦 💨 🕳️ 💬 🗨️ 🗯️ 💭 💤 🏳️ 🏴 🏁 🚩 🏳️‍🌈 🏳️‍⚧️ ☮️ ✝️ ☪️ 🕉️ ☸️ ✡️ 🔯 🕎 ☯️ ☦️ 🛐 ⛎ ♈ ♉ ♊ ♋ ♌ ♍ ♎ ♏ ♐ ♑ ♒ ♓ 🆔 ⚛️ 🉑 ☢️ ☣️ 📴 📳 🈶 🈚 🈸 🈺 🈷️ ✴️ 🆚 💮 🉐 ㊙️ ㊗️ 🈴 🈵 🈹 🈲 🅰️ 🅱️ 🆎 🆑 🅾️ 🆘 ❌ ⭕ 🛑 ⛔ 📛 🚫 💯 💢 ♨️ 🚷 🚯 🚳 🚱 🔞 📵 🚭 ❗ ❕ ❓ ❔ ‼️ ⁉️ 🔅 🔆 🔱 ⚜️ 🔰 ♻️ ✅ 🈯 💹 ❇️ ✳️ ❎ 🌐 💠 Ⓜ️ 🌀 💤 🏧 🚾 🛗 🚻 🚹 🚺 🚼 🚮 🎦 📶 🈁 🔣 ℹ️ 🔤 🔡 🔠 🔢 🔣 🔤 ➕ ➖ ➗ ✖️ ♾️ 💲 💱 ™️ ©️ ®️ #️⃣ *️⃣ 0️⃣ 1️⃣ 2️⃣ 3️⃣ 4️⃣ 5️⃣ 6️⃣ 7️⃣ 8️⃣ 9️⃣ 🔟 🔴 🟠 🟡 🟢 🔵 🟣 🟤 ⚫ ⚪ 🟥 🟧 🟨 🟩 🟦 🟪 🟫 ⬛ ⬜ 🔶 🔷 🔸 🔹 🔺 🔻 💠 🔘 🔳 🔲',
+  'Flags': '🇧🇩 🇺🇸 🇬🇧 🇨🇦 🇦🇺 🇳🇿 🇮🇳 🇵🇰 🇳🇵 🇱🇰 🇲🇻 🇸🇦 🇦🇪 🇶🇦 🇰🇼 🇴🇲 🇧🇭 🇹🇷 🇯🇵 🇰🇷 🇨🇳 🇭🇰 🇹🇭 🇸🇬 🇲🇾 🇮🇩 🇵🇭 🇻🇳 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇵🇹 🇳🇱 🇧🇪 🇨🇭 🇸🇪 🇳🇴 🇩🇰 🇫🇮 🇮🇪 🇺🇦 🇷🇺 🇧🇷 🇦🇷 🇲🇽 🇿🇦 🇪🇬 🇳🇬 🇰🇪 🇬🇭 🇲🇦 🇯🇲 🇨🇺 🇺🇳 🏴‍☠️'
+}
+
 function Avatar({ person, size = 'normal' }) {
   return <div className={`avatar ${person.color} ${size} `}>{person.avatar}{person.online && <i />}</div>
 }
@@ -61,6 +75,10 @@ function AuthenticatedApp() {
   const [mobileChat, setMobileChat] = useState(false)
   const [tab, setTab] = useState('chats')
   const [showEmoji, setShowEmoji] = useState(false)
+  const [emojiCategory, setEmojiCategory] = useState('Smileys')
+  const [emojiSearch, setEmojiSearch] = useState('')
+  const [recentEmojis, setRecentEmojis] = useState(() => { try { return JSON.parse(localStorage.getItem('ontors-recent-emojis') || '[]') } catch { return [] } })
+  const [favoriteEmojis, setFavoriteEmojis] = useState(() => { try { return JSON.parse(localStorage.getItem('ontors-favorite-emojis') || '[]') } catch { return [] } })
   const [chatLoading, setChatLoading] = useState(false)
   const [chatError, setChatError] = useState('')
   const [sending, setSending] = useState(false)
@@ -562,7 +580,27 @@ function AuthenticatedApp() {
           <div className="composer-tools"><button type="button" title="Attach file"><Paperclip/></button><button type="button" title="Send image"><Image/></button></div>
           <input value={message} onChange={e => { const value = e.target.value; setMessage(value); if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "typing", isTyping: Boolean(value.trim()) })) }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
           <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title="Voice message"><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
-          {showEmoji && <div className="emoji-popover">{['😀','😂','🥰','😍','🔥','✨','❤️','👍','🎉','🙏','👋','💯'].map(e => <button type="button" key={e} onClick={() => {setMessage(v => v + e); setShowEmoji(false)}}>{e}</button>)}</div>}
+          {showEmoji && <section className="emoji-picker" aria-label="Emoji picker">
+            <div className="emoji-picker-top"><strong>Emoji</strong><button type="button" className="emoji-close" onClick={() => setShowEmoji(false)} aria-label="Close emoji picker">×</button></div>
+            <input className="emoji-search" value={emojiSearch} onChange={e => setEmojiSearch(e.target.value)} placeholder="Search emoji or category…" aria-label="Search emoji" />
+            <div className="emoji-categories">
+              {['Smileys','People','Animals','Nature','Food','Travel','Activities','Objects','Symbols','Flags','Recent','Favorites'].map(category => <button type="button" key={category} className={emojiCategory === category ? 'active' : ''} onClick={() => {setEmojiCategory(category); setEmojiSearch('')}}>{category}</button>)}
+            </div>
+            <div className="emoji-grid">
+              {(emojiSearch.trim()
+                ? Object.entries(emojiCategories).filter(([category]) => category.toLowerCase().includes(emojiSearch.trim().toLowerCase())).flatMap(([, list]) => list.split(' '))
+                    .concat(Object.values(emojiCategories).flatMap(list => list.split(' ')).filter(emoji => emoji.includes(emojiSearch.trim())))
+                : emojiCategory === 'Recent' ? recentEmojis
+                : emojiCategory === 'Favorites' ? favoriteEmojis
+                : (emojiCategories[emojiCategory] || '').split(' ')
+              ).filter((emoji, index, all) => emoji && all.indexOf(emoji) === index).map(emoji => <div className="emoji-cell" key={emoji}>
+                <button type="button" className="emoji-choice" title={emoji} onClick={() => {setMessage(value => value + emoji); setRecentEmojis(previous => {const next = [emoji, ...previous.filter(item => item !== emoji)].slice(0, 32); localStorage.setItem('ontors-recent-emojis', JSON.stringify(next)); return next})}}>{emoji}</button>
+                <button type="button" className={favoriteEmojis.includes(emoji) ? 'emoji-favorite saved' : 'emoji-favorite'} title={favoriteEmojis.includes(emoji) ? 'Remove favorite' : 'Add favorite'} onClick={() => setFavoriteEmojis(previous => {const next = previous.includes(emoji) ? previous.filter(item => item !== emoji) : [...previous, emoji]; localStorage.setItem('ontors-favorite-emojis', JSON.stringify(next)); return next})}>★</button>
+              </div>)}
+              {emojiCategory === 'Favorites' && !favoriteEmojis.length && !emojiSearch && <p className="emoji-empty">Tap ★ on any emoji to save it here.</p>}
+              {emojiCategory === 'Recent' && !recentEmojis.length && !emojiSearch && <p className="emoji-empty">Your recently used emoji will appear here.</p>}
+            </div>
+          </section>}
         </form>
         <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
       </main>
