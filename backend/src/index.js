@@ -113,6 +113,24 @@ async function readBody(request) {
   return JSON.parse(text || "{}");
 }
 
+async function logAuthEvent(request, env, eventType, userId = null, email = null) {
+  try {
+    // Cloudflare sets CF-Connecting-IP at its edge; do not trust client-supplied X-Forwarded-For.
+    const ipAddress = request.headers.get("cf-connecting-ip") || null;
+    const userAgent = (request.headers.get("user-agent") || "").slice(0, 512) || null;
+    const now = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO auth_login_logs (id, user_id, email, event_type, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      ).bind(randomId(), userId, email, eventType, ipAddress, userAgent, now),
+      env.DB.prepare("DELETE FROM auth_login_logs WHERE created_at < ?")
+        .bind(new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString()),
+    ]);
+  } catch {
+    // Security logging must never prevent a user from signing in or registering.
+  }
+}
+
 function publicUser(row) {
   return { id: row.id, displayName: row.display_name, email: row.email, phone: row.phone || null, emailVerified: Boolean(row.email_verified_at) };
 }
@@ -223,10 +241,20 @@ async function handle(request, env) {
     const row = await env.DB.prepare(
       "SELECT id, display_name, email, phone, email_verified_at, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
     ).bind(email).first();
-    if (!row) return json({ error: "Email or password is incorrect." }, 401);
-    if (!row.email_verified_at) return json({ error: "Please verify your email before signing in." }, 403);
+    if (!row) {
+      await logAuthEvent(request, env, "login_failed", null, email);
+      return json({ error: "Email or password is incorrect." }, 401);
+    }
+    if (!row.email_verified_at) {
+      await logAuthEvent(request, env, "login_unverified", row.id, email);
+      return json({ error: "Please verify your email before signing in." }, 403);
+    }
     const candidate = await derivePassword(password, fromBase64(row.password_salt));
-    if (candidate !== row.password_hash) return json({ error: "Email or password is incorrect." }, 401);
+    if (candidate !== row.password_hash) {
+      await logAuthEvent(request, env, "login_failed", row.id, email);
+      return json({ error: "Email or password is incorrect." }, 401);
+    }
+    await logAuthEvent(request, env, "login_success", row.id, email);
     const token = await createSession(row.id, env);
     return json({ user: publicUser(row) }, 200, { "set-cookie": sessionCookie(token) });
   }
