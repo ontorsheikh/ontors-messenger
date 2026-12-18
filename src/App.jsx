@@ -582,7 +582,7 @@ function AuthenticatedApp() {
           <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title="Voice message"><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
           {showEmoji && <section className="emoji-picker" aria-label="Emoji picker">
             <div className="emoji-picker-top"><strong>Emoji</strong><button type="button" className="emoji-close" onClick={() => setShowEmoji(false)} aria-label="Close emoji picker">×</button></div>
-            <input className="emoji-search" value={emojiSearch} onChange={e => setEmojiSearch(e.target.value)} placeholder="Search emoji or category…" aria-label="Search emoji" />
+            <input className="emoji-search" value={emojiSearch} onKeyDown={e => { if (e.key === "Enter") e.preventDefault() }} onChange={e => setEmojiSearch(e.target.value)} placeholder="Search emoji or category…" aria-label="Search emoji" />
             <div className="emoji-categories">
               {['Smileys','People','Animals','Nature','Food','Travel','Activities','Objects','Symbols','Flags','Recent','Favorites'].map(category => <button type="button" key={category} className={emojiCategory === category ? 'active' : ''} onClick={() => {setEmojiCategory(category); setEmojiSearch('')}}>{category}</button>)}
             </div>
