@@ -111,7 +111,7 @@ async function handle(request, env) {
     const password = String(body.password || "");
     if (displayName.length < 2 || displayName.length > 60) return json({ error: "Name must be 2–60 characters." }, 400);
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
-    if (password.length < 10 || password.length > 128) return json({ error: "Password must be 10–128 characters." }, 400);
+    if (password.length < 6 || password.length > 128) return json({ error: "Password must be at least 6 characters (maximum 128)." }, 400);
 
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const passwordSalt = toBase64(salt);
@@ -133,7 +133,7 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
-    if (!email || !password || password.length > 128) return json({ error: "Email and password are required." }, 400);
+    if (!email || password.length < 6 || password.length > 128) return json({ error: "Enter your email and a password of at least 6 characters." }, 400);
     const row = await env.DB.prepare(
       "SELECT id, display_name, email, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
     ).bind(email).first();
