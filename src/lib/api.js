@@ -26,6 +26,8 @@ export const api = {
     method: "POST", body: JSON.stringify({ participantIds, title, isGroup }),
   }),
   groupMembers: (conversationId) => request(`/api/conversations/${conversationId}/members`, { method: "GET" }),
+  updateGroup: (conversationId, title) => request(`/api/conversations/${conversationId}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+  removeGroupMember: (conversationId, userId) => fetch(`${API_BASE}/api/conversations/${conversationId}/members/${userId}`, { method: "DELETE", credentials: "include" }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not remove member."); return data; }),
   messages: (conversationId) => request(`/api/conversations/${conversationId}/messages`, { method: "GET" }),
   sendMessage: (conversationId, body) => request(`/api/conversations/${conversationId}/messages`, {
     method: "POST", body: JSON.stringify({ body }),
