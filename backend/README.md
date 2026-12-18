@@ -36,10 +36,11 @@ Run these commands from the repository root in PowerShell or a terminal.
    `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0001_init.sql`
 5. Apply the messaging schema:
    `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0002_messaging.sql`
-6. Apply migration 0004: `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0004_email_verification_phone.sql`\n7. Configure email: `npx wrangler secret put RESEND_API_KEY --config backend/wrangler.toml` (enter the key only in the terminal), and set `EMAIL_FROM` to a sender address verified in Resend. Never paste the API key into chat or commit it.\n8. Set `FRONTEND_ORIGIN` in `backend/wrangler.toml` to the exact frontend origin. Local Vite development uses `http://localhost:5173`.
-9. Deploy the Worker and its Durable Object migration:
+6. Apply migration 0003 (group roles): `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0003_group_roles.sql`
+7. Apply migration 0004: `npx wrangler d1 execute ontors-messenger --remote --file=backend/migrations/0004_email_verification_phone.sql`\n7. Configure email: `npx wrangler secret put RESEND_API_KEY --config backend/wrangler.toml` (enter the key only in the terminal), and set the sender using `npx wrangler secret put EMAIL_FROM --config backend/wrangler.toml` (for example `ONTORS Messenger <no-reply@your-verified-domain>`; the domain must be verified in Resend). Never paste the API key into chat or commit it.\n9. Set `FRONTEND_ORIGIN` in `backend/wrangler.toml` to the exact frontend origin. Local Vite development uses `http://localhost:5173`.
+10. Deploy the Worker and its Durable Object migration:
    `npx wrangler deploy --config backend/wrangler.toml`
-10. Set `VITE_API_BASE_URL` in the frontend environment to the deployed API URL, then rebuild and redeploy the frontend.
+11. Set `VITE_API_BASE_URL` in the frontend environment to the deployed API URL, then rebuild and redeploy the frontend.
 
 The Durable Object binding and its first SQLite-backed class migration are declared in `backend/wrangler.toml`; Wrangler applies the migration during deployment.
 
