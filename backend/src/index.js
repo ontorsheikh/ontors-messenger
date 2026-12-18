@@ -97,12 +97,14 @@ async function requireMembership(env, conversationId, userId) {
 async function listConversations(userId, env) {
   return env.DB.prepare(
     `SELECT c.id, c.title, c.is_group, c.created_at,
+       (SELECT u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_name,
+       (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,
        (SELECT m.body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,
        (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message_at
      FROM conversations c
      JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
      ORDER BY COALESCE(last_message_at, c.created_at) DESC LIMIT 100`,
-  ).bind(userId).all();
+  ).bind(userId, userId, userId).all();
 }
 
 async function readBody(request) {
