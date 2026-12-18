@@ -20,4 +20,12 @@ export const api = {
     method: "POST", body: JSON.stringify({ displayName, email, password }),
   }),
   logout: () => request("/api/auth/logout", { method: "POST", body: "{}" }),
+  conversations: () => request("/api/conversations", { method: "GET" }),
+  createConversation: (participantIds, title = "", isGroup = false) => request("/api/conversations", {
+    method: "POST", body: JSON.stringify({ participantIds, title, isGroup }),
+  }),
+  messages: (conversationId) => request(`/api/conversations/${conversationId}/messages`, { method: "GET" }),
+  sendMessage: (conversationId, body) => request(`/api/conversations/${conversationId}/messages`, {
+    method: "POST", body: JSON.stringify({ body }),
+  }),
 };
