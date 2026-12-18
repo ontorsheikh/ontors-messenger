@@ -164,36 +164,18 @@ async function handle(request, env) {
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
     if (phone && !/^\+8801[3-9]\d{8}$/.test(phone)) return json({ error: "Enter a valid Bangladesh mobile number, e.g. 01712345678." }, 400);
     if (password.length < 6 || password.length > 128) return json({ error: "Password must be at least 6 characters (maximum 128)." }, 400);
-    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return json({ error: "Email verification is not configured yet. Please try again later." }, 503);
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const passwordSalt = toBase64(salt);
     const passwordHash = await derivePassword(password, salt);
     const userId = randomId();
+    const verifiedAt = new Date().toISOString();
     try {
-      await env.DB.prepare("INSERT INTO users (id, display_name, email, phone, password_hash, password_salt) VALUES (?, ?, ?, ?, ?, ?)")
-        .bind(userId, displayName, email, phone, passwordHash, passwordSalt).run();
+      await env.DB.prepare("INSERT INTO users (id, display_name, email, phone, password_hash, password_salt, email_verified_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .bind(userId, displayName, email, phone, passwordHash, passwordSalt, verifiedAt).run();
     } catch { return json({ error: "An account with this email or mobile number may already exist." }, 409); }
-    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
-    const codeHash = await sha256(userId + ":" + code);
-    const now = new Date().toISOString();
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-    await env.DB.prepare("INSERT INTO email_verification_codes (user_id, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)")
-      .bind(userId, codeHash, expiresAt, now).run();
-    try {
-      const mail = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { "authorization": "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
-        body: JSON.stringify({
-          from: env.EMAIL_FROM, to: [email], subject: "Verify your ONTORS Messenger email",
-          html: "<div style='font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;color:#172033'><h2>Verify your email</h2><p>Use this one-time code to finish creating your ONTORS Messenger account:</p><div style='font-size:32px;font-weight:700;letter-spacing:8px;padding:18px;background:#f1f4ff;border-radius:12px;text-align:center'>" + code + "</div><p>This code expires in 10 minutes. If you did not request this, ignore this email.</p></div>"
-        })
-      });
-      if (!mail.ok) throw new Error("Email provider rejected message");
-    } catch {
-      await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
-      return json({ error: "We could not send the verification email. Check the email address and try again." }, 502);
-    }
-    return json({ verificationRequired: true, email }, 201);
+    await logAuthEvent(request, env, "register_success", userId, email);
+    const token = await createSession(userId, env);
+    return json({ user: { id: userId, displayName, email, phone, emailVerified: true } }, 201, { "set-cookie": sessionCookie(token) });
   }
 
   if (request.method === "POST" && url.pathname === "/api/auth/verify-email") {
@@ -255,10 +237,6 @@ async function handle(request, env) {
     if (!row) {
       await logAuthEvent(request, env, "login_failed", null, email);
       return json({ error: "Email or password is incorrect." }, 401);
-    }
-    if (!row.email_verified_at) {
-      await logAuthEvent(request, env, "login_unverified", row.id, email);
-      return json({ error: "Please verify your email before signing in." }, 403);
     }
     const candidate = await derivePassword(password, fromBase64(row.password_salt));
     if (candidate !== row.password_hash) {
