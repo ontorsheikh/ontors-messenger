@@ -6,7 +6,7 @@ import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
-  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy
+  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw
 } from 'lucide-react'
 import './App.css'
 
@@ -294,6 +294,26 @@ function AuthenticatedApp() {
     finally { setGroupActionLoading(false) }
   }
 
+  const refreshConversations = async () => {
+    try {
+      const { conversations = [] } = await api.conversations();
+      setChats(previous => conversations.map(c => {
+        const existing = previous.find(chat => chat.id === c.id);
+        const name = c.title || c.peer_name || 'Direct conversation';
+        return {
+          ...existing, id: c.id, name,
+          handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
+          avatar: (name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+          color: existing?.color || ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
+          online: existing?.online || false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
+          unread: existing?.unread || 0, group: Boolean(c.is_group), preview: c.last_message || 'Start a conversation',
+          messages: existing?.messages || [],
+        };
+      }));
+      setChatError('');
+    } catch (error) { setChatError(error.message); }
+  }
+
   const openInviteManager = async () => {
     setInviteOpen(true); setInviteUrl(''); setInviteError('');
     setInviteType(active?.group ? 'group' : 'private');
@@ -364,7 +384,7 @@ function AuthenticatedApp() {
           {!chatLoading && filtered.map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} onClick={() => setActive(c.id)} />)}
           {!chatLoading && filtered.length === 0 && <div className="empty-search">{chatError || 'No conversations yet. Start a new chat to begin.'}</div>}
         </div>
-        <footer className="inbox-footer"><div className="sync-indicator"><span/> All messages synced</div><button onClick={() => setShowThemes(true)}><Sparkles size={14}/> Personalize</button></footer>
+        <footer className="inbox-footer"><div className="sync-indicator"><span/> All messages synced</div><div className="inbox-footer-actions"><button onClick={refreshConversations}><RefreshCw size={13}/> Refresh</button><button onClick={() => setShowThemes(true)}><Sparkles size={14}/> Personalize</button></div></footer>
       </section>
 
       <main className={`chat-panel ${mobileChat ? 'mobile-visible' : ''}`}>
