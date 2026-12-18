@@ -80,7 +80,7 @@ async function currentUser(request, env) {
   if (!token) return null;
   const tokenHash = await sha256(token);
   const row = await env.DB.prepare(
-    `SELECT users.id, users.display_name, users.email
+    `SELECT users.id, users.display_name, users.email, users.phone, users.email_verified_at
      FROM sessions JOIN users ON users.id = sessions.user_id
      WHERE sessions.token_hash = ? AND sessions.expires_at > ? LIMIT 1`,
   ).bind(tokenHash, new Date().toISOString()).first();
@@ -98,13 +98,13 @@ async function listConversations(userId, env) {
   return env.DB.prepare(
     `SELECT c.id, c.title, c.is_group, c.created_at,
        (SELECT u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_name,
-       (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,
+       (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,\n       (SELECT u.phone FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_phone,
        (SELECT m.body FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,
        (SELECT m.created_at FROM messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message_at
      FROM conversations c
      JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
      ORDER BY COALESCE(last_message_at, c.created_at) DESC LIMIT 100`,
-  ).bind(userId, userId, userId).all();
+  ).bind(userId, userId, userId, userId).all();
 }
 
 async function readBody(request) {
@@ -114,7 +114,7 @@ async function readBody(request) {
 }
 
 function publicUser(row) {
-  return { id: row.id, displayName: row.display_name, email: row.email };
+  return { id: row.id, displayName: row.display_name, email: row.email, phone: row.phone || null, emailVerified: Boolean(row.email_verified_at) };
 }
 
 async function handle(request, env) {
@@ -128,24 +128,90 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const displayName = String(body.displayName || "").trim();
     const email = String(body.email || "").trim().toLowerCase();
+    const rawPhone = String(body.phone || "").trim().replace(/[\\s()-]/g, "");
+    const phone = rawPhone ? (rawPhone.startsWith("+") ? rawPhone : rawPhone.startsWith("01") ? "+88" + rawPhone : rawPhone) : null;
     const password = String(body.password || "");
     if (displayName.length < 2 || displayName.length > 60) return json({ error: "Name must be 2–60 characters." }, 400);
-    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
+    if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
+    if (phone && !/^\\+8801[3-9]\\d{8}$/.test(phone)) return json({ error: "Enter a valid Bangladesh mobile number, e.g. 01712345678." }, 400);
     if (password.length < 6 || password.length > 128) return json({ error: "Password must be at least 6 characters (maximum 128)." }, 400);
-
+    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return json({ error: "Email verification is not configured yet. Please try again later." }, 503);
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const passwordSalt = toBase64(salt);
     const passwordHash = await derivePassword(password, salt);
     const userId = randomId();
     try {
-      await env.DB.prepare(
-        "INSERT INTO users (id, display_name, email, password_hash, password_salt) VALUES (?, ?, ?, ?, ?)",
-      ).bind(userId, displayName, email, passwordHash, passwordSalt).run();
+      await env.DB.prepare("INSERT INTO users (id, display_name, email, phone, password_hash, password_salt) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(userId, displayName, email, phone, passwordHash, passwordSalt).run();
+    } catch { return json({ error: "An account with this email or mobile number may already exist." }, 409); }
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+    const codeHash = await sha256(userId + ":" + code);
+    const now = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    await env.DB.prepare("INSERT INTO email_verification_codes (user_id, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)")
+      .bind(userId, codeHash, expiresAt, now).run();
+    try {
+      const mail = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: { "authorization": "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
+        body: JSON.stringify({
+          from: env.EMAIL_FROM, to: [email], subject: "Verify your ONTORS Messenger email",
+          html: "<div style='font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;color:#172033'><h2>Verify your email</h2><p>Use this one-time code to finish creating your ONTORS Messenger account:</p><div style='font-size:32px;font-weight:700;letter-spacing:8px;padding:18px;background:#f1f4ff;border-radius:12px;text-align:center'>" + code + "</div><p>This code expires in 10 minutes. If you did not request this, ignore this email.</p></div>"
+        })
+      });
+      if (!mail.ok) throw new Error("Email provider rejected message");
     } catch {
-      return json({ error: "An account with this email may already exist." }, 409);
+      await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
+      return json({ error: "We could not send the verification email. Check the email address and try again." }, 502);
     }
-    const token = await createSession(userId, env);
-    return json({ user: { id: userId, displayName, email } }, 201, { "set-cookie": sessionCookie(token) });
+    return json({ verificationRequired: true, email }, 201);
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/auth/verify-email") {
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const email = String(body.email || "").trim().toLowerCase();
+    const code = String(body.code || "").trim();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !/^\\d{6}$/.test(code)) return json({ error: "Enter your email and the 6-digit code." }, 400);
+    const user = await env.DB.prepare("SELECT id, display_name, email, phone, email_verified_at FROM users WHERE email = ? LIMIT 1").bind(email).first();
+    if (!user) return json({ error: "Invalid or expired verification code." }, 400);
+    if (user.email_verified_at) return json({ error: "This email is already verified. Please sign in." }, 409);
+    const record = await env.DB.prepare("SELECT code_hash, expires_at, attempts FROM email_verification_codes WHERE user_id = ?").bind(user.id).first();
+    if (!record || record.attempts >= 5 || record.expires_at <= new Date().toISOString()) return json({ error: "The code expired. Request a new code." }, 400);
+    const candidate = await sha256(user.id + ":" + code);
+    if (candidate !== record.code_hash) {
+      await env.DB.prepare("UPDATE email_verification_codes SET attempts = attempts + 1 WHERE user_id = ?").bind(user.id).run();
+      return json({ error: "Incorrect verification code." }, 400);
+    }
+    await env.DB.batch([
+      env.DB.prepare("UPDATE users SET email_verified_at = ? WHERE id = ?").bind(new Date().toISOString(), user.id),
+      env.DB.prepare("DELETE FROM email_verification_codes WHERE user_id = ?").bind(user.id)
+    ]);
+    const token = await createSession(user.id, env);
+    return json({ user: { id: user.id, displayName: user.display_name, email: user.email, phone: user.phone, emailVerified: true } }, 200, { "set-cookie": sessionCookie(token) });
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/auth/resend-verification") {
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const email = String(body.email || "").trim().toLowerCase();
+    const user = await env.DB.prepare("SELECT id, email_verified_at FROM users WHERE email = ? LIMIT 1").bind(email).first();
+    if (!user) return json({ sent: true });
+    if (user.email_verified_at) return json({ error: "This email is already verified. Please sign in." }, 409);
+    if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return json({ error: "Email verification is not configured yet." }, 503);
+    const previous = await env.DB.prepare("SELECT created_at FROM email_verification_codes WHERE user_id = ?").bind(user.id).first();
+    if (previous && Date.now() - Date.parse(previous.created_at) < 60000) return json({ error: "Please wait one minute before requesting another code." }, 429);
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+    const now = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    await env.DB.prepare("INSERT OR REPLACE INTO email_verification_codes (user_id, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)")
+      .bind(user.id, await sha256(user.id + ":" + code), expiresAt, now).run();
+    const mail = await fetch("https://api.resend.com/emails", {
+      method: "POST", headers: { "authorization": "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
+      body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: "Your ONTORS Messenger verification code", html: "<div style='font-family:Arial,sans-serif;padding:28px;color:#172033'><h2>Your verification code</h2><p style='font-size:30px;font-weight:700;letter-spacing:8px'>" + code + "</p><p>Expires in 10 minutes.</p></div>" })
+    });
+    if (!mail.ok) return json({ error: "Could not send the email. Try again later." }, 502);
+    return json({ sent: true });
   }
 
   if (request.method === "POST" && url.pathname === "/api/auth/login") {
@@ -155,9 +221,10 @@ async function handle(request, env) {
     const password = String(body.password || "");
     if (!email || password.length < 6 || password.length > 128) return json({ error: "Enter your email and a password of at least 6 characters." }, 400);
     const row = await env.DB.prepare(
-      "SELECT id, display_name, email, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
+      "SELECT id, display_name, email, phone, email_verified_at, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
     ).bind(email).first();
     if (!row) return json({ error: "Email or password is incorrect." }, 401);
+    if (!row.email_verified_at) return json({ error: "Please verify your email before signing in." }, 403);
     const candidate = await derivePassword(password, fromBase64(row.password_salt));
     if (candidate !== row.password_hash) return json({ error: "Email or password is incorrect." }, 401);
     const token = await createSession(row.id, env);
@@ -184,8 +251,8 @@ async function handle(request, env) {
     if (query.length < 2) return json({ users: [] });
     const pattern = "%" + query + "%";
     const result = await env.DB.prepare(
-      "SELECT id, display_name, email FROM users WHERE id != ? AND (display_name LIKE ? OR email LIKE ?) ORDER BY display_name LIMIT 10",
-    ).bind(user.id, pattern, pattern).all();
+      "SELECT id, display_name, email, phone FROM users WHERE id != ? AND (display_name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY display_name LIMIT 10",
+    ).bind(user.id, pattern, pattern, pattern).all();
     return json({ users: (result.results || []).map(publicUser) });
   }
 
