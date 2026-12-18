@@ -135,7 +135,7 @@ function AuthenticatedApp() {
         avatar: (c.title || c.peer_name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
         color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
         online: false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-        unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), preview: c.last_message || 'Start a conversation', messages: [],
+        unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: c.last_message || 'Start a conversation', messages: [],
       }))
       setChats(mapped)
       setActiveId(mapped[0]?.id || null)
@@ -330,7 +330,7 @@ function AuthenticatedApp() {
             return
           }
           if (payload.type === 'message-deleted' && payload.messageId) {
-            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.filter(item => item.id !== payload.messageId) } : chat));
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: payload.forEveryone ? chat.messages.map(item => item.id === payload.messageId ? { ...item, text: "This message was deleted", deleted: true } : item) : chat.messages.filter(item => item.id !== payload.messageId) } : chat));
             return
           }
           if (payload.type !== 'message' || !payload.message) return
@@ -495,8 +495,9 @@ function AuthenticatedApp() {
         setChats(prev => prev.map(c => c.id === active.id ? { ...c, [key]: value } : c));
         if (choice === "1" && value) setActiveId(null);
       } else if (choice === "4" && active.peerId) {
-        const block = window.confirm("OK = Block, Cancel = Unblock");
-        if (block) await api.blockUser(active.peerId); else await api.unblockUser(active.peerId);
+        if (active.blocked) await api.unblockUser(active.peerId);
+        else if (window.confirm("Block this person? They will not be able to send messages to you, and you cannot send messages to them.")) await api.blockUser(active.peerId);
+        setChats(prev => prev.map(c => c.id === active.id ? { ...c, blocked: !c.blocked } : c));
       } else if (choice === "5" && window.confirm("Delete this chat from your Inbox only?")) {
         await api.deleteChat(active.id);
         setChats(prev => prev.filter(c => c.id !== active.id)); setActiveId(null); setMobileChat(false);
@@ -508,7 +509,7 @@ function AuthenticatedApp() {
     if (choice !== "1" && choice !== "2") return;
     try {
       await api.deleteMessage(active.id, message.id, choice === "2");
-      setChats(prev => prev.map(c => c.id === active.id ? { ...c, messages: c.messages.filter(m => m.id !== message.id) } : c));
+      setChats(prev => prev.map(c => c.id === active.id ? { ...c, messages: choice === "2" ? c.messages.map(m => m.id === message.id ? { ...m, text: "This message was deleted", deleted: true } : m) : c.messages.filter(m => m.id !== message.id) } : c));
     } catch (error) { setChatError(error.message); }
   };
 \n  const refreshConversations = async () => {
@@ -523,7 +524,7 @@ function AuthenticatedApp() {
           avatar: (name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
           color: existing?.color || ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
           online: existing?.online || false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-          unread: existing?.unread || 0, group: Boolean(c.is_group), role: c.my_role || 'member', preview: c.last_message || 'Start a conversation',
+          unread: existing?.unread || 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: c.last_message || 'Start a conversation',
           messages: existing?.messages || [],
         };
       }));
