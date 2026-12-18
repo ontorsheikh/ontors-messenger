@@ -118,3 +118,73 @@
 .secret-countdown{font-size:9px;color:#e8a84c;background:rgba(232,168,76,.12);padding:3px 6px;border-radius:6px}
 .inbox-tabs{gap:12px;overflow-x:auto;white-space:nowrap}
 .inbox-tabs button{flex:none}
+
+
+/* Refined emoji category navigation */
+.emoji-categories{
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:center;
+  gap:7px;
+  width:100%;
+  max-width:100%;
+  padding:11px 1px 12px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--accent) 45%,transparent) transparent;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+  scroll-snap-type:x proximity;
+}
+.emoji-categories::-webkit-scrollbar{height:3px}
+.emoji-categories::-webkit-scrollbar-track{background:transparent}
+.emoji-categories::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--accent) 45%,transparent);border-radius:8px}
+.emoji-categories button{
+  position:relative;
+  flex:0 0 auto;
+  min-height:33px;
+  padding:0 13px;
+  border:1px solid color-mix(in srgb,var(--text) 11%,transparent);
+  border-radius:11px;
+  background:color-mix(in srgb,var(--panel2) 78%,transparent);
+  color:var(--soft);
+  font-size:10px;
+  font-weight:650;
+  letter-spacing:.1px;
+  line-height:1;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  scroll-snap-align:start;
+  transition:background .18s ease,border-color .18s ease,color .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+.emoji-categories button:hover{
+  color:var(--text);
+  border-color:color-mix(in srgb,var(--accent) 55%,var(--line));
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel2));
+  transform:translateY(-1px);
+}
+.emoji-categories button.active{
+  color:#fff;
+  border-color:var(--accent);
+  background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 92%,white 8%),color-mix(in srgb,var(--accent) 78%,#6948d8));
+  box-shadow:0 4px 13px color-mix(in srgb,var(--accent) 30%,transparent),inset 0 1px 0 #ffffff35;
+  font-weight:750;
+}
+.emoji-categories button.active:after{
+  content:'';
+  position:absolute;
+  left:50%;
+  bottom:-5px;
+  width:13px;
+  height:2px;
+  border-radius:3px;
+  background:var(--accent);
+  transform:translateX(-50%);
+}
+@media(max-width:560px){
+  .emoji-categories{gap:6px;padding:10px 1px 12px}
+  .emoji-categories button{min-height:34px;padding:0 12px;font-size:10px;border-radius:10px}
+}
