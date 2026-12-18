@@ -5,7 +5,8 @@ Cloudflare Workers + D1 + Durable Objects. The React client uses this API for ac
 ## Endpoints
 
 - `GET /api/health`
-- `POST /api/auth/register` — create an account and send an email verification code (password: 6–128 characters)
+- `POST /api/auth/register` — create an account immediately (password: 6–128 characters)
+- `POST /api/auth/password-salt` — retrieve an account's password salt for browser-side PBKDF2
 - `POST /api/auth/verify-email` — verify the 6-digit code and create a session
 - `POST /api/auth/resend-verification` — resend the verification code
 - `POST /api/auth/login`

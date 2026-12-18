@@ -1,6 +1,7 @@
 const SESSION_COOKIE = "ontors_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const PASSWORD_ITERATIONS = 310000;
+const DUMMY_PASSWORD_SALT = "AAAAAAAAAAAAAAAAAAAAAA==";
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
@@ -47,6 +48,15 @@ function toBase64(bytes) {
 
 function fromBase64(value) {
   return Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+}
+
+function isBase64Bytes(value, length) {
+  if (typeof value !== "string" || value.length !== Math.ceil(length / 3) * 4) return false;
+  try {
+    return fromBase64(value).length === length;
+  } catch {
+    return false;
+  }
 }
 
 async function sha256(value) {
@@ -166,13 +176,25 @@ async function handle(request, env) {
     const rawPhone = String(body.phone || "").trim().replace(/[\s()-]/g, "");
     const phone = rawPhone ? (rawPhone.startsWith("+") ? rawPhone : rawPhone.startsWith("01") ? "+88" + rawPhone : rawPhone) : null;
     const password = String(body.password || "");
+    const passwordHashInput = String(body.passwordHash || "");
+    const passwordSaltInput = String(body.passwordSalt || "");
+    const hasClientPassword = Boolean(passwordHashInput || passwordSaltInput);
     if (displayName.length < 2 || displayName.length > 60) return json({ error: "Name must be 2–60 characters." }, 400);
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
     if (phone && !/^\+8801[3-9]\d{8}$/.test(phone)) return json({ error: "Enter a valid Bangladesh mobile number, e.g. 01712345678." }, 400);
-    if (password.length < 6 || password.length > 128) return json({ error: "Password must be at least 6 characters (maximum 128)." }, 400);
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const passwordSalt = toBase64(salt);
-    const passwordHash = await derivePassword(password, salt);
+    if (hasClientPassword && (!isBase64Bytes(passwordHashInput, 32) || !isBase64Bytes(passwordSaltInput, 16))) {
+      return json({ error: "Invalid password data." }, 400);
+    }
+    if (!hasClientPassword && (password.length < 6 || password.length > 128)) {
+      return json({ error: "Password must be at least 6 characters (maximum 128)." }, 400);
+    }
+    let passwordHash = passwordHashInput;
+    let passwordSalt = passwordSaltInput;
+    if (!hasClientPassword) {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      passwordSalt = toBase64(salt);
+      passwordHash = await derivePassword(password, salt);
+    }
     const userId = randomId();
     const verifiedAt = new Date().toISOString();
     try {
@@ -231,12 +253,26 @@ async function handle(request, env) {
     return json({ sent: true });
   }
 
+  if (request.method === "POST" && url.pathname === "/api/auth/password-salt") {
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const email = String(body.email || "").trim().toLowerCase();
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return json({ error: "Enter a valid email address." }, 400);
+    }
+    const row = await env.DB.prepare("SELECT password_salt FROM users WHERE email = ? LIMIT 1").bind(email).first();
+    return json({ salt: row?.password_salt || DUMMY_PASSWORD_SALT });
+  }
+
   if (request.method === "POST" && url.pathname === "/api/auth/login") {
     let body;
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const email = String(body.email || "").trim().toLowerCase();
     const password = String(body.password || "");
-    if (!email || password.length < 6 || password.length > 128) return json({ error: "Enter your email and a password of at least 6 characters." }, 400);
+    const passwordHashInput = String(body.passwordHash || "");
+    if (!email || (passwordHashInput ? !isBase64Bytes(passwordHashInput, 32) : password.length < 6 || password.length > 128)) {
+      return json({ error: "Enter your email and a password of at least 6 characters." }, 400);
+    }
     const row = await env.DB.prepare(
       "SELECT id, display_name, email, phone, email_verified_at, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
     ).bind(email).first();
@@ -244,7 +280,7 @@ async function handle(request, env) {
       await logAuthEvent(request, env, "login_failed", null, email);
       return json({ error: "Email or password is incorrect." }, 401);
     }
-    const candidate = await derivePassword(password, fromBase64(row.password_salt));
+    const candidate = passwordHashInput || await derivePassword(password, fromBase64(row.password_salt));
     if (candidate !== row.password_hash) {
       await logAuthEvent(request, env, "login_failed", row.id, email);
       return json({ error: "Email or password is incorrect." }, 401);
