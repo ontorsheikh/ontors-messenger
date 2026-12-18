@@ -501,13 +501,74 @@ async function handle(request, env) {
     return env.CHAT_ROOMS.get(conversationId).fetch(new Request("https://chat-room/live", { headers }));
   }
 
+
+  // Per-user conversation controls: archive, restrict, delete-chat, block.
+  const settingsMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/settings$/i);
+  if (settingsMatch && request.method === "PATCH") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = settingsMatch[1];
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const allowed = ["archived", "restricted", "secretEnabled"];
+    if (!allowed.some(key => Object.hasOwn(body, key))) return json({ error: "No supported setting supplied." }, 400);
+    await env.DB.prepare("INSERT OR IGNORE INTO conversation_user_settings (conversation_id,user_id) VALUES (?,?)").bind(conversationId,user.id).run();
+    const updates = [];
+    if (Object.hasOwn(body,"archived")) updates.push(["archived_at", body.archived ? new Date().toISOString() : null]);
+    if (Object.hasOwn(body,"restricted")) updates.push(["restricted_at", body.restricted ? new Date().toISOString() : null]);
+    if (Object.hasOwn(body,"secretEnabled")) updates.push(["secret_enabled", body.secretEnabled ? 1 : 0]);
+    for (const [column,value] of updates) await env.DB.prepare("UPDATE conversation_user_settings SET " + column + " = ? WHERE conversation_id = ? AND user_id = ?").bind(value,conversationId,user.id).run();
+    return json({ ok: true });
+  }
+
+  const blockMatch = url.pathname.match(/^\/api\/users\/([a-f0-9-]+)\/block$/i);
+  if (blockMatch && (request.method === "POST" || request.method === "DELETE")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const targetId = blockMatch[1];
+    if (targetId === user.id || !await env.DB.prepare("SELECT 1 FROM users WHERE id = ?").bind(targetId).first()) return json({ error: "User not found." }, 404);
+    if (request.method === "POST") await env.DB.prepare("INSERT OR IGNORE INTO user_blocks (blocker_id,blocked_id) VALUES (?,?)").bind(user.id,targetId).run();
+    else await env.DB.prepare("DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?").bind(user.id,targetId).run();
+    return json({ ok: true, blocked: request.method === "POST" });
+  }
+
+  const messageActionMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages\/([a-f0-9-]+)$/i);
+  if (messageActionMatch && request.method === "DELETE") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const [, conversationId, messageId] = messageActionMatch;
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const message = await env.DB.prepare("SELECT id,sender_id FROM messages WHERE id = ? AND conversation_id = ?").bind(messageId,conversationId).first();
+    if (!message) return json({ error: "Message not found." }, 404);
+    if (body.forEveryone === true) {
+      if (message.sender_id !== user.id) return json({ error: "Only the sender can delete this message for everyone." }, 403);
+      await env.DB.prepare("UPDATE messages SET deleted_at = ?, body = 'This message was deleted' WHERE id = ?").bind(new Date().toISOString(),messageId).run();
+    } else {
+      await env.DB.prepare("INSERT OR IGNORE INTO message_hidden_for (message_id,user_id) VALUES (?,?)").bind(messageId,user.id).run();
+    }
+    try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-deleted",messageId,forEveryone:body.forEveryone===true})}); } catch {}
+    return json({ ok: true });
+  }
+
+  const deleteChatMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/delete-chat$/i);
+  if (deleteChatMatch && request.method === "DELETE") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = deleteChatMatch[1];
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    await env.DB.prepare("INSERT OR IGNORE INTO conversation_user_settings (conversation_id,user_id) VALUES (?,?)").bind(conversationId,user.id).run();
+    await env.DB.prepare("UPDATE conversation_user_settings SET deleted_at = ? WHERE conversation_id = ? AND user_id = ?").bind(new Date().toISOString(),conversationId,user.id).run();
+    return json({ ok: true });
+  }
+
   const messagesMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages$/i);
   if (messagesMatch && request.method === "GET") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
     const conversationId = messagesMatch[1];
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
-    const result = await env.DB.prepare("SELECT id, sender_id, sender_guest_id, sender_name, body, created_at FROM (SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name, m.body, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? UNION ALL SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id, gs.display_name AS sender_name, gm.body, gm.created_at FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id WHERE gm.conversation_id = ?) ORDER BY created_at DESC LIMIT 100").bind(conversationId, conversationId).all();
+    await env.DB.prepare("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?").bind(conversationId,new Date().toISOString()).run();\n    const result = await env.DB.prepare("SELECT id, sender_id, sender_guest_id, sender_name, body, created_at, expires_at, deleted_at FROM (SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name, CASE WHEN m.deleted_at IS NOT NULL THEN m.body ELSE m.body END AS body, m.created_at, m.expires_at, m.deleted_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? AND NOT EXISTS (SELECT 1 FROM message_hidden_for h WHERE h.message_id = m.id AND h.user_id = ?) UNION ALL SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id, gs.display_name AS sender_name, gm.body, gm.created_at, NULL AS expires_at, NULL AS deleted_at FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id WHERE gm.conversation_id = ?) ORDER BY created_at DESC LIMIT 100").bind(conversationId,user.id,conversationId).all();\n    const secret = await env.DB.prepare("SELECT secret_enabled FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();\n    if (secret?.secret_enabled) { const now = new Date().toISOString(); await env.DB.prepare("UPDATE messages SET seen_at = COALESCE(seen_at, ?), expires_at = COALESCE(expires_at, ?) WHERE conversation_id = ? AND sender_id != ? AND expires_at IS NULL").bind(now,new Date(Date.now()+60000).toISOString(),conversationId,user.id).run(); }
     return json({ messages: (result.results || []).reverse() });
   }
 
