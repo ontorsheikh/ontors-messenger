@@ -1,122 +1,153 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useMemo, useState } from 'react'
+import {
+  MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal,
+  Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck,
+  Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
+  LogOut, UserRound, X, Sparkles, Circle, ChevronDown
+} from 'lucide-react'
 import './App.css'
 
+const people = [
+  { id: 1, name: 'Ayesha Rahman', handle: '@ayesha.r', avatar: 'AR', color: 'coral', online: true, time: 'Now', unread: 2, preview: 'That sounds perfect! ✨', messages: [
+    { from: 'them', text: 'Hey! How are you doing today?', time: '10:42 AM' },
+    { from: 'me', text: 'Doing great! Just finishing a few things.', time: '10:43 AM', seen: true },
+    { from: 'them', text: 'I found that design inspiration we talked about.', time: '10:45 AM' },
+    { from: 'them', text: 'That sounds perfect! ✨', time: '10:46 AM' },
+  ]},
+  { id: 2, name: 'Tanvir Hasan', handle: '@tanvir.dev', avatar: 'TH', color: 'blue', online: true, time: '2m', unread: 0, preview: 'Sent you the project files' , messages: [
+    { from: 'them', text: 'Sent you the project files. Check them when you get a chance.', time: '10:31 AM' },
+    { from: 'me', text: 'Got it, thanks!', time: '10:33 AM', seen: true },
+  ]},
+  { id: 3, name: 'Nusrat Jahan', handle: '@nusrat.j', avatar: 'NJ', color: 'violet', online: false, time: '1h', unread: 0, preview: 'Haha, absolutely 😂', messages: [
+    { from: 'me', text: 'We should catch up this weekend.', time: 'Yesterday', seen: true },
+    { from: 'them', text: 'Haha, absolutely 😂', time: 'Yesterday' },
+  ]},
+  { id: 4, name: 'ONTORS Team', handle: '5 members', avatar: 'OT', color: 'mint', online: true, time: '3h', unread: 4, group: true, preview: 'Rafi: The new build is ready', messages: [
+    { from: 'them', name: 'Rafi', text: 'The new build is ready for review.', time: '9:12 AM' },
+    { from: 'me', text: 'Awesome. I will take a look.', time: '9:18 AM', seen: true },
+  ]},
+  { id: 5, name: 'Samiul Islam', handle: '@samiul', avatar: 'SI', color: 'amber', online: false, time: 'Yesterday', unread: 0, preview: 'Thanks for your help!' , messages: [
+    { from: 'them', text: 'Thanks for your help!', time: 'Yesterday' },
+  ]},
+  { id: 6, name: 'Farhan Ahmed', handle: '@farhan.a', avatar: 'FA', color: 'pink', online: false, time: 'Tue', unread: 0, preview: 'See you soon 👋', messages: [
+    { from: 'them', text: 'See you soon 👋', time: 'Tuesday' },
+  ]},
+]
+const themes = [
+  ['Midnight','#111827','#7c8cff'],['Ocean','#0b2033','#39b9e8'],['Aurora','#17132d','#a78bfa'],
+  ['Emerald','#10251f','#43c59e'],['Sunset','#2b1a22','#ff8b72'],['Galaxy','#19152c','#c084fc'],
+  ['Cyberpunk','#171426','#f472b6'],['Minimal','#f5f7fb','#5368df'],['Snow','#edf5ff','#3889d8'],
+  ['Rose','#fff2f5','#db6c91'],['Lavender','#f4f0ff','#8b70d6'],['Forest','#13251d','#81b88b'],
+  ['Crimson','#26151a','#ef6476'],['Glass','#172033','#78a8ff'],['AMOLED','#000000','#4e8cff'],
+]
+
+function Avatar({ person, size = 'normal' }) {
+  return <div className={`avatar ${person.color} ${size} `}>{person.avatar}{person.online && <i />}</div>
+}
+
 function App() {
-  const [count, setCount] = useState(0)
+  const [activeId, setActiveId] = useState(1)
+  const [chats, setChats] = useState(people)
+  const [query, setQuery] = useState('')
+  const [message, setMessage] = useState('')
+  const [theme, setTheme] = useState(() => localStorage.getItem('ontors-theme') || 'Midnight')
+  const [showThemes, setShowThemes] = useState(false)
+  const [showProfile, setShowProfile] = useState(false)
+  const [mobileChat, setMobileChat] = useState(false)
+  const [tab, setTab] = useState('chats')
+  const [showEmoji, setShowEmoji] = useState(false)
+  const active = chats.find(c => c.id === activeId) || chats[0]
+  const filtered = useMemo(() => chats.filter(c => c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase())), [chats, query])
+  const setActive = (id) => {
+    setActiveId(id)
+    setMobileChat(true)
+    setChats(prev => prev.map(c => c.id === id ? { ...c, unread: 0 } : c))
+  }
+  const sendMessage = (e) => {
+    e.preventDefault()
+    if (!message.trim()) return
+    const next = { from: 'me', text: message.trim(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
+    setChats(prev => prev.map(c => c.id === activeId ? { ...c, preview: next.text, time: 'Now', messages: [...c.messages, next] } : c))
+    setMessage('')
+  }
+  const changeTheme = (name) => {
+    setTheme(name)
+    localStorage.setItem('ontors-theme', name)
+    setShowThemes(false)
+  }
+  const currentTheme = themes.find(t => t[0] === theme) || themes[0]
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className={`app-shell theme-${theme.toLowerCase()}`} style={{ '--accent': currentTheme[2] }}>
+      <aside className="rail">
+        <button className="brand-mark" aria-label="ONTORS Messenger"><span>O</span><i /></button>
+        <div className="rail-main">
+          <button className={tab === 'chats' ? 'rail-btn selected' : 'rail-btn'} onClick={() => setTab('chats')} title="Messages"><MessageCircle /><b /></button>
+          <button className={tab === 'people' ? 'rail-btn selected' : 'rail-btn'} onClick={() => setTab('people')} title="People"><Users /></button>
+          <button className={tab === 'calls' ? 'rail-btn selected' : 'rail-btn'} onClick={() => setTab('calls')} title="Calls"><Phone /></button>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
+        <div className="rail-bottom">
+          <button className="rail-btn" onClick={() => setShowThemes(true)} title="Themes"><Palette /></button>
+          <button className="rail-btn" onClick={() => setShowProfile(true)} title="Settings"><Settings /></button>
+          <button className="my-avatar" onClick={() => setShowProfile(true)}>OS<span /></button>
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
+      </aside>
+
+      <section className={`inbox-panel ${mobileChat ? 'mobile-hidden' : ''}`}>
+        <header className="inbox-header">
+          <div><div className="eyebrow">YOUR SPACE</div><h1>Messages<span className="live-dot" /></h1></div>
+          <button className="icon-button new-chat" title="New message"><Plus /></button>
+        </header>
+        <div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search conversations..." /><kbd>⌘ K</kbd></div>
+        <div className="inbox-tabs"><button className="active">All <span>{chats.length}</span></button><button>Unread</button><button>Groups</button></div>
+        <div className="conversation-list">
+          <div className="section-label">PINNED <Pin size={12}/></div>
+          {filtered.filter(c => c.id <= 2).map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} onClick={() => setActive(c.id)} />)}
+          <div className="section-label recent-label">ALL MESSAGES <span>{filtered.length}</span></div>
+          {filtered.filter(c => c.id > 2).map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} onClick={() => setActive(c.id)} />)}
+          {filtered.length === 0 && <div className="empty-search">No conversations found</div>}
+        </div>
+        <footer className="inbox-footer"><div className="sync-indicator"><span/> All messages synced</div><button onClick={() => setShowThemes(true)}><Sparkles size={14}/> Personalize</button></footer>
       </section>
 
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+      <main className={`chat-panel ${mobileChat ? 'mobile-visible' : ''}`}>
+        <header className="chat-header">
+          <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
+          <Avatar person={active}/>
+          <div className="chat-person"><strong>{active.name}</strong><span>{active.online ? <><i className="online-dot"/> Active now</> : 'Last seen recently'}</span></div>
+          <div className="header-actions"><button className="icon-button" title="Voice call"><PhoneCall/></button><button className="icon-button" title="Video call"><Video/></button><span className="action-divider"/><button className="icon-button" title="More"><MoreHorizontal/></button></div>
+        </header>
+        <div className="chat-scroll">
+          <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> End-to-end encryption</span></div>
+          <div className="date-divider"><span>TODAY</span></div>
+          <div className="message-stack">
+            {active.messages.map((m, i) => <div key={i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
+              {m.from === 'them' && <div className="message-avatar">{m.name ? m.name[0] : active.avatar[0]}</div>}
+              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}</div></div>
+            </div>)}
+          </div>
+          <div className="typing-indicator"><span className="typing-dots"><i/><i/><i/></span><span>{active.online ? 'Usually replies quickly' : 'You are all caught up'}</span></div>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        <form className="composer" onSubmit={sendMessage}>
+          <div className="composer-tools"><button type="button" title="Attach file"><Paperclip/></button><button type="button" title="Send image"><Image/></button></div>
+          <input value={message} onChange={e => setMessage(e.target.value)} placeholder={`Message ${active.name.split(' ')[0]}...`} />
+          <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title="Voice message"><Mic/></button><button className="send-button" type="submit" disabled={!message.trim()} title="Send"><Send size={17}/></button></div>
+          {showEmoji && <div className="emoji-popover">{['😀','😂','🥰','😍','🔥','✨','❤️','👍','🎉','🙏','👋','💯'].map(e => <button type="button" key={e} onClick={() => {setMessage(v => v + e); setShowEmoji(false)}}>{e}</button>)}</div>}
+        </form>
+        <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
+      </main>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
+      {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><div className="my-avatar big">OS</div><div><strong>Ontor Sheikh</strong><span>ontorsheikh</span></div></div><button className="settings-row"><UserRound/> Edit profile <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
+    </div>
   )
+}
+
+function Conversation({ chat, active, onClick }) {
+  return <button className={`conversation-item ${active ? 'active' : ''}`} onClick={onClick}>
+    <Avatar person={chat}/>
+    <span className="conversation-copy"><span className="conversation-top"><strong>{chat.name}</strong><time>{chat.time}</time></span><span className="conversation-bottom"><span>{chat.preview}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</span></span>
+  </button>
 }
 
 export default App
