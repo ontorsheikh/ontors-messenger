@@ -5,7 +5,7 @@ compatibility_date = "2026-12-18"
 [[d1_databases]]
 binding = "DB"
 database_name = "ontors-messenger"
-database_id = "REPLACE_WITH_CLOUDFLARE_D1_DATABASE_ID"
+database_id = "5c41e0a0-2ac5-4188-9b84-2cf1b35f3dde"
 
 [vars]
 FRONTEND_ORIGIN = "http://localhost:5173"
