@@ -812,7 +812,14 @@ export default {
       headers.set("x-content-type-options", "nosniff");
       headers.set("referrer-policy", "strict-origin-when-cross-origin");
       return new Response(response.body, { status: response.status, headers });
-    } catch {
+    } catch (error) {
+      // Keep the client response generic, but log the server-side cause for diagnosis.
+      console.error("[ONTORS API] Unhandled request error", {
+        method: request.method,
+        path: new URL(request.url).pathname,
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      });
       return json({ error: "Something went wrong. Please try again." }, 500, cors);
     }
   },
