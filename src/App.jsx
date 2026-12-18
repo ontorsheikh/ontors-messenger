@@ -91,6 +91,18 @@ function AuthenticatedApp() {
   const [callMuted, setCallMuted] = useState(false)
   const [cameraEnabled, setCameraEnabled] = useState(true)
   const callRef = useRef({ callId: null, mode: null, stream: null, peers: new Map(), participants: new Map() })
+  const callIceServersRef = useRef([
+    { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
+    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
+  ])
+  const loadCallIceServers = async () => {
+    try {
+      const result = await api.turnIceServers()
+      if (Array.isArray(result.iceServers) && result.iceServers.length) callIceServersRef.current = result.iceServers
+    } catch {
+      // Keep the public STUN fallback so calls can still try a direct connection.
+    }
+  }
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
@@ -171,7 +183,7 @@ function AuthenticatedApp() {
   const createCallPeer = async (peerId, initiator) => {
     const current = callRef.current
     if (!current.stream || current.peers.has(peerId)) return
-    const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }, { urls: 'stun:stun2.l.google.com:19302' }] })
+    const pc = new RTCPeerConnection({ iceServers: callIceServersRef.current, iceCandidatePoolSize: 10 })
     current.peers.set(peerId, pc)
     current.stream.getTracks().forEach(track => pc.addTrack(track, current.stream))
     pc.onicecandidate = event => { if (event.candidate) sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { candidate: event.candidate } }) }
@@ -253,6 +265,7 @@ function AuthenticatedApp() {
     }
     const maximum = mode === 'video' ? 8 : 12
     try {
+      await loadCallIceServers()
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' })
       const callId = crypto.randomUUID()
       callRef.current = { callId, mode, stream, peers: new Map(), participants: new Map() }
@@ -267,6 +280,7 @@ function AuthenticatedApp() {
     const invite = incomingCall
     const maximum = invite.mode === 'video' ? 8 : 12
     try {
+      await loadCallIceServers()
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: invite.mode === 'video' })
       callRef.current = { callId: invite.callId, mode: invite.mode, stream, peers: new Map(), participants: new Map() }
       setCallState({ callId: invite.callId, mode: invite.mode, participants: [], maximum })
