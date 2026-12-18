@@ -142,6 +142,9 @@
 .emoji-categories::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--accent) 45%,transparent);border-radius:8px}
 .emoji-categories button{
   position:relative;
+  width:auto;
+  min-width:max-content;
+  max-width:100%;
   flex:0 0 auto;
   min-height:33px;
   padding:0 13px;
@@ -187,4 +190,44 @@
 @media(max-width:560px){
   .emoji-categories{gap:6px;padding:10px 1px 12px}
   .emoji-categories button{min-height:34px;padding:0 12px;font-size:10px;border-radius:10px}
+}
+
+
+/* Compact fixed-grid emoji categories: every label stays inside its button */
+.emoji-picker .emoji-categories{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:7px;
+  width:100%;
+  max-width:100%;
+  padding:10px 0 12px;
+  overflow:visible;
+  scroll-snap-type:none;
+}
+.emoji-picker .emoji-categories button{
+  box-sizing:border-box;
+  display:flex;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  min-height:34px;
+  height:auto;
+  padding:6px 5px;
+  margin:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  word-break:normal;
+  text-overflow:clip;
+  line-height:1.2;
+  text-align:center;
+  font-size:10px;
+  font-weight:650;
+  border-radius:9px;
+  justify-content:center;
+  align-items:center;
+}
+.emoji-picker .emoji-categories button.active:after{display:none}
+@media(max-width:560px){
+  .emoji-picker .emoji-categories{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:9px 0 11px}
+  .emoji-picker .emoji-categories button{min-height:35px;padding:6px 4px;font-size:10px}
 }
