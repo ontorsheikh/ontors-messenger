@@ -579,7 +579,9 @@ async function handle(request, env) {
     } else {
       await env.DB.prepare("INSERT OR IGNORE INTO message_hidden_for (message_id,user_id) VALUES (?,?)").bind(messageId,user.id).run();
     }
-    try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-deleted",messageId,forEveryone:body.forEveryone===true})}); } catch {}
+    if (body.forEveryone === true) {
+      try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-deleted",messageId,forEveryone:true})}); } catch {}
+    }
     return json({ ok: true });
   }
 
