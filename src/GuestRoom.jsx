@@ -1,0 +1,91 @@
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, LockKeyhole, Send, ShieldCheck } from "lucide-react";
+import { api } from "./lib/api.js";
+import "./GuestRoom.css";
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8787").replace(/\/$/, "");
+
+export default function GuestRoom({ token }) {
+  const saved = (() => { try { return JSON.parse(sessionStorage.getItem("ontors-guest-session") || "null"); } catch { return null; } })();
+  const [displayName, setDisplayName] = useState(saved?.displayName || "");
+  const [session, setSession] = useState(saved?.token === token ? saved : null);
+  const [messages, setMessages] = useState([]);
+  const [draft, setDraft] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const socketRef = useRef(null);
+  const scrollRef = useRef(null);
+
+  useEffect(() => {
+    if (!session?.guestToken || !session?.room?.id) return;
+    let alive = true;
+    api.guestMessages(session.room.id, session.guestToken)
+      .then(({ messages: rows = [] }) => { if (alive) setMessages(rows.map(mapMessage)); })
+      .catch(err => { if (alive) setError(err.message); });
+    const socket = new WebSocket(api.guestLiveUrl(session.room.id, session.guestToken));
+    socketRef.current = socket;
+    socket.onmessage = event => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (payload.type === "message" && payload.message) {
+          const next = mapMessage(payload.message);
+          setMessages(prev => prev.some(item => item.id === next.id) ? prev : [...prev, next]);
+        }
+      } catch { /* Ignore malformed events. */ }
+    };
+    socket.onerror = () => socket.close();
+    return () => { alive = false; if (socketRef.current === socket) socketRef.current = null; socket.close(); };
+  }, [session?.guestToken, session?.room?.id]);
+
+  useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }, [messages]);
+
+  const join = async event => {
+    event.preventDefault();
+    if (displayName.trim().length < 2) return setError("Name must be at least 2 characters.");
+    setLoading(true); setError("");
+    try {
+      const data = await api.joinGuest(token, displayName.trim());
+      const next = { ...data, token, displayName: data.guest.displayName };
+      sessionStorage.setItem("ontors-guest-session", JSON.stringify(next));
+      setSession(next);
+    } catch (err) { setError(err.message); }
+    finally { setLoading(false); }
+  };
+
+  const send = async event => {
+    event.preventDefault();
+    const text = draft.trim();
+    if (!text || !session || sending) return;
+    setSending(true); setError("");
+    try {
+      const { message } = await api.guestSendMessage(session.room.id, session.guestToken, text);
+      const next = mapMessage(message);
+      setMessages(prev => prev.some(item => item.id === next.id) ? prev : [...prev, next]);
+      setDraft("");
+    } catch (err) { setError(err.message); }
+    finally { setSending(false); }
+  };
+
+  if (!session) return <main className="guest-page"><form className="guest-join-card" onSubmit={join}>
+    <div className="guest-logo">O</div><span className="guest-eyebrow">ONTORS MESSENGER · GUEST ACCESS</span>
+    <h1>Join the conversation</h1><p>You were invited to a private chat room. No account, email, password or OTP is needed.</p>
+    <label htmlFor="guest-name">Your display name</label><input id="guest-name" autoFocus maxLength={40} value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Enter your name" />
+    {error && <div className="guest-error">{error}</div>}
+    <button className="guest-primary" disabled={loading || displayName.trim().length < 2}>{loading ? "Joining…" : "Join as Guest"}</button>
+    <div className="guest-privacy"><LockKeyhole size={14}/> Access is limited to this invited conversation.</div>
+  </form></main>;
+
+  return <main className="guest-page"><section className="guest-chat">
+    <header className="guest-chat-header"><div className="guest-brand-mini">O</div><div><span className="guest-eyebrow">GUEST CHAT · {session.room.type === "group" ? "GROUP ROOM" : "PRIVATE ROOM"}</span><h1>{session.room.title}</h1><p><span className="guest-online-dot"/> Joined as {session.displayName}</p></div><span className="guest-badge">GUEST</span></header>
+    <div className="guest-chat-info"><ShieldCheck size={15}/>{session.room.type === "group" ? "You can chat only in this invited group." : "Only you and the person who invited you can access this chat."}</div>
+    <div className="guest-messages" ref={scrollRef}>{messages.map(item => <article key={item.id} className={item.mine ? "guest-message mine" : "guest-message"}><span>{item.name}</span><div>{item.text}</div><time>{item.time}</time></article>)}</div>
+    {error && <div className="guest-error guest-chat-error">{error}</div>}
+    <form className="guest-composer" onSubmit={send}><input value={draft} onChange={e => setDraft(e.target.value)} placeholder="Write a message…" maxLength={5000}/><button disabled={!draft.trim() || sending} aria-label="Send message"><Send size={18}/></button></form>
+    <footer className="guest-chat-footer"><LockKeyhole size={12}/> Guest session · no account required</footer>
+  </section></main>;
+}
+
+function mapMessage(message) {
+  return { id: message.id, name: message.sender_name || "Guest", mine: false, text: message.body, time: new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) };
+}
