@@ -601,6 +601,21 @@ export class ChatRoom {
       }
       const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
       if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
+      if (payload.type === "call-join") {
+        const maximum = payload.mode === "video" ? 8 : 12;
+        const activeSockets = this.ctx.getWebSockets().filter((candidate) => {
+          try { return candidate !== socket && candidate.deserializeAttachment()?.activeCallId === payload.callId; } catch { return false; }
+        });
+        if (activeSockets.length >= maximum) {
+          socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "This call has reached its participant limit." }));
+          return;
+        }
+        attachment.activeCallId = payload.callId;
+        attachment.activeCallMode = payload.mode === "video" ? "video" : "audio";
+        socket.serializeAttachment(attachment);
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), mode: attachment.activeCallMode }, socket);
+        return;
+      }
       if (payload.type === "call-signal") {
         if (typeof payload.toUserId !== "string" || !payload.signal || typeof payload.signal !== "object") return;
         this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, signal: payload.signal }, socket);
@@ -610,6 +625,18 @@ export class ChatRoom {
       if (payload.type === "call-peer") {
         this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40) }, socket);
         return;
+      }
+      if (payload.type === "call-leave" || payload.type === "call-end") {
+        if (payload.type === "call-end") {
+          for (const candidate of this.ctx.getWebSockets()) {
+            try {
+              const item = candidate.deserializeAttachment();
+              if (item?.activeCallId === payload.callId) { delete item.activeCallId; delete item.activeCallMode; candidate.serializeAttachment(item); }
+            } catch {}
+          }
+        } else {
+          delete attachment.activeCallId; delete attachment.activeCallMode; socket.serializeAttachment(attachment);
+        }
       }
       this.broadcast({
         type: payload.type,
@@ -622,6 +649,7 @@ export class ChatRoom {
   }
   webSocketClose(socket) {
     const attachment = socket.deserializeAttachment();
+    if (attachment?.activeCallId && attachment?.userId) this.broadcast({ type: "call-leave", callId: attachment.activeCallId, fromUserId: attachment.userId });
     if (attachment?.userId || attachment?.guestId) this.broadcast({ type: "presence", userId: attachment.userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false });
     try { socket.close(); } catch {}
   }
