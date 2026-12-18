@@ -298,6 +298,8 @@ async function handle(request, env) {
       if (!conversationId) return json({ error: "Choose a group." }, 400);
       const group = await env.DB.prepare("SELECT id, title, is_group FROM conversations WHERE id = ?").bind(conversationId).first();
       if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found or you are not a member." }, 404);
+      const inviterRole = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+      if (inviterRole?.role !== "admin") return json({ error: "Only group admins can create group guest invite links." }, 403);
       title = group.title || "Group chat";
     } else {
       conversationId = randomId();
@@ -465,6 +467,25 @@ async function handle(request, env) {
     if (title.length < 2 || title.length > 80) return json({ error: "Group name must be 2–80 characters." }, 400);
     await env.DB.prepare("UPDATE conversations SET title = ? WHERE id = ? AND is_group = 1").bind(title, conversationId).run();
     return json({ ok: true, title });
+  }
+
+  const memberRoleMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/members\/([a-f0-9-]+)\/role$/i);
+  if (memberRoleMatch && request.method === "PATCH") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const [, conversationId, targetUserId] = memberRoleMatch;
+    const group = await env.DB.prepare("SELECT is_group, created_by FROM conversations WHERE id = ?").bind(conversationId).first();
+    if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found." }, 404);
+    const actor = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+    if (actor?.role !== "admin") return json({ error: "Only group admins can manage roles." }, 403);
+    if (targetUserId === group.created_by) return json({ error: "The group creator must remain an admin." }, 400);
+    if (!await requireMembership(env, conversationId, targetUserId)) return json({ error: "Member not found." }, 404);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const role = body.role === "admin" ? "admin" : body.role === "member" ? "member" : "";
+    if (!role) return json({ error: "Choose admin or member role." }, 400);
+    await env.DB.prepare("UPDATE conversation_members SET role = ? WHERE conversation_id = ? AND user_id = ?").bind(role, conversationId, targetUserId).run();
+    return json({ ok: true, userId: targetUserId, role });
   }
 
   const removeMemberMatch = url.pathname.match(new RegExp("^/api/conversations/([a-f0-9-]+)/members/([a-f0-9-]+)$", "i"));
