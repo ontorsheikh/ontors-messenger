@@ -60,6 +60,9 @@ function App() {
   const [mobileChat, setMobileChat] = useState(false)
   const [tab, setTab] = useState('chats')
   const [showEmoji, setShowEmoji] = useState(false)
+  const [chatLoading, setChatLoading] = useState(false)
+  const [chatError, setChatError] = useState('')
+  const [sending, setSending] = useState(false)
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
@@ -67,19 +70,58 @@ function App() {
       .finally(() => { if (alive) setAuthLoading(false) })
     return () => { alive = false }
   }, [])
+  useEffect(() => {
+    if (!user) return
+    let alive = true
+    setChatLoading(true)
+    api.conversations().then(({ conversations = [] }) => {
+      if (!alive) return
+      const mapped = conversations.map(c => ({
+        id: c.id,
+        name: c.title || c.peer_name || 'Direct conversation',
+        handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
+        avatar: (c.title || c.peer_name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+        color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
+        online: false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
+        unread: 0, group: Boolean(c.is_group), preview: c.last_message || 'Start a conversation', messages: [],
+      }))
+      setChats(mapped)
+      setActiveId(mapped[0]?.id || null)
+    }).catch(error => { if (alive) setChatError(error.message) })
+      .finally(() => { if (alive) setChatLoading(false) })
+    return () => { alive = false }
+  }, [user])
   const active = chats.find(c => c.id === activeId) || chats[0]
   const filtered = useMemo(() => chats.filter(c => c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase())), [chats, query])
-  const setActive = (id) => {
+  const setActive = async (id) => {
     setActiveId(id)
     setMobileChat(true)
+    setChatError('')
     setChats(prev => prev.map(c => c.id === id ? { ...c, unread: 0 } : c))
+    const selected = chats.find(c => c.id === id)
+    if (selected?.messages?.length) return
+    try {
+      const { messages = [] } = await api.messages(id)
+      setChats(prev => prev.map(c => c.id === id ? { ...c, messages: messages.map(m => ({
+        id: m.id, from: m.sender_id === user.id ? 'me' : 'them',
+        name: m.sender_id === user.id ? undefined : m.sender_name, text: m.body,
+        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: true,
+      })) } : c))
+    } catch (error) { setChatError(error.message) }
   }
-  const sendMessage = (e) => {
+  const sendMessage = async (e) => {
     e.preventDefault()
-    if (!message.trim()) return
-    const next = { from: 'me', text: message.trim(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
-    setChats(prev => prev.map(c => c.id === activeId ? { ...c, preview: next.text, time: 'Now', messages: [...c.messages, next] } : c))
-    setMessage('')
+    const text = message.trim()
+    if (!text || !active || sending) return
+    setSending(true)
+    setChatError('')
+    try {
+      const { message: saved } = await api.sendMessage(active.id, text)
+      const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
+      setChats(prev => prev.map(c => c.id === active.id ? { ...c, preview: next.text, time: 'Now', messages: [...c.messages, next] } : c))
+      setMessage('')
+    } catch (error) { setChatError(error.message) }
+    finally { setSending(false) }
   }
   const changeTheme = (name) => {
     setTheme(name)
@@ -117,10 +159,9 @@ function App() {
         <div className="inbox-tabs"><button className="active">All <span>{chats.length}</span></button><button>Unread</button><button>Groups</button></div>
         <div className="conversation-list">
           <div className="section-label">PINNED <Pin size={12}/></div>
-          {filtered.filter(c => c.id <= 2).map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} onClick={() => setActive(c.id)} />)}
-          <div className="section-label recent-label">ALL MESSAGES <span>{filtered.length}</span></div>
-          {filtered.filter(c => c.id > 2).map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} onClick={() => setActive(c.id)} />)}
-          {filtered.length === 0 && <div className="empty-search">No conversations found</div>}
+          {chatLoading && <div className="empty-search">Loading your conversations…</div>}
+          {!chatLoading && filtered.map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} onClick={() => setActive(c.id)} />)}
+          {!chatLoading && filtered.length === 0 && <div className="empty-search">{chatError || 'No conversations yet. Start a new chat to begin.'}</div>}
         </div>
         <footer className="inbox-footer"><div className="sync-indicator"><span/> All messages synced</div><button onClick={() => setShowThemes(true)}><Sparkles size={14}/> Personalize</button></footer>
       </section>
@@ -128,25 +169,25 @@ function App() {
       <main className={`chat-panel ${mobileChat ? 'mobile-visible' : ''}`}>
         <header className="chat-header">
           <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
-          <Avatar person={active}/>
-          <div className="chat-person"><strong>{active.name}</strong><span>{active.online ? <><i className="online-dot"/> Active now</> : 'Last seen recently'}</span></div>
+          {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
+          <div className="chat-person"><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
           <div className="header-actions"><button className="icon-button" title="Voice call"><PhoneCall/></button><button className="icon-button" title="Video call"><Video/></button><span className="action-divider"/><button className="icon-button" title="More"><MoreHorizontal/></button></div>
         </header>
         <div className="chat-scroll">
-          <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> End-to-end encryption</span></div>
+          {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
           <div className="date-divider"><span>TODAY</span></div>
           <div className="message-stack">
-            {active.messages.map((m, i) => <div key={i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
+            {(active?.messages || []).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
               {m.from === 'them' && <div className="message-avatar">{m.name ? m.name[0] : active.avatar[0]}</div>}
               <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}</div></div>
             </div>)}
           </div>
-          <div className="typing-indicator"><span className="typing-dots"><i/><i/><i/></span><span>{active.online ? 'Usually replies quickly' : 'You are all caught up'}</span></div>
+          {chatError && <div className="chat-error">{chatError}</div>}
         </div>
         <form className="composer" onSubmit={sendMessage}>
           <div className="composer-tools"><button type="button" title="Attach file"><Paperclip/></button><button type="button" title="Send image"><Image/></button></div>
-          <input value={message} onChange={e => setMessage(e.target.value)} placeholder={`Message ${active.name.split(' ')[0]}...`} />
-          <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title="Voice message"><Mic/></button><button className="send-button" type="submit" disabled={!message.trim()} title="Send"><Send size={17}/></button></div>
+          <input value={message} onChange={e => setMessage(e.target.value)} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
+          <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title="Voice message"><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
           {showEmoji && <div className="emoji-popover">{['😀','😂','🥰','😍','🔥','✨','❤️','👍','🎉','🙏','👋','💯'].map(e => <button type="button" key={e} onClick={() => {setMessage(v => v + e); setShowEmoji(false)}}>{e}</button>)}</div>}
         </form>
         <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
