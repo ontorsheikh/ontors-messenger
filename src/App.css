@@ -112,3 +112,9 @@
 .emoji-favorite.saved{color:#f5b942}
 .emoji-empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:10px;padding:25px 8px}
 @media(max-width:560px){.emoji-picker{right:0;bottom:62px;width:min(360px,calc(100vw - 24px));max-height:58dvh;padding:10px}.emoji-grid{grid-template-columns:repeat(8,minmax(0,1fr))}.emoji-picker .emoji-choice{height:34px;font-size:21px}}
+
+.message-delete{width:19px;height:19px;border:0;border-radius:5px;background:transparent;color:var(--muted);font-size:16px;line-height:1;opacity:.65;cursor:pointer}
+.message-delete:hover{background:rgba(239,100,118,.14);color:#ef8491;opacity:1}
+.secret-countdown{font-size:9px;color:#e8a84c;background:rgba(232,168,76,.12);padding:3px 6px;border-radius:6px}
+.inbox-tabs{gap:12px;overflow-x:auto;white-space:nowrap}
+.inbox-tabs button{flex:none}
