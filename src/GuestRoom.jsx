@@ -3,7 +3,6 @@ import { ArrowLeft, LockKeyhole, Send, ShieldCheck } from "lucide-react";
 import { api } from "./lib/api.js";
 import "./GuestRoom.css";
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8787").replace(/\/$/, "");
 
 export default function GuestRoom({ token }) {
   const saved = (() => { try { return JSON.parse(sessionStorage.getItem("ontors-guest-session") || "null"); } catch { return null; } })();
