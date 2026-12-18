@@ -418,8 +418,9 @@ async function handle(request, env) {
     const isGroup = Boolean(body.isGroup);
     const rawIds = Array.isArray(body.participantIds) ? body.participantIds : [];
     const participantIds = [...new Set([user.id, ...rawIds.map(String)])];
-    if (participantIds.length < 2 || participantIds.length > 50) {
-      return json({ error: "A conversation needs 2–50 participants." }, 400);
+    const maximumParticipants = isGroup ? 500 : 2;
+    if (participantIds.length < 2 || participantIds.length > maximumParticipants) {
+      return json({ error: isGroup ? "A group can have 2–500 members, including its creator." : "A direct conversation must have exactly two participants." }, 400);
     }
     const placeholders = participantIds.map(() => "?").join(",");
     const found = await env.DB.prepare(
