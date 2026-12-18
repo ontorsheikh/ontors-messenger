@@ -72,6 +72,9 @@ function App() {
   const [newChatMode, setNewChatMode] = useState('direct')
   const [selectedPeople, setSelectedPeople] = useState([])
   const [groupTitle, setGroupTitle] = useState('')
+  const [groupMembersOpen, setGroupMembersOpen] = useState(false)
+  const [groupMembers, setGroupMembers] = useState([])
+  const [groupMembersLoading, setGroupMembersLoading] = useState(false)
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
@@ -243,6 +246,21 @@ function App() {
       setChatError('')
     } catch (error) { setChatError(error.message) }
   }
+  const openGroupMembers = async () => {
+    if (!active?.group) return
+    setGroupMembersOpen(true)
+    setGroupMembersLoading(true)
+    try {
+      const { members = [] } = await api.groupMembers(active.id)
+      setGroupMembers(members)
+    } catch (error) {
+      setChatError(error.message)
+      setGroupMembersOpen(false)
+    } finally {
+      setGroupMembersLoading(false)
+    }
+  }
+
   const changeTheme = (name) => {
     setTheme(name)
     localStorage.setItem('ontors-theme', name)
@@ -290,7 +308,7 @@ function App() {
         <header className="chat-header">
           <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
           {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
-          <div className="chat-person"><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
+          <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
           <div className="header-actions"><button className="icon-button" title="Voice call"><PhoneCall/></button><button className="icon-button" title="Video call"><Video/></button><span className="action-divider"/><button className="icon-button" title="More"><MoreHorizontal/></button></div>
         </header>
         <div className="chat-scroll">
@@ -314,6 +332,7 @@ function App() {
         <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
       </main>
 
+      {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div><div className="group-members-list">{groupMembersLoading ? <div className="empty-search">Loading members…</div> : groupMembers.map(member => <div className="group-member-row" key={member.id}><span className="avatar blue">{member.displayName.split(/\s+/).slice(0,2).map(x => x[0]).join("").toUpperCase()}</span><span><strong>{member.displayName}</strong><small>{member.email}</small></span>{member.id === user.id && <i>You</i>}</div>)}</div><div className="group-members-foot">Only members of this group can view this list.</div></section></div>}
       {newChatOpen && <div className="overlay" onClick={() => setNewChatOpen(false)}><section className="modal new-chat-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">START A CONVERSATION</span><h2>New message</h2><p>Find someone by name or email address.</p></div><button className="icon-button" onClick={() => setNewChatOpen(false)}><X/></button></div><div className="new-chat-mode"><button className={newChatMode === 'direct' ? 'selected' : ''} onClick={() => setNewChatMode('direct')}>Direct message</button><button className={newChatMode === 'group' ? 'selected' : ''} onClick={() => setNewChatMode('group')}>Create group</button></div>{newChatMode === 'group' && <input className="group-title-input" value={groupTitle} onChange={e => setGroupTitle(e.target.value)} placeholder="Group name (optional)" />}<div className="new-chat-search"><Search size={17}/><input autoFocus value={newChatQuery} onChange={e => setNewChatQuery(e.target.value)} placeholder="Search people or email..." /></div>{newChatMode === 'group' && <div className="selected-people">{selectedPeople.map(person => <button key={person.id} onClick={() => toggleGroupPerson(person)}>{person.displayName} <X size={12}/></button>)}</div>}<div className="new-chat-results">{newChatLoading && <div className="empty-search">Searching…</div>}{!newChatLoading && newChatQuery.trim().length >= 2 && newChatResults.length === 0 && <div className="empty-search">No matching accounts found.</div>}{newChatResults.map(person => <button className={selectedPeople.some(item => item.id === person.id) ? "new-chat-person person-selected" : "new-chat-person"} key={person.id} onClick={() => newChatMode === 'group' ? toggleGroupPerson(person) : startConversation(person)}><span className="avatar blue">{person.displayName.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase()}</span><span><strong>{person.displayName}</strong><small>{person.email}</small></span>{newChatMode === 'group' && selectedPeople.some(item => item.id === person.id) ? <Check size={17}/> : <Plus size={17}/>}</button>)}{newChatQuery.trim().length < 2 && <div className="empty-search">Type at least 2 characters to search.</div>}</div>{newChatMode === 'group' && <button className="create-group-button" disabled={!selectedPeople.length} onClick={startGroupConversation}>Create group · {selectedPeople.length + 1} members</button>}</section></div>}
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
       {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><div className="my-avatar big">OS</div><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div><button className="settings-row"><UserRound/> Edit profile <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
