@@ -59,3 +59,26 @@
 .group-role-member{color:var(--muted);background:var(--panel2)}
 .group-remove-button{border:1px solid rgba(239,100,118,.3);border-radius:8px;padding:6px 8px;background:rgba(239,100,118,.08);color:#ef8491;font-size:9px;cursor:pointer}
 .group-remove-button:hover{background:rgba(239,100,118,.16)}
+
+
+.guest-invite-modal{width:min(520px,100%);max-height:min(88dvh,760px);overflow:auto}
+.guest-invite-types{display:flex;gap:7px;padding:4px;border-radius:11px;background:var(--panel2);margin-bottom:15px}
+.guest-invite-types button{flex:1;padding:10px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:11px;font-weight:700}
+.guest-invite-types button.selected{background:var(--panel);color:var(--text);box-shadow:0 1px 5px #0002}
+.guest-invite-types button:disabled{opacity:.35;cursor:not-allowed}
+.guest-invite-label{display:flex;flex-direction:column;gap:7px;margin:12px 0;color:var(--muted);font-size:10px;font-weight:650}
+.guest-invite-label select{width:100%;height:42px;padding:0 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);outline:0;font-size:11px}
+.guest-create-link{margin-top:4px}
+.guest-created-link{display:flex;align-items:center;gap:8px;margin-top:12px;padding:9px 10px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));border-radius:10px;background:color-mix(in srgb,var(--accent) 8%,var(--panel));}
+.guest-created-link span{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--text);font-size:10px;line-height:1.5}
+.guest-created-link button{width:34px;height:34px;flex:none;border:0;border-radius:8px;background:var(--accent);color:white;display:grid;place-items:center}
+.guest-invite-notice{margin-top:10px}
+.guest-invite-list-title{margin:20px 0 8px;color:var(--muted);font-size:9px;letter-spacing:1.3px;font-weight:750}
+.guest-invite-list{display:flex;flex-direction:column;gap:6px;max-height:170px;overflow:auto}
+.guest-invite-item{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2)}
+.guest-invite-item>span{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.guest-invite-item strong{font-size:10px;color:var(--text)}
+.guest-invite-item small{font-size:9px;color:var(--muted)}
+.guest-invite-item button{border:1px solid rgba(239,100,118,.3);border-radius:8px;padding:6px 9px;background:rgba(239,100,118,.08);color:#ef8491;font-size:9px}
+.guest-invite-item button:disabled{opacity:.4}
+.guest-invite-foot{margin:14px 0 0;color:var(--muted);font-size:9px;line-height:1.65}
