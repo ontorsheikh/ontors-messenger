@@ -50,8 +50,8 @@ function Avatar({ person, size = 'normal' }) {
 function App() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
-  const [activeId, setActiveId] = useState(1)
-  const [chats, setChats] = useState(people)
+  const [activeId, setActiveId] = useState(null)
+  const [chats, setChats] = useState([])
   const [query, setQuery] = useState('')
   const [message, setMessage] = useState('')
   const [theme, setTheme] = useState(() => localStorage.getItem('ontors-theme') || 'Midnight')
