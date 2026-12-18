@@ -114,6 +114,7 @@ function AuthenticatedApp() {
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
   ])
+  useEffect(() => { const timer = setInterval(() => setClockNow(Date.now()), 1000); return () => clearInterval(timer) }, [])
   useEffect(() => {
     let alive = true
     api.me().then((data) => { if (alive) setUser(data.user) })
