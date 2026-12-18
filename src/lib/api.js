@@ -20,6 +20,7 @@ export const api = {
     method: "POST", body: JSON.stringify({ displayName, email, password }),
   }),
   logout: () => request("/api/auth/logout", { method: "POST", body: "{}" }),
+  searchUsers: (query) => request(`/api/users/search?q=${encodeURIComponent(query)}`, { method: "GET" }),
   conversations: () => request("/api/conversations", { method: "GET" }),
   createConversation: (participantIds, title = "", isGroup = false) => request("/api/conversations", {
     method: "POST", body: JSON.stringify({ participantIds, title, isGroup }),
