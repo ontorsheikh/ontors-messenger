@@ -308,10 +308,6 @@ function AuthenticatedApp() {
       const { invite } = await api.createGuestInvite(inviteType, inviteType === 'group' ? inviteGroupId : undefined, Number(inviteExpiry));
       const token = invite.url.split('/').pop();
       setInviteUrl(window.location.origin + '/guest/' + token);
-      if (inviteType === 'private') {
-        const guestChat = { id: invite.conversationId, name: invite.title || 'Private guest chat', handle: 'Guest room · invite link', avatar: 'GC', color: 'violet', online: false, time: 'Now', unread: 0, group: false, preview: 'Share the guest link to start chatting', messages: [] };
-        setChats(prev => [guestChat, ...prev.filter(chat => chat.id !== guestChat.id)]);
-      }
       const { invites = [] } = await api.guestInvites(); setInviteItems(invites);
     } catch (error) { setInviteError(error.message); }
     finally { setInviteLoading(false); }
