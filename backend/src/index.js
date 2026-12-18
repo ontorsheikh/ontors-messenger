@@ -602,16 +602,20 @@ export class ChatRoom {
       const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
       if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
       if (payload.type === "call-join") {
-        const maximum = payload.mode === "video" ? 8 : 12;
         const activeSockets = this.ctx.getWebSockets().filter((candidate) => {
           try { return candidate !== socket && candidate.deserializeAttachment()?.activeCallId === payload.callId; } catch { return false; }
         });
+        const existingCallMode = activeSockets.map(candidate => {
+          try { return candidate.deserializeAttachment()?.activeCallMode; } catch { return null; }
+        }).find(Boolean);
+        const callMode = existingCallMode || (payload.mode === "video" ? "video" : "audio");
+        const maximum = callMode === "video" ? 8 : 12;
         if (activeSockets.length >= maximum) {
           socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "This call has reached its participant limit." }));
           return;
         }
         attachment.activeCallId = payload.callId;
-        attachment.activeCallMode = payload.mode === "video" ? "video" : "audio";
+        attachment.activeCallMode = callMode;
         socket.serializeAttachment(attachment);
         this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), mode: attachment.activeCallMode }, socket);
         return;
