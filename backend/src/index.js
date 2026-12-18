@@ -548,9 +548,9 @@ async function handle(request, env) {
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
     const message = await env.DB.prepare("SELECT sender_id FROM messages WHERE id = ? AND conversation_id = ?").bind(messageId,conversationId).first();
     if (!message || message.sender_id === user.id) return json({ ok: true, expiresAt: null });
-    const secret = await env.DB.prepare("SELECT secret_enabled FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
+    const secret = await env.DB.prepare("SELECT 1 AS enabled FROM conversation_user_settings WHERE conversation_id = ? AND secret_enabled = 1 LIMIT 1").bind(conversationId).first();
     const now = new Date().toISOString();
-    const expiresAt = secret?.secret_enabled ? new Date(Date.now()+60000).toISOString() : null;
+    const expiresAt = secret?.enabled ? new Date(Date.now()+60000).toISOString() : null;
     await env.DB.prepare("UPDATE messages SET seen_at = COALESCE(seen_at, ?), expires_at = COALESCE(expires_at, ?) WHERE id = ?").bind(now,expiresAt,messageId).run();
     const row = await env.DB.prepare("SELECT expires_at FROM messages WHERE id = ?").bind(messageId).first();
     const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
@@ -599,9 +599,25 @@ async function handle(request, env) {
     if (!user) return json({ error: "Please sign in." }, 401);
     const conversationId = messagesMatch[1];
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
-    const secret = await env.DB.prepare("SELECT secret_enabled FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
-    await env.DB.prepare("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?").bind(conversationId,new Date().toISOString()).run();\n    if (secret?.secret_enabled) { const now = new Date().toISOString(); await env.DB.prepare("UPDATE messages SET seen_at = COALESCE(seen_at, ?), expires_at = COALESCE(expires_at, ?) WHERE conversation_id = ? AND sender_id != ? AND expires_at IS NULL").bind(now,new Date(Date.now()+60000).toISOString(),conversationId,user.id).run(); }
-    const result = await env.DB.prepare("SELECT id, sender_id, sender_guest_id, sender_name, body, created_at, expires_at, deleted_at FROM (SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name, CASE WHEN m.deleted_at IS NOT NULL THEN m.body ELSE m.body END AS body, m.created_at, m.expires_at, m.deleted_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? AND NOT EXISTS (SELECT 1 FROM message_hidden_for h WHERE h.message_id = m.id AND h.user_id = ?) UNION ALL SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id, gs.display_name AS sender_name, gm.body, gm.created_at, NULL AS expires_at, NULL AS deleted_at FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id WHERE gm.conversation_id = ?) ORDER BY created_at DESC LIMIT 100").bind(conversationId,user.id,conversationId).all();\n    const secret = await env.DB.prepare("SELECT secret_enabled FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();\n
+    const now = new Date().toISOString();
+    await env.DB.prepare("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?").bind(conversationId, now).run();
+    const result = await env.DB.prepare(
+      `SELECT id, sender_id, sender_guest_id, sender_name, body, created_at, seen_at, expires_at, deleted_at
+       FROM (
+         SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name,
+           m.body, m.created_at, m.seen_at, m.expires_at, m.deleted_at
+         FROM messages m JOIN users u ON u.id = m.sender_id
+         WHERE m.conversation_id = ?
+           AND (m.expires_at IS NULL OR m.expires_at > ?)
+           AND NOT EXISTS (SELECT 1 FROM message_hidden_for h WHERE h.message_id = m.id AND h.user_id = ?)
+         UNION ALL
+         SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id,
+           gs.display_name AS sender_name, gm.body, gm.created_at,
+           NULL AS seen_at, NULL AS expires_at, NULL AS deleted_at
+         FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id
+         WHERE gm.conversation_id = ?
+       ) ORDER BY created_at DESC LIMIT 100`,
+    ).bind(conversationId, now, user.id, conversationId).all();
     return json({ messages: (result.results || []).reverse() });
   }
 
