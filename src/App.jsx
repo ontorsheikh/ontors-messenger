@@ -321,6 +321,10 @@ function AuthenticatedApp() {
             return
           }
           if (payload.type === 'presence') { setChats(prev => prev.map(chat => chat.id === active.id && !chat.group ? { ...chat, online: payload.online } : chat)); return }
+          if (payload.type === 'message-deleted' && payload.messageId) {
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.filter(item => item.id !== payload.messageId) } : chat));
+            return
+          }
           if (payload.type !== 'message' || !payload.message) return
           const incoming = payload.message
           setChats(prev => prev.map(chat => {
