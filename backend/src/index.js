@@ -13,7 +13,7 @@ function corsHeaders(origin) {
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
-    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "access-control-allow-headers": "content-type",
     "vary": "Origin",
   };
@@ -235,10 +235,41 @@ async function handle(request, env) {
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
     const conversation = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
     if (!conversation?.is_group) return json({ error: "This is not a group conversation." }, 400);
-    const result = await env.DB.prepare("SELECT u.id, u.display_name AS displayName, u.email, cm.joined_at AS joinedAt FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? ORDER BY CASE WHEN u.id = ? THEN 0 ELSE 1 END, u.display_name COLLATE NOCASE").bind(conversationId, user.id).all();
+    const result = await env.DB.prepare("SELECT u.id, u.display_name AS displayName, u.email, cm.joined_at AS joinedAt, cm.role FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? ORDER BY CASE WHEN cm.role = 'admin' THEN 0 ELSE 1 END, u.display_name COLLATE NOCASE").bind(conversationId).all();
     return json({ members: result.results || [] });
   }
 
+  const groupSettingsMatch = url.pathname.match(/^\\/api\\/conversations\\/([a-f0-9-]+)$/i);
+  if (groupSettingsMatch && request.method === "PATCH") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = groupSettingsMatch[1];
+    const group = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ?").bind(conversationId).first();
+    if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found." }, 404);
+    const membership = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+    if (membership?.role !== "admin") return json({ error: "Only group admins can change group settings." }, 403);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const title = String(body.title || "").trim();
+    if (title.length < 2 || title.length > 80) return json({ error: "Group name must be 2–80 characters." }, 400);
+    await env.DB.prepare("UPDATE conversations SET title = ? WHERE id = ? AND is_group = 1").bind(title, conversationId).run();
+    return json({ ok: true, title });
+  }
+
+  const removeMemberMatch = url.pathname.match(/^\\/api\\/conversations\\/([a-f0-9-]+)\\/members\\/([a-f0-9-]+)$/i);
+  if (removeMemberMatch && request.method === "DELETE") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const [, conversationId, targetUserId] = removeMemberMatch;
+    const group = await env.DB.prepare("SELECT is_group, created_by FROM conversations WHERE id = ?").bind(conversationId).first();
+    if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found." }, 404);
+    const membership = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+    if (membership?.role !== "admin") return json({ error: "Only group admins can remove members." }, 403);
+    if (targetUserId === group.created_by) return json({ error: "The group creator cannot be removed." }, 400);
+    if (!await requireMembership(env, conversationId, targetUserId)) return json({ error: "Member not found." }, 404);
+    await env.DB.prepare("DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, targetUserId).run();
+    return json({ ok: true, removedUserId: targetUserId });
+  }
   const liveMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/live$/i);
   if (liveMatch && request.method === "GET") {
     const user = await currentUser(request, env);
@@ -343,7 +374,7 @@ export default {
     if (origin && !origins.includes(origin)) return json({ error: "Origin not allowed." }, 403);
     const cors = origin ? corsHeaders(origin) : {};
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
-    if (!["GET", "POST"].includes(request.method)) return json({ error: "Method not allowed." }, 405, cors);
+    if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Method not allowed." }, 405, cors);
     try {
       const response = await handle(request, env);
       if (response.webSocket) return response;
