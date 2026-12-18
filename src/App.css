@@ -37,3 +37,16 @@
 .create-group-button:disabled{opacity:.4;cursor:not-allowed}
 
 .typing-indicator{display:flex;align-items:center;gap:8px;margin:8px 0 4px 34px;color:var(--muted);font-size:11px}.typing-indicator span{letter-spacing:2px;color:var(--accent);animation:typingPulse 1s infinite}@keyframes typingPulse{50%{opacity:.3}}
+
+.group-chat-person{cursor:pointer;border-radius:9px;padding:4px 8px;margin-left:-8px;transition:background .15s}
+.group-chat-person:hover{background:var(--panel2)}
+.group-members-modal{width:min(430px,100%)}
+.group-members-list{max-height:360px;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.group-member-row{display:flex;align-items:center;gap:12px;padding:10px;border-radius:12px}
+.group-member-row:hover{background:var(--panel2)}
+.group-member-row .avatar{width:40px;height:40px;border-radius:13px;flex:none}
+.group-member-row>span:nth-child(2){display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+.group-member-row strong{font-size:12px}
+.group-member-row small{font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.group-member-row>i{font-style:normal;font-size:9px;color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);padding:5px 8px;border-radius:20px}
+.group-members-foot{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;color:var(--muted);font-size:10px}
