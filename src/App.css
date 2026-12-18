@@ -100,8 +100,8 @@
 .emoji-picker .emoji-close{width:27px;height:27px;font-size:20px;line-height:1;border-radius:8px}
 .emoji-search{width:100%;height:36px;flex:none;padding:0 11px;border:1px solid var(--line);border-radius:9px;outline:0;background:var(--panel2);color:var(--text);font-size:11px}
 .emoji-search:focus{border-color:var(--accent)}
-.emoji-categories{display:flex;gap:5px;overflow-x:auto;padding:10px 0 9px;scrollbar-width:thin}
-.emoji-categories button{flex:none;padding:6px 9px;border:1px solid var(--line);border-radius:20px;background:var(--panel2);color:var(--muted);font-size:9px;white-space:nowrap}
+.emoji-categories{display:flex;flex:0 0 auto;flex-wrap:wrap;align-items:center;gap:7px;padding:10px 0 11px;min-width:0;max-width:100%;overflow:visible}
+.emoji-categories button{flex:0 0 auto;min-height:30px;padding:6px 10px;border:1px solid var(--line);border-radius:20px;background:var(--panel2);color:var(--muted);font-size:10px;line-height:1.25;white-space:nowrap;text-align:center;display:inline-flex;align-items:center;justify-content:center}
 .emoji-categories button.active{background:var(--accent);border-color:var(--accent);color:white}
 .emoji-grid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;overflow-y:auto;min-height:100px;padding:2px 1px 5px;align-content:start}
 .emoji-cell{position:relative;min-width:0}
@@ -111,7 +111,7 @@
 .emoji-cell:hover .emoji-favorite,.emoji-favorite.saved{opacity:1}
 .emoji-favorite.saved{color:#f5b942}
 .emoji-empty{grid-column:1/-1;text-align:center;color:var(--muted);font-size:10px;padding:25px 8px}
-@media(max-width:560px){.emoji-picker{right:0;bottom:62px;width:min(360px,calc(100vw - 24px));max-height:58dvh;padding:10px}.emoji-grid{grid-template-columns:repeat(8,minmax(0,1fr))}.emoji-picker .emoji-choice{height:34px;font-size:21px}}
+@media(max-width:560px){.emoji-picker{right:0;bottom:62px;width:min(360px,calc(100vw - 24px));max-height:65dvh;padding:10px}.emoji-categories{gap:6px;padding:9px 0 10px}.emoji-categories button{min-height:32px;padding:7px 9px;font-size:10px}.emoji-grid{grid-template-columns:repeat(8,minmax(0,1fr))}.emoji-picker .emoji-choice{height:34px;font-size:21px}}
 
 .message-delete{width:19px;height:19px;border:0;border-radius:5px;background:transparent;color:var(--muted);font-size:16px;line-height:1;opacity:.65;cursor:pointer}
 .message-delete:hover{background:rgba(239,100,118,.14);color:#ef8491;opacity:1}
