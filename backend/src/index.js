@@ -553,7 +553,11 @@ async function handle(request, env) {
     const expiresAt = secret?.secret_enabled ? new Date(Date.now()+60000).toISOString() : null;
     await env.DB.prepare("UPDATE messages SET seen_at = COALESCE(seen_at, ?), expires_at = COALESCE(expires_at, ?) WHERE id = ?").bind(now,expiresAt,messageId).run();
     const row = await env.DB.prepare("SELECT expires_at FROM messages WHERE id = ?").bind(messageId).first();
-    if (row?.expires_at) {
+    const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
+    if (!privacy?.restricted_at) {
+      try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-seen",messageId,userId:user.id})}); } catch {}
+    }
+    if (row?.expires_at && !privacy?.restricted_at) {
       try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"secret-expiry",messageId,expiresAt:row.expires_at})}); } catch {}
     }
     return json({ ok: true, expiresAt: row?.expires_at || null });
