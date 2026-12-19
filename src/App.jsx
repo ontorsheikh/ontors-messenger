@@ -918,7 +918,7 @@ function SupportCenter({ user, onClose }) {
               {isAdmin && <select value={activeConversation?.status || 'open'} onChange={event => changeStatus(event.target.value)} aria-label="Support conversation status"><option value="open">Open</option><option value="pending">Pending</option><option value="resolved">Resolved</option></select>}
             </div>
             <div className="support-messages" ref={scrollRef}>
-              <div className="support-welcome"><span className="support-welcome-icon"><ShieldCheck size={22}/></span><strong>{isAdmin ? 'Customer support conversation' : 'Welcome to ONTORS Support'}</strong><p>{isAdmin ? 'Messages in this conversation are visible only to this customer and the support admin.' : 'Tell us what you need help with. Your conversation is private.'}</p></div>
+              <div className="support-welcome"><span className="support-welcome-icon"><ShieldCheck size={22}/></span><strong>{isAdmin ? 'Customer support conversation' : 'Welcome to ONTORS Support'}</strong><p>{isAdmin ? 'Messages in this conversation are visible only to this customer and the support admin.' : `Hi ${user?.displayName || 'there'}, tell us what you need help with. Your conversation is private.`}</p></div>
               {messages.map(message => <div key={message.id} className={message.sender_role === (isAdmin ? 'admin' : 'user') ? 'support-message outgoing' : 'support-message incoming'}>
                 <div className="support-bubble">{message.body}</div><time>{new Date(message.created_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</time>
               </div>)}
