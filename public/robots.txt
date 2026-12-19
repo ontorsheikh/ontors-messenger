@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /guest/
+
+Sitemap: https://ontors-messenger.pages.dev/sitemap.xml
