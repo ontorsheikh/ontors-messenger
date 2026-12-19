@@ -867,6 +867,23 @@ function SupportCenter({ user, onClose }) {
   }, [activeId])
 
   useEffect(() => {
+    if (!activeId) return
+    let socket
+    try {
+      socket = new WebSocket(api.supportLiveUrl(activeId))
+      socket.onmessage = event => {
+        try {
+          const payload = JSON.parse(event.data)
+          if (payload.type === 'support-message' && payload.conversationId === activeId) {
+            api.supportMessages(activeId).then(data => setMessages(data.messages || [])).catch(() => {})
+          }
+        } catch {}
+      }
+    } catch {}
+    return () => { try { socket?.close() } catch {} }
+  }, [activeId])
+
+  useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
   }, [messages, activeId])
 
