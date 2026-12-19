@@ -32,6 +32,7 @@ async function request(path, options = {}) {
 
 export const api = {
   me: () => request("/api/auth/me", { method: "GET" }),
+  uploadProfilePhoto: async (file) => { const form = new FormData(); form.append("file", file); const response = await fetch(`${API_BASE}/api/profile/photo`, { method: "POST", credentials: "include", body: form }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not upload profile photo."); return data; },
   login: async (email, password) => {
     const { salt } = await request("/api/auth/password-salt", { method: "POST", body: JSON.stringify({ email }) });
     const passwordHash = await derivePassword(password, fromBase64(salt));
