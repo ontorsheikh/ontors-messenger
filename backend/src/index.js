@@ -262,12 +262,12 @@ async function handleSupportRoutes(request, env, url) {
 }
 
 async function handle(request, env) {
+  const url = new URL(request.url);
   if (url.pathname.startsWith("/api/support")) {
     const supportResponse = await handleSupportRoutes(request, env, url);
     if (supportResponse) return supportResponse;
   }
 
-  const url = new URL(request.url);
 
   if (request.method === "POST" && url.pathname === "/api/profile/photo") {
     const user = await currentUser(request, env);
