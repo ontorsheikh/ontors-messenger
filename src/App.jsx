@@ -672,7 +672,7 @@ function AuthenticatedApp() {
   const changeProfilePhoto = async (file) => { if (!file) return; setProfileBusy(true); setProfileError(''); try { const result = await api.uploadProfilePhoto(file); setUser(prev => ({ ...prev, avatarUrl: result.avatarUrl })); } catch (error) { setProfileError(error.message); } finally { setProfileBusy(false); } }
   const logout = async () => { try { await api.logout() } finally { setUser(null); setShowProfile(false) } }
 
-  if (authLoading) return <div className="auth-loading"><span className="auth-spinner"/>Loading your secure session…</div>
+  if (authLoading) return <div className="auth-loading"><div className="auth-loading-card"><img className="auth-loading-logo" src="/src/assets/ontors-messnger-logo.png" alt="ONTORS Messenger" /><span className="auth-spinner"/><strong>ONTORS MESSENGER</strong><small>Loading your secure space…</small></div></div>
   if (!user) return <AuthScreen onAuthenticated={setUser} />
 
   return (
