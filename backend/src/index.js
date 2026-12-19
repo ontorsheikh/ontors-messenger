@@ -208,7 +208,7 @@ async function handle(request, env) {
     return json({ avatarUrl: uploaded.url });
   }
 
-  const chatMediaMatch = url.pathname.match(/^\\/api\\/conversations\\/([a-f0-9-]+)\\/media$/i);
+  const chatMediaMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/media$/i);
   if (chatMediaMatch && request.method === "POST") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
