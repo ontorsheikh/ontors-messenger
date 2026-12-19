@@ -308,7 +308,7 @@ async function handle(request, env) {
       return json({ error: "Enter your email and a password of at least 6 characters." }, 400);
     }
     const row = await env.DB.prepare(
-      "SELECT id, display_name, email, phone, email_verified_at, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
+      "SELECT id, display_name, email, phone, email_verified_at, profile_photo_key, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
     ).bind(email).first();
     if (!row) {
       await logAuthEvent(request, env, "login_failed", null, email);
