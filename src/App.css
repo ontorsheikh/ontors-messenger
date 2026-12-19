@@ -326,3 +326,45 @@
 .recording-button{color:#ff6678!important;background:rgba(255,70,100,.14)!important;animation:voicePulse 1s infinite}
 @keyframes voicePulse{50%{box-shadow:0 0 0 5px rgba(255,70,100,.12)}}
 .avatar img,.my-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+
+
+/* ONTORS brand loading screen */
+.auth-loading{min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 38%,rgba(124,140,255,.22),transparent 42%),linear-gradient(145deg,#080d18,#121d32 58%,#090e19);color:#f4f6ff}
+.auth-loading-card{display:flex;align-items:center;flex-direction:column;gap:13px;min-width:230px;padding:34px 38px;border:1px solid rgba(255,255,255,.1);border-radius:26px;background:rgba(17,26,44,.72);box-shadow:0 24px 80px rgba(0,0,0,.35);backdrop-filter:blur(18px)}
+.auth-loading-logo{width:78px;height:78px;object-fit:contain;border-radius:20px;filter:drop-shadow(0 8px 20px rgba(124,140,255,.28));animation:brandFloat 2s ease-in-out infinite}
+.auth-loading-card strong{font:800 12px Manrope,sans-serif;letter-spacing:2.5px}
+.auth-loading-card small{font-size:11px;color:#9eabc4}
+.auth-spinner{width:23px;height:23px;border:2px solid rgba(255,255,255,.18);border-top-color:#91a1ff;border-right-color:#91a1ff;border-radius:50%;animation:authSpin .75s linear infinite}
+@keyframes authSpin{to{transform:rotate(360deg)}}
+@keyframes brandFloat{50%{transform:translateY(-4px) scale(1.035)}}
+
+/* Give every conversation theme its own visual character */
+.theme-midnight{background-image:radial-gradient(ellipse at 78% 8%,rgba(124,140,255,.13),transparent 38%),linear-gradient(145deg,#0c1220,#111827 65%,#0a101b)}
+.theme-ocean{background-image:radial-gradient(ellipse at 80% 5%,rgba(57,185,232,.19),transparent 38%),linear-gradient(145deg,#071827,#0b2033 62%,#061522)}
+.theme-aurora{background-image:radial-gradient(ellipse at 18% 12%,rgba(66,220,190,.12),transparent 34%),radial-gradient(ellipse at 82% 8%,rgba(167,139,250,.2),transparent 38%),linear-gradient(145deg,#111128,#17132d)}
+.theme-emerald{background-image:radial-gradient(ellipse at 80% 5%,rgba(67,197,158,.18),transparent 40%),linear-gradient(145deg,#091b17,#10251f 65%,#081711)}
+.theme-sunset{background-image:radial-gradient(ellipse at 80% 5%,rgba(255,139,114,.2),transparent 40%),linear-gradient(145deg,#21151b,#38212b)}
+.theme-galaxy{background-image:radial-gradient(circle at 18% 18%,rgba(192,132,252,.16),transparent 25%),radial-gradient(circle at 80% 5%,rgba(99,102,241,.18),transparent 34%),linear-gradient(145deg,#100e20,#19152c 68%,#100e20)}
+.theme-cyberpunk{background-image:radial-gradient(ellipse at 15% 10%,rgba(56,189,248,.12),transparent 35%),radial-gradient(ellipse at 85% 10%,rgba(244,114,182,.16),transparent 36%),linear-gradient(145deg,#100f1b,#21172d)}
+.theme-minimal{background-image:linear-gradient(145deg,#f8f9fc,#edf0f7)}
+.theme-snow{background-image:radial-gradient(ellipse at 80% 0%,rgba(56,137,216,.12),transparent 40%),linear-gradient(145deg,#f8fbff,#eaf3fc)}
+.theme-rose{background-image:radial-gradient(ellipse at 80% 0%,rgba(219,108,145,.13),transparent 40%),linear-gradient(145deg,#fff8fa,#fff1f4)}
+.theme-lavender{background-image:radial-gradient(ellipse at 80% 0%,rgba(139,112,214,.15),transparent 40%),linear-gradient(145deg,#fbf9ff,#f0ebfc)}
+.theme-forest{background-image:radial-gradient(ellipse at 80% 0%,rgba(129,184,139,.17),transparent 40%),linear-gradient(145deg,#0b1912,#132b20)}
+.theme-crimson{background-image:radial-gradient(ellipse at 80% 0%,rgba(239,100,118,.18),transparent 40%),linear-gradient(145deg,#1b1016,#321922)}
+.theme-glass{background-image:radial-gradient(ellipse at 15% 0%,rgba(120,168,255,.2),transparent 38%),linear-gradient(145deg,#0b1729,#182a46)}
+.theme-amoled{background-image:radial-gradient(ellipse at 75% 0%,rgba(78,140,255,.1),transparent 38%),#000}
+.theme-midnight .chat-panel,.theme-ocean .chat-panel,.theme-aurora .chat-panel,.theme-emerald .chat-panel,.theme-sunset .chat-panel,.theme-galaxy .chat-panel,.theme-cyberpunk .chat-panel,.theme-forest .chat-panel,.theme-crimson .chat-panel,.theme-glass .chat-panel,.theme-amoled .chat-panel{background:inherit}
+.theme-ocean .brand-mark,.theme-ocean .composer .send-button{box-shadow:0 0 22px rgba(57,185,232,.2)}
+.theme-aurora .brand-mark,.theme-aurora .composer .send-button{box-shadow:0 0 22px rgba(167,139,250,.22)}
+.theme-galaxy .brand-mark,.theme-galaxy .composer .send-button{box-shadow:0 0 24px rgba(192,132,252,.24)}
+.theme-cyberpunk .brand-mark,.theme-cyberpunk .composer .send-button{box-shadow:0 0 22px rgba(244,114,182,.22)}
+.theme-rose .brand-mark,.theme-rose .composer .send-button{box-shadow:0 6px 20px rgba(219,108,145,.2)}
+.theme-forest .brand-mark,.theme-forest .composer .send-button{box-shadow:0 6px 20px rgba(129,184,139,.18)}
+.theme-crimson .brand-mark,.theme-crimson .composer .send-button{box-shadow:0 6px 20px rgba(239,100,118,.2)}
+.theme-preview{overflow:hidden;position:relative;border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 0 18px rgba(0,0,0,.08)}
+.theme-preview i{height:6px!important;border-radius:8px!important}
+.theme-option{min-height:58px;transition:transform .18s,border-color .18s,box-shadow .18s}
+.theme-option:hover{transform:translateY(-2px);box-shadow:0 7px 18px rgba(0,0,0,.12)}
+.theme-option.chosen{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 20%,transparent)}
+@media(prefers-reduced-motion:reduce){.auth-loading-logo,.auth-spinner{animation:none}.theme-option{transition:none}}
