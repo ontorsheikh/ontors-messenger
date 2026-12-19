@@ -244,7 +244,22 @@ async function handleSupportRoutes(request, env, url) {
     await env.DB.prepare("INSERT INTO support_messages (id, conversation_id, sender_id, sender_role, body) VALUES (?, ?, ?, ?, ?)").bind(messageId, conversationId, user.id, isAdmin ? "admin" : "user", message).run();
     await env.DB.prepare("UPDATE support_conversations SET updated_at = ?, status = CASE WHEN ? = 'user' THEN 'open' ELSE status END WHERE id = ?").bind(now, isAdmin ? "admin" : "user", conversationId).run();
     const created = await env.DB.prepare("SELECT id, sender_role, body, created_at, read_at FROM support_messages WHERE id = ?").bind(messageId).first();
+    try {
+      await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "support-message", conversationId, message: created }),
+      });
+    } catch { /* The message remains safely stored; clients also refresh as a fallback. */ }
     return json({ message: created }, 201);
+  }
+
+  const liveMatch = url.pathname.match(/^\/api\/support\/([a-f0-9-]+)\/live$/i);
+  if (liveMatch && request.method === "GET" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+    const conversation = await env.DB.prepare("SELECT id, user_id FROM support_conversations WHERE id = ?").bind(liveMatch[1]).first();
+    if (!conversation || (!isAdmin && conversation.user_id !== user.id)) return json({ error: "Support conversation not found." }, 404);
+    return env.CHAT_ROOMS.get(liveMatch[1]).fetch("https://chat-room/live", {
+      headers: { "Upgrade": "websocket", "x-chat-user-id": user.id, "x-chat-hide-presence": "1" },
+    });
   }
 
   const statusMatch = url.pathname.match(/^\/api\/support\/([a-f0-9-]+)\/status$/i);
