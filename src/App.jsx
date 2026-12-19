@@ -74,6 +74,7 @@ function AuthenticatedApp() {
   const [theme, setTheme] = useState(() => localStorage.getItem('ontors-theme') || 'Midnight')
   const [showThemes, setShowThemes] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
+  const [supportOpen, setSupportOpen] = useState(false)
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
   const profileFileRef = useRef(null)
@@ -803,9 +804,136 @@ function AuthenticatedApp() {
         <p className="guest-invite-foot">{inviteType === 'group' ? 'Only group admins can create links. Guests can only access the selected group and chat with its members.' : 'Each guest gets a separate private room and can chat only with you.'} Copy the link now; for security, the full link is shown only when created.</p>
       </section></div>}
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
-      {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><button className="profile-photo-button" onClick={() => profileFileRef.current?.click()} disabled={profileBusy}>{user.avatarUrl ? <img src={(user.avatarUrl.startsWith('http') ? user.avatarUrl : (import.meta.env.VITE_API_BASE_URL || 'https://ontors-messenger-api.skontorsheikh1613.workers.dev').replace(/\/$/, '') + user.avatarUrl)} alt="Your profile"/> : <div className="my-avatar big">OS</div>}<span>{profileBusy ? 'Uploading…' : 'Change photo'}</span></button><input ref={profileFileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => changeProfilePhoto(e.target.files?.[0])}/><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div>{profileError && <div className="chat-error">{profileError}</div>}<button className="settings-row" onClick={() => profileFileRef.current?.click()}><UserRound/> Edit profile photo <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
+      {supportOpen && <SupportCenter user={user} onClose={() => setSupportOpen(false)} />}
+      {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><button className="profile-photo-button" onClick={() => profileFileRef.current?.click()} disabled={profileBusy}>{user.avatarUrl ? <img src={(user.avatarUrl.startsWith('http') ? user.avatarUrl : (import.meta.env.VITE_API_BASE_URL || 'https://ontors-messenger-api.skontorsheikh1613.workers.dev').replace(/\/$/, '') + user.avatarUrl)} alt="Your profile"/> : <div className="my-avatar big">OS</div>}<span>{profileBusy ? 'Uploading…' : 'Change photo'}</span></button><input ref={profileFileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => changeProfilePhoto(e.target.files?.[0])}/><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div>{profileError && <div className="chat-error">{profileError}</div>}<button className="settings-row" onClick={() => profileFileRef.current?.click()}><UserRound/> Edit profile photo <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><MessageCircle/> Help & Support <ChevronDown/></button>{user.email?.toLowerCase() === 'skontorsheikh1613@gmail.com' && <button className="settings-row support-admin-entry" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><ShieldCheck/> Support Dashboard <ChevronDown/></button>}<button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
     </div>
   )
+}
+
+
+function SupportCenter({ user, onClose }) {
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [conversations, setConversations] = useState([])
+  const [activeId, setActiveId] = useState(null)
+  const [messages, setMessages] = useState([])
+  const [draft, setDraft] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [sending, setSending] = useState(false)
+  const [error, setError] = useState('')
+  const scrollRef = useRef(null)
+  const activeConversation = conversations.find(item => item.id === activeId) || null
+
+  const loadOverview = async (initial = false) => {
+    try {
+      const data = await api.supportOverview()
+      setIsAdmin(Boolean(data.isAdmin))
+      if (data.isAdmin) {
+        const items = data.conversations || []
+        setConversations(items)
+        setActiveId(current => current && items.some(item => item.id === current) ? current : (items[0]?.id || null))
+      } else {
+        let conversation = data.conversation
+        if (!conversation) conversation = (await api.createSupportConversation()).conversation
+        setConversations([conversation])
+        setActiveId(conversation.id)
+      }
+      setError('')
+    } catch (err) { setError(err.message) }
+    finally { if (initial) setLoading(false) }
+  }
+
+  useEffect(() => {
+    let alive = true
+    const start = async () => {
+      await loadOverview(true)
+    }
+    start()
+    const timer = window.setInterval(() => { if (alive) loadOverview(false) }, 5000)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [])
+
+  useEffect(() => {
+    if (!activeId) { setMessages([]); return }
+    let alive = true
+    const load = async () => {
+      try {
+        const data = await api.supportMessages(activeId)
+        if (alive) { setMessages(data.messages || []); setError('') }
+      } catch (err) { if (alive) setError(err.message) }
+    }
+    load()
+    const timer = window.setInterval(load, 2500)
+    return () => { alive = false; window.clearInterval(timer) }
+  }, [activeId])
+
+  useEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight
+  }, [messages, activeId])
+
+  const send = async (event) => {
+    event.preventDefault()
+    const text = draft.trim()
+    if (!text || !activeId || sending) return
+    setSending(true); setError('')
+    try {
+      await api.sendSupportMessage(activeId, text)
+      setDraft('')
+      const data = await api.supportMessages(activeId)
+      setMessages(data.messages || [])
+      await loadOverview(false)
+    } catch (err) { setError(err.message) }
+    finally { setSending(false) }
+  }
+
+  const changeStatus = async (status) => {
+    if (!activeId || !isAdmin) return
+    try {
+      await api.updateSupportStatus(activeId, status)
+      setConversations(items => items.map(item => item.id === activeId ? { ...item, status } : item))
+    } catch (err) { setError(err.message) }
+  }
+
+  const title = isAdmin ? 'Support Inbox' : 'ONTORS Support'
+  return <div className="support-overlay" onClick={onClose}>
+    <section className={isAdmin ? "support-window support-admin-window" : "support-window"} onClick={event => event.stopPropagation()}>
+      <header className="support-header">
+        <div className="support-brand-icon"><MessageCircle size={20}/></div>
+        <div className="support-heading"><strong>{title}</strong><span>{isAdmin ? 'Official customer support dashboard' : 'We are here to help you'}</span></div>
+        <button className="icon-button" onClick={onClose} aria-label="Close support"><X/></button>
+      </header>
+      <div className="support-layout">
+        {isAdmin && <aside className="support-conversation-list">
+          <div className="support-list-title">CUSTOMER CONVERSATIONS <span>{conversations.length}</span></div>
+          {conversations.length === 0 && <div className="support-empty-list">No support messages yet.</div>}
+          {conversations.map(item => <button key={item.id} className={activeId === item.id ? "support-conversation active" : "support-conversation"} onClick={() => setActiveId(item.id)}>
+            <span className="support-avatar">{(item.display_name || 'U').slice(0,1).toUpperCase()}</span>
+            <span className="support-conversation-copy"><strong>{item.display_name || 'User'}</strong><small>{item.last_message || item.email}</small><em>{item.status || 'open'}</em></span>
+            {Number(item.unread_count) > 0 && <i className="support-unread">{item.unread_count}</i>}
+          </button>)}
+        </aside>}
+        <div className="support-chat">
+          {loading ? <div className="support-placeholder">Opening secure support…</div> : activeId ? <>
+            <div className="support-chat-top">
+              <div><strong>{isAdmin ? (activeConversation?.display_name || 'Customer') : 'Official ONTORS Support'}</strong><span>{isAdmin ? (activeConversation?.email || 'Customer conversation') : 'Usually replies as soon as possible'}</span></div>
+              {isAdmin && <select value={activeConversation?.status || 'open'} onChange={event => changeStatus(event.target.value)} aria-label="Support conversation status"><option value="open">Open</option><option value="pending">Pending</option><option value="resolved">Resolved</option></select>}
+            </div>
+            <div className="support-messages" ref={scrollRef}>
+              <div className="support-welcome"><span className="support-welcome-icon"><ShieldCheck size={22}/></span><strong>{isAdmin ? 'Customer support conversation' : 'Welcome to ONTORS Support'}</strong><p>{isAdmin ? 'Messages in this conversation are visible only to this customer and the support admin.' : 'Tell us what you need help with. Your conversation is private.'}</p></div>
+              {messages.map(message => <div key={message.id} className={message.sender_role === (isAdmin ? 'admin' : 'user') ? 'support-message outgoing' : 'support-message incoming'}>
+                <div className="support-bubble">{message.body}</div><time>{new Date(message.created_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</time>
+              </div>)}
+            </div>
+            <form className="support-composer" onSubmit={send}>
+              <input value={draft} onChange={event => setDraft(event.target.value)} maxLength={5000} placeholder="Write a message…" />
+              <button type="submit" disabled={!draft.trim() || sending}>{sending ? '…' : <Send size={18}/>}</button>
+            </form>
+          </> : <div className="support-placeholder">{isAdmin ? 'Select a customer conversation to reply.' : 'Your support conversation is ready.'}</div>}
+          {error && <div className="support-error">{error}</div>}
+        </div>
+      </div>
+      <footer className="support-footer"><ShieldCheck size={13}/> Private support conversation · ONTORS Messenger</footer>
+    </section>
+  </div>
 }
 
 function Conversation({ chat, active, onClick }) {
