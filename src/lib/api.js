@@ -54,6 +54,7 @@ export const api = {
   supportOverview: () => request("/api/support", { method: "GET" }),
   createSupportConversation: () => request("/api/support", { method: "POST", body: "{}" }),
   supportMessages: (id) => request(`/api/support/${id}/messages`, { method: "GET" }),
+  supportLiveUrl: (id) => `${SOCKET_BASE}/api/support/${id}/live`,
   sendSupportMessage: (id, body) => request(`/api/support/${id}/messages`, { method: "POST", body: JSON.stringify({ body }) }),
   updateSupportStatus: (id, status) => request(`/api/support/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
   conversations: () => request("/api/conversations", { method: "GET" }),
