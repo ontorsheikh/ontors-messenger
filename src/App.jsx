@@ -59,7 +59,8 @@ const emojiCategories = {
 }
 
 function Avatar({ person, size = 'normal' }) {
-  return <div className={`avatar ${person.color} ${size} `}>{person.avatar}{person.online && <i />}</div>
+  const apiBase = (import.meta.env.VITE_API_BASE_URL || 'https://ontors-messenger-api.skontorsheikh1613.workers.dev').replace(/\/$/, '')
+  return <div className={`avatar ${person.color || 'blue'} ${size} `}>{person.avatarUrl ? <img src={person.avatarUrl.startsWith('http') ? person.avatarUrl : apiBase + person.avatarUrl} alt={person.name || 'Profile'} /> : person.avatar}{person.online && <i />}</div>
 }
 
 function AuthenticatedApp() {
@@ -72,6 +73,14 @@ function AuthenticatedApp() {
   const [theme, setTheme] = useState(() => localStorage.getItem('ontors-theme') || 'Midnight')
   const [showThemes, setShowThemes] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
+  const [profileBusy, setProfileBusy] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const profileFileRef = useRef(null)
+  const imageFileRef = useRef(null)
+  const videoFileRef = useRef(null)
+  const voiceRecorderRef = useRef(null)
+  const voiceChunksRef = useRef([])
+  const [recordingVoice, setRecordingVoice] = useState(false)
   const [showChatActions, setShowChatActions] = useState(false)
   const [chatActionBusy, setChatActionBusy] = useState(false)
   const [chatToast, setChatToast] = useState('')
@@ -391,20 +400,67 @@ function AuthenticatedApp() {
       if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     }
   }, [active?.id, user?.id])
-  const sendMessage = async (e) => {
-    e.preventDefault()
-    const text = message.trim()
-    if (!text || !active || sending) return
+  const sendStoredMessage = async (body) => {
+    if (!active || sending) return
     setSending(true)
     setChatError('')
     try {
-      const { message: saved } = await api.sendMessage(active.id, text)
+      const { message: saved } = await api.sendMessage(active.id, body)
       const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
-      setChats(prev => prev.map(c => c.id === active.id ? { ...c, preview: next.text, time: 'Now', messages: [...c.messages, next] } : c))
+      setChats(prev => prev.map(c => c.id === active.id ? { ...c, preview: body.startsWith('ONTORS_MEDIA:') ? '📎 Media' : next.text, time: 'Now', messages: [...c.messages, next] } : c))
       setMessage('')
       if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'typing', isTyping: false }))
     } catch (error) { setChatError(error.message) }
     finally { setSending(false) }
+  }
+  const sendMessage = async (e) => {
+    e.preventDefault()
+    const text = message.trim()
+    if (!text || !active || sending) return
+    await sendStoredMessage(text)
+  }
+  const sendMediaFile = async (file) => {
+    if (!file || !active || sending) return
+    setSending(true)
+    setChatError('')
+    try {
+      const media = await api.uploadChatMedia(active.id, file)
+      const body = 'ONTORS_MEDIA:' + JSON.stringify(media)
+      const { message: saved } = await api.sendMessage(active.id, body)
+      const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
+      setChats(prev => prev.map(c => c.id === active.id ? { ...c, preview: media.kind === 'image' ? '📷 Photo' : media.kind === 'video' ? '🎬 Video' : '🎤 Voice message', time: 'Now', messages: [...c.messages, next] } : c))
+    } catch (error) { setChatError(error.message) }
+    finally { setSending(false) }
+  }
+  const toggleVoiceRecording = async () => {
+    if (recordingVoice && voiceRecorderRef.current) {
+      voiceRecorderRef.current.stop()
+      setRecordingVoice(false)
+      return
+    }
+    if (!active || sending || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+      setChatError('Voice recording is not supported in this browser.')
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported(type))
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+      voiceRecorderRef.current = recorder
+      voiceChunksRef.current = []
+      recorder.ondataavailable = event => { if (event.data?.size) voiceChunksRef.current.push(event.data) }
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(track => track.stop())
+        const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || 'audio/webm' })
+        voiceRecorderRef.current = null
+        if (blob.size) {
+          const extension = blob.type.includes('ogg') ? 'ogg' : 'webm'
+          await sendMediaFile(new File([blob], 'voice-message.' + extension, { type: blob.type }))
+        }
+      }
+      recorder.start()
+      setRecordingVoice(true)
+    } catch (error) { setChatError(error.name === 'NotAllowedError' ? 'Allow microphone permission to record a voice message.' : 'Could not start recording: ' + error.message) }
   }
   const startConversation = async (person) => {
     try {
@@ -613,6 +669,7 @@ function AuthenticatedApp() {
     setShowThemes(false)
   }
   const currentTheme = themes.find(t => t[0] === theme) || themes[0]
+  const changeProfilePhoto = async (file) => { if (!file) return; setProfileBusy(true); setProfileError(''); try { const result = await api.uploadProfilePhoto(file); setUser(prev => ({ ...prev, avatarUrl: result.avatarUrl })); } catch (error) { setProfileError(error.message); } finally { setProfileBusy(false); } }
   const logout = async () => { try { await api.logout() } finally { setUser(null); setShowProfile(false) } }
 
   if (authLoading) return <div className="auth-loading"><span className="auth-spinner"/>Loading your secure session…</div>
@@ -664,15 +721,17 @@ function AuthenticatedApp() {
           <div className="message-stack">
             {(active?.messages || []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > clockNow).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
               {m.from === 'them' && <div className="message-avatar">{m.name ? m.name[0] : active.avatar[0]}</div>}
-              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className="bubble">{m.text}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}<button type="button" className="message-delete" title="Delete message" onClick={() => deleteOneMessage(m)}>×</button></div></div>
+              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <audio className="chat-media-audio" src={media.url} controls preload="metadata" /> } catch { return 'Media unavailable'; } })()}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}<button type="button" className="message-delete" title="Delete message" onClick={() => deleteOneMessage(m)}>×</button></div></div>
             </div>)}
           </div>
           {chatError && <div className="chat-error">{chatError}</div>}
         </div>
         <form className="composer" onSubmit={sendMessage}>
-          <div className="composer-tools"><button type="button" title="Attach file"><Paperclip/></button><button type="button" title="Send image"><Image/></button></div>
+          <input ref={imageFileRef} className="media-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => { sendMediaFile(e.target.files?.[0]); e.target.value = '' }} />
+          <input ref={videoFileRef} className="media-file-input" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e => { sendMediaFile(e.target.files?.[0]); e.target.value = '' }} />
+          <div className="composer-tools"><button type="button" title="Send video" disabled={!active || sending} onClick={() => videoFileRef.current?.click()}><Paperclip/></button><button type="button" title="Send image" disabled={!active || sending} onClick={() => imageFileRef.current?.click()}><Image/></button></div>
           <input value={message} onChange={e => { const value = e.target.value; setMessage(value); if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "typing", isTyping: Boolean(value.trim()) })) }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
-          <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title="Voice message"><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
+          <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title={recordingVoice ? "Stop and send voice message" : "Record voice message"} className={recordingVoice ? "recording-button" : ""} onClick={toggleVoiceRecording} disabled={!active || sending}><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
           {showEmoji && <section className="emoji-picker" aria-label="Emoji picker">
             <div className="emoji-picker-top"><strong>Emoji</strong><button type="button" className="emoji-close" onClick={() => setShowEmoji(false)} aria-label="Close emoji picker">×</button></div>
             <input className="emoji-search" value={emojiSearch} onKeyDown={e => { if (e.key === "Enter") e.preventDefault() }} onChange={e => setEmojiSearch(e.target.value)} placeholder="Search emoji or category…" aria-label="Search emoji" />
@@ -737,7 +796,7 @@ function AuthenticatedApp() {
         <p className="guest-invite-foot">{inviteType === 'group' ? 'Only group admins can create links. Guests can only access the selected group and chat with its members.' : 'Each guest gets a separate private room and can chat only with you.'} Copy the link now; for security, the full link is shown only when created.</p>
       </section></div>}
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
-      {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><div className="my-avatar big">OS</div><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div><button className="settings-row"><UserRound/> Edit profile <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
+      {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><button className="profile-photo-button" onClick={() => profileFileRef.current?.click()} disabled={profileBusy}>{user.avatarUrl ? <img src={(user.avatarUrl.startsWith('http') ? user.avatarUrl : (import.meta.env.VITE_API_BASE_URL || 'https://ontors-messenger-api.skontorsheikh1613.workers.dev').replace(/\/$/, '') + user.avatarUrl)} alt="Your profile"/> : <div className="my-avatar big">OS</div>}<span>{profileBusy ? 'Uploading…' : 'Change photo'}</span></button><input ref={profileFileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => changeProfilePhoto(e.target.files?.[0])}/><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div>{profileError && <div className="chat-error">{profileError}</div>}<button className="settings-row" onClick={() => profileFileRef.current?.click()}><UserRound/> Edit profile photo <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
     </div>
   )
 }

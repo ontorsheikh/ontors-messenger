@@ -310,3 +310,19 @@
  .chat-actions-menu>button[role=menuitem]{min-height:61px;padding:10px 11px}
  .chat-action-toast{left:14px;right:14px;bottom:16px;justify-content:center}
 }
+
+
+.avatar img,.profile-photo-button img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+.profile-photo-button{display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:transparent;color:var(--muted,#9aa4b2);font-size:10px;cursor:pointer;padding:0}
+.profile-photo-button:disabled{opacity:.6;cursor:wait}
+.profile-photo-button>img,.profile-photo-button>.my-avatar{width:64px;height:64px;border-radius:50%;object-fit:cover}
+
+/* Cloudinary media messaging */
+.media-file-input{display:none!important}
+.chat-media-image{display:block;width:min(320px,100%);max-height:360px;object-fit:contain;border-radius:10px}
+.chat-media-video{display:block;width:min(360px,100%);max-height:360px;border-radius:10px;background:#000}
+.chat-media-audio{display:block;width:min(300px,100%);max-width:100%;height:42px}
+.media-bubble{padding:6px;max-width:min(380px,70vw)}
+.recording-button{color:#ff6678!important;background:rgba(255,70,100,.14)!important;animation:voicePulse 1s infinite}
+@keyframes voicePulse{50%{box-shadow:0 0 0 5px rgba(255,70,100,.12)}}
+.avatar img,.my-avatar img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}

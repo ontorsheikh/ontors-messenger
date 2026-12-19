@@ -101,7 +101,7 @@ async function currentUser(request, env) {
   if (!token) return null;
   const tokenHash = await sha256(token);
   const row = await env.DB.prepare(
-    `SELECT users.id, users.display_name, users.email, users.phone, users.email_verified_at
+    `SELECT users.id, users.display_name, users.email, users.phone, users.email_verified_at, users.profile_photo_key
      FROM sessions JOIN users ON users.id = sessions.user_id
      WHERE sessions.token_hash = ? AND sessions.expires_at > ? LIMIT 1`,
   ).bind(tokenHash, new Date().toISOString()).first();
@@ -161,11 +161,72 @@ async function logAuthEvent(request, env, eventType, userId = null, email = null
 }
 
 function publicUser(row) {
-  return { id: row.id, displayName: row.display_name, email: row.email, phone: row.phone || null, emailVerified: Boolean(row.email_verified_at) };
+  const avatarUrl = row.profile_photo_key
+    ? (String(row.profile_photo_key).startsWith("https://") ? row.profile_photo_key : `/api/media/${encodeURIComponent(row.profile_photo_key)}`)
+    : null;
+  return { id: row.id, displayName: row.display_name, email: row.email, phone: row.phone || null, emailVerified: Boolean(row.email_verified_at), avatarUrl };
+}
+
+function cloudinaryConfigured(env) {
+  return Boolean(env.CLOUDINARY_CLOUD_NAME && env.CLOUDINARY_API_KEY && env.CLOUDINARY_API_SECRET);
+}
+
+async function uploadToCloudinary(env, file, folder, resourceType = "auto") {
+  if (!cloudinaryConfigured(env)) throw new Error("Cloudinary is not configured. Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET.");
+  const timestamp = Math.floor(Date.now() / 1000).toString();
+  const signatureSource = `folder=${folder}&timestamp=${timestamp}${env.CLOUDINARY_API_SECRET}`;
+  const digest = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(signatureSource));
+  const signature = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  const form = new FormData();
+  form.append("file", file, file.name || "upload");
+  form.append("api_key", env.CLOUDINARY_API_KEY);
+  form.append("timestamp", timestamp);
+  form.append("folder", folder);
+  form.append("signature", signature);
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/${resourceType}/upload`, { method: "POST", body: form });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.secure_url) {
+    console.error("[ONTORS Cloudinary] Upload failed", response.status, result.error?.message || "Unknown error");
+    throw new Error("Media upload failed. Please try again.");
+  }
+  return { url: result.secure_url, publicId: result.public_id, resourceType: result.resource_type, format: result.format, bytes: result.bytes };
 }
 
 async function handle(request, env) {
   const url = new URL(request.url);
+
+  if (request.method === "POST" && url.pathname === "/api/profile/photo") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) return json({ error: "Choose an image first." }, 400);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024)
+      return json({ error: "Use JPG, PNG or WebP up to 5 MB." }, 400);
+    const uploaded = await uploadToCloudinary(env, file, `ontors-messenger/profiles/${user.id}`, "image");
+    await env.DB.prepare("UPDATE users SET profile_photo_key = ? WHERE id = ?").bind(uploaded.url, user.id).run();
+    return json({ avatarUrl: uploaded.url });
+  }
+
+  const chatMediaMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/media$/i);
+  if (chatMediaMatch && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = chatMediaMatch[1];
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) return json({ error: "Choose a file first." }, 400);
+    const imageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+    const videoTypes = ["video/mp4", "video/webm", "video/quicktime"];
+    const audioTypes = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/aac"];
+    const kind = imageTypes.includes(file.type) ? "image" : videoTypes.includes(file.type) ? "video" : audioTypes.includes(file.type) ? "audio" : "";
+    const maxBytes = kind === "video" ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
+    if (!kind || file.size > maxBytes) return json({ error: "Supported: images/audio up to 10 MB and videos up to 25 MB." }, 400);
+    const uploaded = await uploadToCloudinary(env, file, `ontors-messenger/chats/${conversationId}`, "auto");
+    return json({ media: { kind, url: uploaded.url, name: String(file.name || "Media").slice(0, 120), size: uploaded.bytes, mimeType: file.type } }, 201);
+  }
+
   if (request.method === "GET" && url.pathname === "/api/health") {
     return json({ ok: true, service: "ONTORS Messenger API" });
   }
@@ -276,7 +337,7 @@ async function handle(request, env) {
       return json({ error: "Enter your email and a password of at least 6 characters." }, 400);
     }
     const row = await env.DB.prepare(
-      "SELECT id, display_name, email, phone, email_verified_at, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
+      "SELECT id, display_name, email, phone, email_verified_at, profile_photo_key, password_hash, password_salt FROM users WHERE email = ? LIMIT 1",
     ).bind(email).first();
     if (!row) {
       await logAuthEvent(request, env, "login_failed", null, email);
