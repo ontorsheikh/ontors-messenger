@@ -3,7 +3,7 @@ import AuthScreen from './AuthScreen.jsx'
 import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
 import {
-  MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal,
+  MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
   LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw
@@ -72,6 +72,9 @@ function AuthenticatedApp() {
   const [theme, setTheme] = useState(() => localStorage.getItem('ontors-theme') || 'Midnight')
   const [showThemes, setShowThemes] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
+  const [showChatActions, setShowChatActions] = useState(false)
+  const [chatActionBusy, setChatActionBusy] = useState(false)
+  const [chatToast, setChatToast] = useState('')
   const [mobileChat, setMobileChat] = useState(false)
   const [tab, setTab] = useState('chats')
   const [showEmoji, setShowEmoji] = useState(false)
@@ -494,25 +497,46 @@ function AuthenticatedApp() {
   }
 
 
-  const openChatActions = async () => {
-    if (!active) return;
-    const choice = window.prompt("1 Archive/unarchive\n2 Restrict/unrestrict\n3 Secret chat on/off\n4 Block/unblock person\n5 Delete entire chat");
+  const openChatActions = () => setShowChatActions(value => !value)
+
+  const runChatAction = async (action) => {
+    if (!active || chatActionBusy) return
+    const chatId = active.id
+    const current = chats.find(chat => chat.id === chatId)
+    if (!current) return
+    const warning = action === 'delete'
+      ? 'Delete this entire conversation from your inbox? This only removes it from your account.'
+      : action === 'block' && !current.blocked
+        ? 'Block this person? They will no longer be able to message you.'
+        : ''
+    if (warning && !window.confirm(warning)) return
+    setChatActionBusy(true)
     try {
-      if (choice === "1" || choice === "2" || choice === "3") {
-        const key = choice === "1" ? "archived" : choice === "2" ? "restricted" : "secretEnabled";
-        const value = !active[key === "secretEnabled" ? "secretEnabled" : key];
-        await api.updateConversationSettings(active.id, { [key]: value });
-        setChats(prev => prev.map(c => c.id === active.id ? { ...c, [key]: value } : c));
-        if (choice === "1" && value) { setActiveId(null); setMobileChat(false); }
-      } else if (choice === "4" && active.peerId && !active.group) {
-        if (active.blocked) await api.unblockUser(active.peerId);
-        else if (window.confirm("Block this person? They will not be able to send messages to you, and you cannot send messages to them.")) await api.blockUser(active.peerId);
-        setChats(prev => prev.map(c => c.id === active.id ? { ...c, blocked: !c.blocked } : c));
-      } else if (choice === "5" && window.confirm("Delete this chat from your Inbox only?")) {
-        await api.deleteChat(active.id);
-        setChats(prev => prev.filter(c => c.id !== active.id)); setActiveId(null); setMobileChat(false);
+      if (action === 'archive' || action === 'restrict' || action === 'secret') {
+        const key = action === 'archive' ? 'archived' : action === 'restrict' ? 'restricted' : 'secretEnabled'
+        const value = !Boolean(current[key])
+        await api.updateConversationSettings(chatId, { [key]: value })
+        setChats(prev => prev.map(chat => chat.id === chatId ? { ...chat, [key]: value } : chat))
+        if ((action === 'archive' && value) || (action === 'restrict' && value)) {
+          setActiveId(null); setMobileChat(false)
+        }
+        setChatToast(action === 'archive' ? (value ? 'Chat archived.' : 'Chat restored to Inbox.') : action === 'restrict' ? (value ? 'Chat restricted.' : 'Restriction removed.') : (value ? 'Secret chat enabled.' : 'Secret chat disabled.'))
+      } else if (action === 'block') {
+        if (!current.peerId || current.group) throw new Error('Blocking is available for one-to-one conversations only.')
+        if (current.blocked) await api.unblockUser(current.peerId)
+        else await api.blockUser(current.peerId)
+        setChats(prev => prev.map(chat => chat.id === chatId ? { ...chat, blocked: !current.blocked } : chat))
+        setChatToast(current.blocked ? 'Person unblocked.' : 'Person blocked.')
+      } else if (action === 'delete') {
+        await api.deleteChat(chatId)
+        setChats(prev => prev.filter(chat => chat.id !== chatId))
+        setActiveId(null); setMobileChat(false)
+        setChatToast('Conversation deleted from your inbox.')
       }
-    } catch (error) { setChatError(error.message); }
+      setShowChatActions(false)
+      window.setTimeout(() => setChatToast(''), 3000)
+    } catch (error) { setChatError(error.message) }
+    finally { setChatActionBusy(false) }
   };
   const deleteOneMessage = async (message) => {
     const choice = window.prompt("1 Delete for me\n2 Delete for everyone (sender only)");
@@ -621,7 +645,7 @@ function AuthenticatedApp() {
           <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
           {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
           <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
-          <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className="icon-button" title="Conversation settings" onClick={openChatActions}><MoreHorizontal/></button></div>
+          <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className={`icon-button chat-more-button ${showChatActions ? "is-open" : ""}`} title="Chat options" aria-label="Chat options" aria-expanded={showChatActions} onClick={openChatActions}><MoreHorizontal/></button></div>
         </header>
         <div className="chat-scroll">
           {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
@@ -664,6 +688,19 @@ function AuthenticatedApp() {
         <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
       </main>
 
+      {showChatActions && active && <><button className="chat-menu-dismiss" aria-label="Close chat options" onClick={() => setShowChatActions(false)} /><section className="chat-actions-menu" role="menu" aria-label="Conversation options">
+        <div className="chat-actions-heading"><span>Conversation options</span><button onClick={() => setShowChatActions(false)} aria-label="Close"><X size={16}/></button></div>
+        <div className="chat-actions-identity"><Avatar person={active}/><span><strong>{active.name}</strong><small>{active.group ? "Group conversation" : "Private conversation"}</small></span></div>
+        <div className="chat-actions-divider"/>
+        <button role="menuitem" disabled={chatActionBusy} onClick={() => runChatAction("archive")}><Archive/><span><strong>{active.archived ? "Unarchive" : "Archive"}</strong><small>{active.archived ? "Move this chat back to Inbox" : "Move this chat out of Inbox"}</small></span></button>
+        <button role="menuitem" disabled={chatActionBusy} onClick={() => runChatAction("restrict")}><Shield/><span><strong>{active.restricted ? "Unrestrict" : "Restrict"}</strong><small>{active.restricted ? "Restore this conversation" : "Keep this chat out of your main Inbox"}</small></span></button>
+        <button role="menuitem" disabled={chatActionBusy} onClick={() => runChatAction("secret")}><LockKeyhole/><span><strong>Secret chat {active.secretEnabled ? "On" : "Off"}</strong><small>{active.secretEnabled ? "Turn off secret mode" : "Turn on disappearing messages"}</small></span><i className={active.secretEnabled ? "chat-action-switch enabled" : "chat-action-switch"}/></button>
+        {!active.group && <button role="menuitem" disabled={chatActionBusy} onClick={() => runChatAction("block")}><Ban/><span><strong>{active.blocked ? "Unblock" : "Block"}</strong><small>{active.blocked ? "Allow this person to contact you" : "Stop this person from contacting you"}</small></span></button>}
+        <div className="chat-actions-divider"/>
+        <button role="menuitem" className="danger-action" disabled={chatActionBusy} onClick={() => runChatAction("delete")}><Trash2/><span><strong>Delete entire chat</strong><small>Remove this conversation from your inbox</small></span></button>
+        {chatActionBusy && <div className="chat-action-progress">Updating conversation…</div>}
+      </section></>}
+      {chatToast && <div className="chat-action-toast"><CheckCircle2 size={17}/>{chatToast}</div>}
       {incomingCall && <div className="call-incoming-card"><div><strong>{incomingCall.callerName}</strong><span>Incoming {active?.group ? 'group' : 'personal'} {incomingCall.mode} call</span></div><button onClick={joinIncomingCall}>Join</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); setIncomingCall(null) }}>Decline</button></div>}
       {callState && <div className="call-overlay"><div className="call-window"><div className="call-topline"><span className="call-live-dot"/> LIVE {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p>{active?.group ? `${callState.participants.length + 1} joined · limit ${callState.maximum}` : 'One-to-one secure call'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} /> : <audio autoPlay ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this conversation open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
       {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}>
