@@ -101,7 +101,7 @@ async function currentUser(request, env) {
   if (!token) return null;
   const tokenHash = await sha256(token);
   const row = await env.DB.prepare(
-    `SELECT users.id, users.display_name, users.email, users.phone, users.email_verified_at
+    `SELECT users.id, users.display_name, users.email, users.phone, users.email_verified_at, users.profile_photo_key
      FROM sessions JOIN users ON users.id = sessions.user_id
      WHERE sessions.token_hash = ? AND sessions.expires_at > ? LIMIT 1`,
   ).bind(tokenHash, new Date().toISOString()).first();
