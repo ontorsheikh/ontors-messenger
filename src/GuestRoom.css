@@ -181,3 +181,23 @@
   .guest-chat-page .guest-messages{padding-inline:11px}
   .guest-chat-page .message-content{max-width:90%}
 }
+
+
+/* Match registered conversations: Messenger-inspired readable bubbles */
+.guest-chat-page .guest-message-row .bubble{
+  padding:10px 15px;
+  border:0;
+  border-radius:20px;
+  font-family:Arial,'DM Sans',sans-serif;
+  font-size:15px;
+  font-weight:400;
+  line-height:1.4;
+  letter-spacing:0;
+}
+.guest-chat-page .guest-message-row.incoming .bubble{border-bottom-left-radius:6px}
+.guest-chat-page .guest-message-row.outgoing .bubble{border-bottom-right-radius:6px}
+.guest-chat-page .guest-message-row .sender-name{font-size:12px;font-weight:600}
+.guest-chat-page .guest-composer input{font-size:15px}
+@media(max-width:760px){
+  .guest-chat-page .guest-message-row .bubble{font-size:15px;padding:9px 14px}
+}

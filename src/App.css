@@ -368,3 +368,38 @@
 .theme-option:hover{transform:translateY(-2px);box-shadow:0 7px 18px rgba(0,0,0,.12)}
 .theme-option.chosen{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 20%,transparent)}
 @media(prefers-reduced-motion:reduce){.auth-loading-logo,.auth-spinner{animation:none}.theme-option{transition:none}}
+
+
+/* Facebook Messenger-inspired conversation typography and bubbles */
+.chat-scroll{padding-top:22px}
+.message-stack{gap:10px}
+.message-row{max-width:min(78%,680px);gap:7px}
+.message-content{max-width:100%}
+.sender-name{font-size:12px;margin:0 0 4px 12px;font-weight:600}
+.bubble{
+  padding:10px 15px;
+  border:0;
+  border-radius:20px;
+  background:var(--panel2);
+  font-family:Arial,'DM Sans',sans-serif;
+  font-size:15px;
+  font-weight:400;
+  line-height:1.38;
+  letter-spacing:0;
+  overflow-wrap:anywhere;
+  white-space:pre-wrap;
+}
+.incoming .bubble{border-bottom-left-radius:6px}
+.outgoing .bubble{border-radius:20px;border-bottom-right-radius:6px}
+.message-meta{font-size:10px;margin:4px 8px 0}
+.message-avatar{width:26px;height:26px;border-radius:50%}
+.composer{min-height:56px;border-radius:28px;padding:6px 9px}
+.composer input{font-size:15px}
+.composer button{border-radius:50%}
+.composer .send-button{border-radius:50%}
+@media(max-width:760px){
+  .message-row{max-width:88%}
+  .bubble{font-size:15px;line-height:1.4;padding:9px 14px}
+  .chat-scroll{padding:16px 12px}
+  .composer{border-radius:28px}
+}
