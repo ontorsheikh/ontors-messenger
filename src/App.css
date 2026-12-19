@@ -271,3 +271,42 @@
     padding-bottom:max(9px, env(safe-area-inset-bottom));
   }
 }
+
+
+/* Messenger-style conversation actions */
+.chat-header{position:relative;z-index:8}
+.chat-more-button.is-open{background:color-mix(in srgb,var(--accent) 17%,var(--panel2));color:var(--accent)}
+.chat-menu-dismiss{position:fixed;inset:0;z-index:20;border:0;background:transparent;cursor:default}
+.chat-actions-menu{position:absolute;z-index:21;right:22px;top:68px;width:min(340px,calc(100vw - 28px));padding:12px;background:var(--panel);border:1px solid var(--line);border-radius:18px;box-shadow:0 22px 65px rgba(0,0,0,.32);animation:chatMenuIn .16s ease-out;max-height:min(78dvh,560px);overflow:auto}
+@keyframes chatMenuIn{from{opacity:0;transform:translateY(-7px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+.chat-actions-heading{display:flex;align-items:center;justify-content:space-between;padding:4px 5px 11px;font:700 13px Manrope;color:var(--text)}
+.chat-actions-heading button{border:0;background:transparent;color:var(--muted);width:28px;height:28px;border-radius:9px;display:grid;place-items:center}
+.chat-actions-heading button:hover{background:var(--panel2);color:var(--text)}
+.chat-actions-identity{display:flex;align-items:center;gap:11px;padding:10px 8px 13px}
+.chat-actions-identity .avatar{width:38px;height:38px;border-radius:12px}
+.chat-actions-identity>span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.chat-actions-identity strong{font-size:12px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-actions-identity small{font-size:10px;color:var(--muted)}
+.chat-actions-divider{height:1px;background:var(--line);margin:5px 2px 7px}
+.chat-actions-menu>button[role=menuitem]{width:100%;min-height:57px;display:flex;align-items:center;gap:12px;padding:9px 10px;border:0;border-radius:12px;background:transparent;color:var(--soft);text-align:left;transition:background .15s,color .15s}
+.chat-actions-menu>button[role=menuitem]:hover:not(:disabled){background:var(--panel2);color:var(--text)}
+.chat-actions-menu>button[role=menuitem]:disabled{opacity:.55;cursor:wait}
+.chat-actions-menu>button[role=menuitem]>svg{width:19px;height:19px;flex:none;color:var(--muted);stroke-width:1.8}
+.chat-actions-menu>button[role=menuitem]>span{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px}
+.chat-actions-menu>button[role=menuitem] strong{font-size:12px;font-weight:650;color:var(--text)}
+.chat-actions-menu>button[role=menuitem] small{font-size:10px;line-height:1.35;color:var(--muted);white-space:normal}
+.chat-actions-menu>button.danger-action strong,.chat-actions-menu>button.danger-action>svg{color:#ef6674}
+.chat-actions-menu>button.danger-action:hover:not(:disabled){background:rgba(239,102,116,.1)}
+.chat-action-switch{width:29px;height:17px;border-radius:20px;background:#667085;position:relative;flex:none;transition:.2s}
+.chat-action-switch:after{content:'';position:absolute;width:11px;height:11px;left:3px;top:3px;border-radius:50%;background:white;transition:.2s}
+.chat-action-switch.enabled{background:var(--accent)}
+.chat-action-switch.enabled:after{left:15px}
+.chat-action-progress{padding:9px 10px 3px;font-size:10px;color:var(--muted)}
+.chat-action-toast{position:fixed;z-index:60;right:24px;bottom:24px;display:flex;align-items:center;gap:9px;padding:12px 16px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text);box-shadow:0 12px 35px rgba(0,0,0,.22);font-size:12px;animation:chatMenuIn .18s ease-out}
+.chat-action-toast svg{color:#35c995;flex:none}
+@media(max-width:700px){
+ .chat-actions-menu{position:fixed;top:auto;right:10px;left:10px;bottom:10px;width:auto;max-height:min(78dvh,590px);padding:14px;border-radius:21px;box-shadow:0 0 0 100vmax rgba(0,0,0,.48),0 18px 60px rgba(0,0,0,.4);animation:chatSheetIn .2s ease-out}
+ @keyframes chatSheetIn{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:translateY(0)}}
+ .chat-actions-menu>button[role=menuitem]{min-height:61px;padding:10px 11px}
+ .chat-action-toast{left:14px;right:14px;bottom:16px;justify-content:center}
+}
