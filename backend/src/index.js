@@ -192,8 +192,97 @@ async function uploadToCloudinary(env, file, folder, resourceType = "auto") {
   return { url: result.secure_url, publicId: result.public_id, resourceType: result.resource_type, format: result.format, bytes: result.bytes };
 }
 
+async function handleSupportRoutes(request, env, url) {
+  const user = await currentUser(request, env);
+  if (!user) return json({ error: "Please sign in." }, 401);
+  const adminEmail = String(env.SUPPORT_ADMIN_EMAIL || "skontorsheikh1613@gmail.com").trim().toLowerCase();
+  const isAdmin = String(user.email || "").toLowerCase() === adminEmail;
+
+  if (url.pathname === "/api/support" && request.method === "GET") {
+    if (isAdmin) {
+      const rows = await env.DB.prepare(`
+        SELECT c.id, c.user_id, u.display_name, u.email, c.status, c.created_at, c.updated_at,
+          (SELECT body FROM support_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message,
+          (SELECT created_at FROM support_messages m WHERE m.conversation_id = c.id ORDER BY m.created_at DESC LIMIT 1) AS last_message_at,
+          (SELECT COUNT(*) FROM support_messages m WHERE m.conversation_id = c.id AND m.sender_role = 'user' AND m.read_at IS NULL) AS unread_count
+        FROM support_conversations c JOIN users u ON u.id = c.user_id
+        ORDER BY COALESCE(last_message_at, c.created_at) DESC
+      `).all();
+      return json({ isAdmin: true, conversations: rows.results || [] });
+    }
+    const conversation = await env.DB.prepare("SELECT id, user_id, status, created_at, updated_at FROM support_conversations WHERE user_id = ? LIMIT 1").bind(user.id).first();
+    return json({ isAdmin: false, conversation: conversation || null });
+  }
+
+  if (url.pathname === "/api/support" && request.method === "POST") {
+    if (isAdmin) return json({ error: "Admin accounts cannot open a customer support conversation." }, 403);
+    const existing = await env.DB.prepare("SELECT id, user_id, status, created_at, updated_at FROM support_conversations WHERE user_id = ? LIMIT 1").bind(user.id).first();
+    if (existing) return json({ conversation: existing });
+    const id = randomId();
+    await env.DB.prepare("INSERT OR IGNORE INTO support_conversations (id, user_id, status) VALUES (?, ?, 'open')").bind(id, user.id).run();
+    const conversation = await env.DB.prepare("SELECT id, user_id, status, created_at, updated_at FROM support_conversations WHERE user_id = ? LIMIT 1").bind(user.id).first();
+    return json({ conversation }, 201);
+  }
+
+  const messagesMatch = url.pathname.match(/^\/api\/support\/([a-f0-9-]+)\/messages$/i);
+  if (messagesMatch && (request.method === "GET" || request.method === "POST")) {
+    const conversationId = messagesMatch[1];
+    const conversation = await env.DB.prepare("SELECT id, user_id FROM support_conversations WHERE id = ?").bind(conversationId).first();
+    if (!conversation || (!isAdmin && conversation.user_id !== user.id)) return json({ error: "Support conversation not found." }, 404);
+    if (request.method === "GET") {
+      const readerRole = isAdmin ? "user" : "admin";
+      await env.DB.prepare("UPDATE support_messages SET read_at = COALESCE(read_at, ?) WHERE conversation_id = ? AND sender_role = ?").bind(new Date().toISOString(), conversationId, readerRole).run();
+      const result = await env.DB.prepare("SELECT id, sender_role, body, created_at, read_at FROM support_messages WHERE conversation_id = ? ORDER BY created_at ASC LIMIT 200").bind(conversationId).all();
+      return json({ messages: result.results || [] });
+    }
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const message = String(body.body || "").trim();
+    if (!message || message.length > 5000) return json({ error: "Message must be 1–5000 characters." }, 400);
+    const messageId = randomId();
+    const now = new Date().toISOString();
+    await env.DB.prepare("INSERT INTO support_messages (id, conversation_id, sender_id, sender_role, body) VALUES (?, ?, ?, ?, ?)").bind(messageId, conversationId, user.id, isAdmin ? "admin" : "user", message).run();
+    await env.DB.prepare("UPDATE support_conversations SET updated_at = ?, status = CASE WHEN ? = 'user' THEN 'open' ELSE status END WHERE id = ?").bind(now, isAdmin ? "admin" : "user", conversationId).run();
+    const created = await env.DB.prepare("SELECT id, sender_role, body, created_at, read_at FROM support_messages WHERE id = ?").bind(messageId).first();
+    try {
+      await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type: "support-message", conversationId, message: created }),
+      });
+    } catch { /* The message remains safely stored; clients also refresh as a fallback. */ }
+    return json({ message: created }, 201);
+  }
+
+  const liveMatch = url.pathname.match(/^\/api\/support\/([a-f0-9-]+)\/live$/i);
+  if (liveMatch && request.method === "GET" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+    const conversation = await env.DB.prepare("SELECT id, user_id FROM support_conversations WHERE id = ?").bind(liveMatch[1]).first();
+    if (!conversation || (!isAdmin && conversation.user_id !== user.id)) return json({ error: "Support conversation not found." }, 404);
+    return env.CHAT_ROOMS.get(liveMatch[1]).fetch("https://chat-room/live", {
+      headers: { "Upgrade": "websocket", "x-chat-user-id": user.id, "x-chat-hide-presence": "1" },
+    });
+  }
+
+  const statusMatch = url.pathname.match(/^\/api\/support\/([a-f0-9-]+)\/status$/i);
+  if (statusMatch && request.method === "PATCH") {
+    if (!isAdmin) return json({ error: "Admin access required." }, 403);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const status = String(body.status || "");
+    if (!["open", "pending", "resolved"].includes(status)) return json({ error: "Invalid support status." }, 400);
+    const result = await env.DB.prepare("UPDATE support_conversations SET status = ?, updated_at = ? WHERE id = ?").bind(status, new Date().toISOString(), statusMatch[1]).run();
+    if (!result.meta?.changes) return json({ error: "Support conversation not found." }, 404);
+    return json({ ok: true, status });
+  }
+  return null;
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
+  if (url.pathname.startsWith("/api/support")) {
+    const supportResponse = await handleSupportRoutes(request, env, url);
+    if (supportResponse) return supportResponse;
+  }
+
 
   if (request.method === "POST" && url.pathname === "/api/profile/photo") {
     const user = await currentUser(request, env);
