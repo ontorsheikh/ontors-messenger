@@ -161,11 +161,43 @@ async function logAuthEvent(request, env, eventType, userId = null, email = null
 }
 
 function publicUser(row) {
-  return { id: row.id, displayName: row.display_name, email: row.email, phone: row.phone || null, emailVerified: Boolean(row.email_verified_at) };
+  return { id: row.id, displayName: row.display_name, email: row.email, phone: row.phone || null, emailVerified: Boolean(row.email_verified_at), avatarUrl: row.profile_photo_key ? `/api/media/${encodeURIComponent(row.profile_photo_key)}` : null };
 }
 
 async function handle(request, env) {
   const url = new URL(request.url);
+
+  if (request.method === "POST" && url.pathname === "/api/profile/photo") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    if (!env.MEDIA) return json({ error: "Media storage is not configured yet." }, 503);
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) return json({ error: "Choose an image first." }, 400);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024)
+      return json({ error: "Use JPG, PNG or WebP up to 5 MB." }, 400);
+    const key = "profiles/" + user.id + "/" + randomId();
+    await env.MEDIA.put(key, file.stream(), { httpMetadata: { contentType: file.type, cacheControl: "public, max-age=3600" } });
+    const old = await env.DB.prepare("SELECT profile_photo_key FROM users WHERE id = ?").bind(user.id).first();
+    await env.DB.prepare("UPDATE users SET profile_photo_key = ? WHERE id = ?").bind(key, user.id).run();
+    if (old?.profile_photo_key) await env.MEDIA.delete(old.profile_photo_key);
+    return json({ avatarUrl: "/api/media/" + encodeURIComponent(key) });
+  }
+
+  const mediaMatch = url.pathname.match(/^\/api\/media\/(.+)$/);
+  if (mediaMatch && request.method === "GET") {
+    if (!env.MEDIA) return json({ error: "Media storage unavailable." }, 503);
+    const key = decodeURIComponent(mediaMatch[1]);
+    if (!/^(profiles|chat)\/[a-f0-9-]+\/[a-f0-9-]+$/.test(key)) return json({ error: "Media not found." }, 404);
+    const object = await env.MEDIA.get(key);
+    if (!object) return json({ error: "Media not found." }, 404);
+    const headers = new Headers();
+    object.writeHttpMetadata(headers);
+    headers.set("etag", object.httpEtag);
+    headers.set("cache-control", "public, max-age=3600");
+    return new Response(object.body, { headers });
+  }
+
   if (request.method === "GET" && url.pathname === "/api/health") {
     return json({ ok: true, service: "ONTORS Messenger API" });
   }
