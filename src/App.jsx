@@ -131,9 +131,15 @@ function AuthenticatedApp() {
   useEffect(() => { const timer = setInterval(() => setClockNow(Date.now()), 1000); return () => clearInterval(timer) }, [])
   useEffect(() => {
     let alive = true
+    // Keep the branded splash visible long enough for the logo to be noticed,
+    // even when the session check returns almost instantly.
+    const minimumSplashTime = new Promise(resolve => setTimeout(resolve, 1600))
     api.me().then((data) => { if (alive) setUser(data.user) })
       .catch(() => { if (alive) setUser(null) })
-      .finally(() => { if (alive) setAuthLoading(false) })
+      .finally(async () => {
+        await minimumSplashTime
+        if (alive) setAuthLoading(false)
+      })
     return () => { alive = false }
   }, [])
   useEffect(() => {
