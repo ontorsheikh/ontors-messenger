@@ -122,6 +122,7 @@ async function listConversations(userId, env) {
        (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,
        (SELECT u.profile_photo_key FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_avatar_url,
        (SELECT u.phone FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_phone,
+       (SELECT u.last_seen_at FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_last_seen_at,
        (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_id,
        CASE WHEN c.is_group = 0 THEN COALESCE((SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ? AND ub.blocked_id = (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1)), 0) ELSE 0 END AS is_blocked,
        (SELECT recent.body FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message,
@@ -998,7 +999,7 @@ async function handle(request, env) {
 
 
 export class ChatRoom {
-  constructor(ctx) { this.ctx = ctx; }
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
   broadcast(payload, except) {
     const encoded = JSON.stringify(payload);
     for (const socket of this.ctx.getWebSockets()) {
@@ -1019,7 +1020,17 @@ export class ChatRoom {
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
       pair[1].serializeAttachment({ userId, guestId, guestName, displayName, hidePresence });
-      if (!hidePresence) this.broadcast({ type: "presence", userId: userId || guestId, guestId: guestId || null, guestName: guestName || null, online: true });
+      if (!hidePresence) {
+        if (userId) await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run();
+        for (const existing of this.ctx.getWebSockets()) {
+          if (existing === pair[1]) continue;
+          try {
+            const peer = existing.deserializeAttachment();
+            if (peer?.userId && peer.userId !== userId) pair[1].send(JSON.stringify({ type: "presence", userId: peer.userId, online: true }));
+          } catch {}
+        }
+        this.broadcast({ type: "presence", userId: userId || guestId, guestId: guestId || null, guestName: guestName || null, online: true });
+      }
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
     return new Response("Not found", { status: 404 });
@@ -1087,13 +1098,24 @@ export class ChatRoom {
       }, socket);
     } catch {}
   }
-  webSocketClose(socket) {
+  async webSocketClose(socket) {
     const attachment = socket.deserializeAttachment();
     if (attachment?.activeCallId && attachment?.userId) this.broadcast({ type: "call-leave", callId: attachment.activeCallId, fromUserId: attachment.userId });
-    if ((attachment?.userId || attachment?.guestId) && !attachment?.hidePresence) this.broadcast({ type: "presence", userId: attachment.userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false });
+    if ((attachment?.userId || attachment?.guestId) && !attachment?.hidePresence) {
+      const userId = attachment.userId || null;
+      const anotherConnection = userId && this.ctx.getWebSockets().some(candidate => {
+        if (candidate === socket) return false;
+        try { return candidate.deserializeAttachment()?.userId === userId; } catch { return false; }
+      });
+      if (!anotherConnection) {
+        const lastSeenAt = new Date().toISOString();
+        if (userId) await this.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, userId).run();
+        this.broadcast({ type: "presence", userId: userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false, lastSeenAt });
+      }
+    }
     try { socket.close(); } catch {}
   }
-  webSocketError(socket) { try { socket.close(1011, "Socket error"); } catch {} }
+  webSocketError(socket) { this.webSocketClose(socket).catch(() => { try { socket.close(1011, "Socket error"); } catch {} }); }
 }
 
 export default {
