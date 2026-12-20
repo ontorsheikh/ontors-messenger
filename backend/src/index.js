@@ -420,7 +420,11 @@ async function handle(request, env) {
     if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
     const user = await env.DB.prepare("SELECT id, email FROM users WHERE email = ? LIMIT 1").bind(email).first();
     // Always return the same response so account existence is not disclosed.
-    if (!user || !env.RESEND_API_KEY || !env.EMAIL_FROM) return json({ sent: true });
+    if (!user) return json({ sent: true });
+    if (!env.GOOGLE_APPS_SCRIPT_URL || !env.GOOGLE_APPS_SCRIPT_SECRET) {
+      console.error("[ONTORS password reset] Google Apps Script is not configured");
+      return json({ sent: true });
+    }
     const previous = await env.DB.prepare("SELECT created_at FROM password_reset_codes WHERE user_id = ?").bind(user.id).first();
     if (previous && Date.now() - Date.parse(previous.created_at) < 60000) return json({ sent: true });
     const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
@@ -428,11 +432,26 @@ async function handle(request, env) {
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
     await env.DB.prepare("INSERT OR REPLACE INTO password_reset_codes (user_id, code_hash, expires_at, attempts, created_at) VALUES (?, ?, ?, 0, ?)")
       .bind(user.id, await sha256(user.id + ":" + code), expiresAt, now).run();
-    const mail = await fetch("https://api.resend.com/emails", {
-      method: "POST", headers: { "authorization": "Bearer " + env.RESEND_API_KEY, "content-type": "application/json" },
-      body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: "Reset your ONTORS Messenger password", html: "<div style='font-family:Arial,sans-serif;padding:28px;color:#172033'><h2>Password reset code</h2><p style='font-size:30px;font-weight:700;letter-spacing:8px'>" + code + "</p><p>This code expires in 10 minutes. If you did not request this, ignore this email.</p></div>" })
-    });
-    if (!mail.ok) console.error("[ONTORS password reset] Email delivery failed", mail.status);
+    try {
+      const mail = await fetch(env.GOOGLE_APPS_SCRIPT_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          secret: env.GOOGLE_APPS_SCRIPT_SECRET,
+          email,
+          code
+        }),
+        redirect: "follow"
+      });
+      const result = await mail.json().catch(() => ({}));
+      if (!mail.ok || result.success !== true) {
+        console.error("[ONTORS password reset] Google Apps Script email failed", mail.status);
+        await env.DB.prepare("DELETE FROM password_reset_codes WHERE user_id = ?").bind(user.id).run();
+      }
+    } catch (error) {
+      console.error("[ONTORS password reset] Google Apps Script request failed", String(error));
+      await env.DB.prepare("DELETE FROM password_reset_codes WHERE user_id = ?").bind(user.id).run();
+    }
     return json({ sent: true });
   }
 
