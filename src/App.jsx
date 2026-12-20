@@ -177,7 +177,7 @@ function AuthenticatedApp() {
         if (alive) {
           const loaded = (first.messages || []).map(m => ({
             id: m.id, from: m.sender_id === user.id ? 'me' : 'them', name: m.sender_id === user.id ? undefined : m.sender_name,
-            avatarUrl: m.sender_id === user.id ? user.avatarUrl : messageAvatarUrl(m.sender_avatar_url), text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at), replyToId: m.reply_to_id || null, replyText: m.reply_body || null, replySender: m.reply_sender_name || null,
+            avatarUrl: m.sender_id === user.id ? user.avatarUrl : messageAvatarUrl(m.sender_avatar_url), text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), seenByAvatarUrl: messageAvatarUrl(m.seen_by_avatar_url), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at), replyToId: m.reply_to_id || null, replyText: m.reply_body || null, replySender: m.reply_sender_name || null,
           }));
           setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: loaded } : c));
           loaded.filter(m => m.from === 'them' && !m.seen).forEach(m => api.markMessageSeen(mapped[0].id, m.id).then(({ expiresAt }) => {
@@ -201,6 +201,7 @@ function AuthenticatedApp() {
   }, [newChatOpen, newChatQuery])
   const active = chats.find(c => c.id === activeId) || chats[0]
   const lastActiveMessageId = active?.messages?.[active.messages.length - 1]?.id
+  const lastOutgoingMessageId = [...(active?.messages || [])].reverse().find(item => item.from === 'me')?.id
   useEffect(() => {
     const viewport = chatScrollRef.current
     if (!viewport) return
@@ -380,6 +381,7 @@ function AuthenticatedApp() {
             text: item.body,
             time: new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             seen: Boolean(item.seen_at),
+            seenByAvatarUrl: messageAvatarUrl(item.seen_by_avatar_url),
             expiresAt: item.expires_at,
             deleted: Boolean(item.deleted_at),
           }))
@@ -424,7 +426,7 @@ function AuthenticatedApp() {
           }
           if (payload.type === 'presence') { setChats(prev => prev.map(chat => chat.id === active.id && !chat.group ? { ...chat, online: payload.online } : chat)); return }
           if (payload.type === 'message-seen' && payload.messageId) {
-            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, seen: true } : item) } : chat));
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, seen: true, seenByAvatarUrl: messageAvatarUrl(payload.avatarUrl) } : item) } : chat));
             return
           }
           if (payload.type === 'secret-expiry' && payload.messageId) {
@@ -831,7 +833,7 @@ function AuthenticatedApp() {
           {remoteTyping && <div className="typing-indicator">{active?.name || "Someone"} is typing <span>•••</span></div>}
           <div className="message-stack">
             {(active?.messages || []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > clockNow).map((m, i) => <div key={m.id || i} id={'message-' + m.id} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'} ${highlightedMessageId === m.id ? 'message-highlighted' : ''}`} onContextMenu={e => { e.preventDefault(); setDeleteMenuId(m.id) }} onTouchStart={() => { window.clearTimeout(window.__ontorsLongPress); window.__ontorsLongPress = window.setTimeout(() => setDeleteMenuId(m.id), 550) }} onTouchEnd={() => window.clearTimeout(window.__ontorsLongPress)} onTouchMove={() => window.clearTimeout(window.__ontorsLongPress)}>
-              {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}<div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}{m.replyToId && <button type="button" className="message-reply-quote" onClick={() => jumpToMessage(m.replyToId)}><strong>{m.replySender || 'Reply'}</strong><span>{m.replyText || 'Original message unavailable'}</span></button>}<div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (m.deleted) return 'This message was deleted'; if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <audio className="chat-media-audio" src={media.url} controls preload="metadata" /> } catch { return 'Media unavailable'; } })()}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}{!m.deleted && <div className="message-menu-wrap">
+              {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}<div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}{m.replyToId && <button type="button" className="message-reply-quote" onClick={() => jumpToMessage(m.replyToId)}><strong>{m.replySender || 'Reply'}</strong><span>{m.replyText || 'Original message unavailable'}</span></button>}<div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (m.deleted) return 'This message was deleted'; if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <audio className="chat-media-audio" src={media.url} controls preload="metadata" /> } catch { return 'Media unavailable'; } })()}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && m.id === lastOutgoingMessageId && m.seen && m.seenByAvatarUrl && <img className="seen-avatar" src={m.seenByAvatarUrl} alt="Seen" title="Seen" />}{!m.deleted && <div className="message-menu-wrap">
                   <button type="button" className="message-delete" title="Message options" aria-label="Message options" aria-expanded={deleteMenuId === m.id} onClick={() => setDeleteMenuId(current => current === m.id ? null : m.id)}><MoreHorizontal size={16}/></button>
                   {deleteMenuId === m.id && <div className="message-delete-menu" role="menu">
                     <button type="button" role="menuitem" onClick={() => startReply(m)}><Reply size={15}/><span>Reply</span></button>
