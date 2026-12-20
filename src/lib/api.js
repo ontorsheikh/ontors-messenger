@@ -67,6 +67,7 @@ export const api = {
   setGroupMemberRole: (conversationId, userId, role) => request(`/api/conversations/${conversationId}/members/${userId}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
   messages: (conversationId) => request(`/api/conversations/${conversationId}/messages`, { method: "GET" }),
   liveUrl: (conversationId) => `${SOCKET_BASE}/api/conversations/${conversationId}/live`,
+  presenceLiveUrl: () => `${SOCKET_BASE}/api/presence/live`,
   sendMessage: (conversationId, body, replyToId = null) => request(`/api/conversations/${conversationId}/messages`, { method: "POST", body: JSON.stringify({ body, replyToId }) }),
   updateConversationSettings: (id, settings) => request(`/api/conversations/${id}/settings`, { method: "PATCH", body: JSON.stringify(settings) }),
   blockUser: (id) => request(`/api/users/${id}/block`, { method: "POST", body: "{}" }),
