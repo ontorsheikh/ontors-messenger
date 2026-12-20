@@ -316,8 +316,11 @@ async function handle(request, env) {
     if (!(file instanceof File)) return json({ error: "Choose a file first." }, 400);
     const imageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
     const videoTypes = ["video/mp4", "video/webm", "video/quicktime"];
+    // MediaRecorder commonly reports codec parameters, e.g. audio/webm;codecs=opus.
+    // Normalize the MIME type before checking the supported audio formats.
+    const normalizedType = String(file.type || "").toLowerCase().split(";")[0].trim();
     const audioTypes = ["audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/aac"];
-    const kind = imageTypes.includes(file.type) ? "image" : videoTypes.includes(file.type) ? "video" : audioTypes.includes(file.type) ? "audio" : "";
+    const kind = imageTypes.includes(normalizedType) ? "image" : videoTypes.includes(normalizedType) ? "video" : audioTypes.includes(normalizedType) ? "audio" : "";
     const maxBytes = kind === "video" ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
     if (!kind || file.size > maxBytes) return json({ error: "Supported: images/audio up to 10 MB and videos up to 25 MB." }, 400);
     const uploaded = await uploadToCloudinary(env, file, `ontors-messenger/chats/${conversationId}`, "auto");
