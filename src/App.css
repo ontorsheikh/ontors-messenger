@@ -462,3 +462,12 @@
 
 /* Messenger-style reply previews */
 .message-reply-quote{display:flex;flex-direction:column;gap:3px;width:100%;margin:0 0 6px;padding:7px 10px;border:0;border-left:3px solid var(--accent);border-radius:7px;background:var(--panel2);color:var(--text);text-align:left;cursor:pointer}.message-reply-quote strong{font-size:10px;color:var(--accent)}.message-reply-quote span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.78}.reply-composer-preview{display:flex;align-items:center;justify-content:space-between;gap:12px;grid-column:1/-1;margin:0 4px 8px;padding:9px 12px;border-left:3px solid var(--accent);border-radius:9px;background:var(--panel2)}.reply-composer-preview>div{display:flex;flex-direction:column;gap:3px;min-width:0}.reply-composer-preview strong{font-size:11px;color:var(--accent)}.reply-composer-preview span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}.reply-composer-preview button{flex:none;border:0;background:transparent;color:var(--muted);cursor:pointer;padding:5px}.message-highlighted .bubble{outline:2px solid var(--accent);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 18%,transparent)}.message-delete-menu{width:190px}.message-delete-menu button{min-height:36px}
+
+
+/* Stack each sender avatar beneath its message bubble. */
+.message-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
+.message-row.outgoing{flex-direction:column;align-items:flex-end}
+.message-content{width:fit-content;max-width:100%}
+.message-avatar{width:25px;height:25px;margin:0 7px}
+.message-row.outgoing .message-avatar{align-self:flex-end}
+.message-row.incoming .message-avatar{align-self:flex-start}
