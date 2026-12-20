@@ -626,6 +626,11 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const messageBody = String(body.body || "").trim();
     if (!messageBody || messageBody.length > 5000) return json({ error: "Message must be 1–5000 characters." }, 400);
+    const replyToId = typeof body.replyToId === "string" && body.replyToId.trim() ? body.replyToId.trim() : null;
+    if (replyToId) {
+      const replyTarget = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL LIMIT 1").bind(replyToId, conversationId).first();
+      if (!replyTarget) return json({ error: "The message you are replying to is no longer available." }, 400);
+    }
     const replyToId = typeof body.replyToId === "string" ? body.replyToId : null;
     if (replyToId) {
       const replied = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL").bind(replyToId,conversationId).first();
