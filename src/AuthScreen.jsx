@@ -41,7 +41,7 @@ export default function AuthScreen({ onAuthenticated }) {
         setMode("reset");
         setNotice("If an account exists for this email, a 6-digit reset code has been sent. Check your inbox and spam folder.");
       } else if (isReset) {
-        if (!/^\\d{6}$/.test(code)) throw new Error("Enter the 6-digit code from your email.");
+        if (!/^\d{6}$/.test(code)) throw new Error("Enter the 6-digit code from your email.");
         if (password.length < 6 || password.length > 128) throw new Error("New password must be 6–128 characters.");
         const salt = crypto.getRandomValues(new Uint8Array(16));
         const passwordHash = await hashPassword(password, salt);
@@ -73,7 +73,7 @@ export default function AuthScreen({ onAuthenticated }) {
         {isRegister && <label className="auth-field"><span>Full name</span><div><UserRound/><input autoComplete="name" value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="Your name" minLength={2} maxLength={60} required /></div></label>}
         <label className="auth-field"><span>Email address</span><div><Mail/><input type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" maxLength={254} required /></div></label>
         {isRegister && <label className="auth-field"><span>Mobile number <small>(optional)</small></span><div><Smartphone/><input type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="017XXXXXXXX" maxLength={20} /></div></label>}
-        {isReset && <label className="auth-field"><span>6-digit email code</span><div><KeyRound/><input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value.replace(/\\D/g, "").slice(0,6))} placeholder="Enter code" maxLength={6} required /></div></label>}
+        {isReset && <label className="auth-field"><span>6-digit email code</span><div><KeyRound/><input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={e => setCode(e.target.value.replace(/\D/g, "").slice(0,6))} placeholder="Enter code" maxLength={6} required /></div></label>}
         {!isForgot && <label className="auth-field"><span>{isReset ? "New password" : "Password"}</span><div><LockKeyhole/><input type={showPassword ? "text" : "password"} autoComplete={isRegister || isReset ? "new-password" : "current-password"} value={password} onChange={e => setPassword(e.target.value)} placeholder={isRegister || isReset ? "Create a password (6+ characters)" : "Enter your password"} minLength={6} maxLength={128} required /><button className="password-toggle" type="button" onClick={() => setShowPassword(v => !v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff/> : <Eye/>}</button></div></label>}
         {!isRegister && !isForgot && !isReset && <button className="auth-forgot-link" type="button" onClick={() => changeMode("forgot")}>Forgot password?</button>}
         {error && <div className="auth-error" role="alert">{error}</div>}
