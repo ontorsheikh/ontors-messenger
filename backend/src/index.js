@@ -620,7 +620,23 @@ async function handle(request, env) {
     if (!session) return json({ error: "Guest session expired. Open the invite link again." }, 401);
     const result = await env.DB.prepare("SELECT id, sender_id, sender_guest_id, sender_name, body, created_at FROM (SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name, m.body, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? UNION ALL SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id, gs.display_name AS sender_name, gm.body, gm.created_at FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id WHERE gm.conversation_id = ?) ORDER BY created_at DESC LIMIT 100")
       .bind(session.conversation_id, session.conversation_id).all();
-    return json({ messages: (result.results || []).reverse() });
+    const messages = (result.results || []).reverse();
+    const ids = messages.filter(item => item.sender_id).map(item => item.id);
+    if (ids.length) {
+      const placeholders = ids.map(() => '?').join(',');
+      const reactionRows = await env.DB.prepare(`SELECT r.message_id, r.emoji, r.user_id, u.display_name
+        FROM message_reactions r JOIN users u ON u.id = r.user_id
+        WHERE r.message_id IN (${placeholders}) ORDER BY r.created_at ASC`).bind(...ids).all();
+      const grouped = new Map();
+      for (const row of reactionRows.results || []) {
+        if (!grouped.has(row.message_id)) grouped.set(row.message_id, new Map());
+        const byEmoji = grouped.get(row.message_id);
+        if (!byEmoji.has(row.emoji)) byEmoji.set(row.emoji, []);
+        byEmoji.get(row.emoji).push({ user_id: row.user_id, display_name: row.display_name });
+      }
+      for (const message of messages) message.reactions = [...(grouped.get(message.id) || new Map()).entries()].map(([emoji, users]) => ({ emoji, count: users.length, reacted: users.some(person => person.user_id === user.id), users }));
+    } else for (const message of messages) message.reactions = [];
+    return json({ messages });
   }
 
   if (guestMessagesMatch && request.method === "POST") {
@@ -839,8 +855,32 @@ async function handle(request, env) {
     return json({ ok: true, expiresAt: row?.expires_at || null });
   }
 
+
+  const reactionMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages\/([a-f0-9-]+)\/reactions$/i);
+  if (reactionMatch && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const [, conversationId, messageId] = reactionMatch;
+    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const allowed = new Set(["❤️", "😂", "👍", "😮", "😢", "😡"]);
+    const emoji = String(body.emoji || "");
+    const message = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL").bind(messageId, conversationId).first();
+    if (!message) return json({ error: "Message not found." }, 404);
+    if (!allowed.has(emoji)) return json({ error: "Unsupported reaction." }, 400);
+    const existing = await env.DB.prepare("SELECT 1 FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?").bind(messageId, user.id, emoji).first();
+    if (existing) await env.DB.prepare("DELETE FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?").bind(messageId, user.id, emoji).run();
+    else await env.DB.prepare("INSERT INTO message_reactions (message_id, user_id, emoji) VALUES (?, ?, ?)").bind(messageId, user.id, emoji).run();
+    const rows = await env.DB.prepare("SELECT r.emoji, r.user_id, u.display_name FROM message_reactions r JOIN users u ON u.id = r.user_id WHERE r.message_id = ? ORDER BY r.created_at ASC").bind(messageId).all();
+    const grouped = new Map();
+    for (const row of rows.results || []) { if (!grouped.has(row.emoji)) grouped.set(row.emoji, []); grouped.get(row.emoji).push({ user_id: row.user_id, display_name: row.display_name }); }
+    const reactions = [...grouped.entries()].map(([key, users]) => ({ emoji: key, count: users.length, reacted: users.some(person => person.user_id === user.id), users }));
+    try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "message-reactions", messageId, reactions }) }); } catch {}
+    return json({ ok: true, reactions });
+  }
+
   const messageActionMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/messages\/([a-f0-9-]+)$/i);
-  if (messageActionMatch && request.method === "DELETE") {
+  if (messageActionMatch && (request.method === "DELETE" || request.method === "PATCH")) {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
     const [, conversationId, messageId] = messageActionMatch;
@@ -848,6 +888,17 @@ async function handle(request, env) {
     let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const message = await env.DB.prepare("SELECT id,sender_id FROM messages WHERE id = ? AND conversation_id = ?").bind(messageId,conversationId).first();
     if (!message) return json({ error: "Message not found." }, 404);
+    if (request.method === "PATCH") {
+      if (message.sender_id !== user.id) return json({ error: "Only the sender can edit this message." }, 403);
+      const fullMessage = await env.DB.prepare("SELECT deleted_at FROM messages WHERE id = ?").bind(messageId).first();
+      if (fullMessage?.deleted_at) return json({ error: "Deleted messages cannot be edited." }, 400);
+      const editedBody = String(body.body || "").trim();
+      if (!editedBody || editedBody.length > 5000) return json({ error: "Message must be 1–5000 characters." }, 400);
+      await env.DB.prepare("UPDATE messages SET body = ?, edited_at = ? WHERE id = ?").bind(editedBody, new Date().toISOString(), messageId).run();
+      const updated = await env.DB.prepare("SELECT id, body, edited_at FROM messages WHERE id = ?").bind(messageId).first();
+      try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "message-edited", messageId, body: updated.body, editedAt: updated.edited_at }) }); } catch {}
+      return json({ ok: true, message: updated });
+    }
     if (body.forEveryone === true) {
       if (message.sender_id !== user.id) return json({ error: "Only the sender can delete this message for everyone." }, 403);
       await env.DB.prepare("UPDATE messages SET deleted_at = ?, body = 'This message was deleted' WHERE id = ?").bind(new Date().toISOString(),messageId).run();
@@ -880,12 +931,12 @@ async function handle(request, env) {
     const now = new Date().toISOString();
     await env.DB.prepare("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?").bind(conversationId, now).run();
     const result = await env.DB.prepare(
-      `SELECT id, sender_id, sender_guest_id, sender_name, sender_avatar_url, body, created_at, seen_at, seen_by_avatar_url, expires_at, deleted_at, reply_to_id, reply_body, reply_sender_name
+      `SELECT id, sender_id, sender_guest_id, sender_name, sender_avatar_url, body, created_at, seen_at, seen_by_avatar_url, expires_at, deleted_at, edited_at, reply_to_id, reply_body, reply_sender_name
        FROM (
          SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name,
            u.profile_photo_key AS sender_avatar_url, m.body, m.created_at, m.seen_at,
            (SELECT seen_user.profile_photo_key FROM users seen_user WHERE seen_user.id = m.seen_by_user_id) AS seen_by_avatar_url,
-           m.expires_at, m.deleted_at, m.reply_to_id,
+           m.expires_at, m.deleted_at, m.edited_at, m.reply_to_id,
            replied.body AS reply_body, reply_user.display_name AS reply_sender_name
          FROM messages m JOIN users u ON u.id = m.sender_id
          LEFT JOIN messages replied ON replied.id = m.reply_to_id
@@ -896,7 +947,7 @@ async function handle(request, env) {
          UNION ALL
          SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id,
            gs.display_name AS sender_name, NULL AS sender_avatar_url, gm.body, gm.created_at,
-           NULL AS seen_at, NULL AS seen_by_avatar_url, NULL AS expires_at, NULL AS deleted_at, NULL AS reply_to_id,
+           NULL AS seen_at, NULL AS seen_by_avatar_url, NULL AS expires_at, NULL AS deleted_at, NULL AS edited_at, NULL AS reply_to_id,
            NULL AS reply_body, NULL AS reply_sender_name
          FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id
          WHERE gm.conversation_id = ?
