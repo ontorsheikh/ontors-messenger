@@ -878,10 +878,10 @@ async function handle(request, env) {
     const now = new Date().toISOString();
     await env.DB.prepare("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?").bind(conversationId, now).run();
     const result = await env.DB.prepare(
-      `SELECT id, sender_id, sender_guest_id, sender_name, body, created_at, seen_at, expires_at, deleted_at, reply_to_id, reply_body, reply_sender_name
+      `SELECT id, sender_id, sender_guest_id, sender_name, sender_avatar_url, body, created_at, seen_at, expires_at, deleted_at, reply_to_id, reply_body, reply_sender_name
        FROM (
          SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name,
-           m.body, m.created_at, m.seen_at, m.expires_at, m.deleted_at, m.reply_to_id,
+           u.profile_photo_key AS sender_avatar_url, m.body, m.created_at, m.seen_at, m.expires_at, m.deleted_at, m.reply_to_id,
            replied.body AS reply_body, reply_user.display_name AS reply_sender_name
          FROM messages m JOIN users u ON u.id = m.sender_id
          LEFT JOIN messages replied ON replied.id = m.reply_to_id
@@ -891,7 +891,7 @@ async function handle(request, env) {
            AND NOT EXISTS (SELECT 1 FROM message_hidden_for h WHERE h.message_id = m.id AND h.user_id = ?)
          UNION ALL
          SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id,
-           gs.display_name AS sender_name, gm.body, gm.created_at,
+           gs.display_name AS sender_name, NULL AS sender_avatar_url, gm.body, gm.created_at,
            NULL AS seen_at, NULL AS expires_at, NULL AS deleted_at, NULL AS reply_to_id,
            NULL AS reply_body, NULL AS reply_sender_name
          FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id
@@ -925,7 +925,7 @@ async function handle(request, env) {
       "INSERT INTO messages (id, conversation_id, sender_id, body, reply_to_id) VALUES (?, ?, ?, ?, ?)",
     ).bind(messageId, conversationId, user.id, messageBody, replyToId).run();
     const created = await env.DB.prepare(
-      "SELECT m.id, m.sender_id, u.display_name AS sender_name, m.body, m.created_at, m.reply_to_id, replied.body AS reply_body, reply_user.display_name AS reply_sender_name FROM messages m JOIN users u ON u.id = m.sender_id LEFT JOIN messages replied ON replied.id = m.reply_to_id LEFT JOIN users reply_user ON reply_user.id = replied.sender_id WHERE m.id = ?",
+      "SELECT m.id, m.sender_id, u.display_name AS sender_name, u.profile_photo_key AS sender_avatar_url, m.body, m.created_at, m.reply_to_id, replied.body AS reply_body, reply_user.display_name AS reply_sender_name FROM messages m JOIN users u ON u.id = m.sender_id LEFT JOIN messages replied ON replied.id = m.reply_to_id LEFT JOIN users reply_user ON reply_user.id = replied.sender_id WHERE m.id = ?",
     ).bind(messageId).first();
     try {
       await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast", {
