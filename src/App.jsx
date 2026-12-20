@@ -178,7 +178,7 @@ function AuthenticatedApp() {
         avatar: (c.title || c.peer_name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
         avatarUrl: c.is_group ? null : messageAvatarUrl(c.peer_avatar_url),
         color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
-        online: false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
+        online: false, lastSeenAt: c.peer_last_seen_at || null, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
         unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: c.last_message || 'Start a conversation', messages: [],
       }))
       setChats(mapped)
@@ -453,7 +453,7 @@ function AuthenticatedApp() {
             }
             return
           }
-          if (payload.type === 'presence') { setChats(prev => prev.map(chat => chat.id === active.id && !chat.group ? { ...chat, online: payload.online } : chat)); return }
+          if (payload.type === 'presence') { setChats(prev => prev.map(chat => chat.id === active.id && !chat.group && chat.peerId === payload.userId ? { ...chat, online: Boolean(payload.online), lastSeenAt: payload.online ? null : (payload.lastSeenAt || new Date().toISOString()) } : chat)); return }
           if (payload.type === 'message-seen' && payload.messageId) {
             setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, seen: true, seenByAvatarUrl: messageAvatarUrl(payload.avatarUrl) } : item) } : chat));
             return
@@ -881,7 +881,7 @@ function AuthenticatedApp() {
         <header className="chat-header">
           <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
           {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
-          <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? 'Conversation' : 'Select a conversation to start chatting'}</span></div>
+          <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? (active.group ? 'Group conversation' : active.online ? '🟢 Active now' : formatLastSeen(active.lastSeenAt)) : 'Select a conversation to start chatting'}</span></div>
           <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className={`icon-button chat-more-button ${showChatActions ? "is-open" : ""}`} title="Chat options" aria-label="Chat options" aria-expanded={showChatActions} onClick={openChatActions}><MoreHorizontal/></button></div>
         </header>
         <div className="chat-scroll" ref={chatScrollRef}>
@@ -1146,6 +1146,20 @@ function SupportCenter({ user, onClose }) {
       <footer className="support-footer"><ShieldCheck size={13}/> Private support conversation · ONTORS Messenger</footer>
     </section>
   </div>
+}
+
+function formatLastSeen(value) {
+  if (!value) return 'Last seen recently'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Last seen recently'
+  const now = new Date()
+  const time = date.toLocaleTimeString('en-BD', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Dhaka' })
+  const dateKey = date.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+  const todayKey = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+  const yesterday = new Date(now.getTime() - 86400000).toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' })
+  if (dateKey === todayKey) return `Last seen today at ${time}`
+  if (dateKey === yesterday) return `Last seen yesterday at ${time}`
+  return `Last seen ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Dhaka' })} at ${time}`
 }
 
 function Conversation({ chat, active, onClick }) {
