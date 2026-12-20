@@ -120,6 +120,7 @@ async function listConversations(userId, env) {
     `SELECT c.id, c.title, c.is_group, c.created_at, mine.role AS my_role,
        (SELECT u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_name,
        (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,
+       (SELECT u.profile_photo_key FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_avatar_url,
        (SELECT u.phone FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_phone,
        (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_id,
        CASE WHEN c.is_group = 0 THEN COALESCE((SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ? AND ub.blocked_id = (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1)), 0) ELSE 0 END AS is_blocked,
@@ -133,7 +134,7 @@ async function listConversations(userId, env) {
      LEFT JOIN conversation_user_settings settings ON settings.conversation_id = c.id AND settings.user_id = ?
      WHERE COALESCE(settings.deleted_at, '') = ''
      ORDER BY COALESCE(last_message_at, c.created_at) DESC LIMIT 100`,
-  ).bind(userId, userId, userId, userId, userId, userId, userId, userId).all();
+  ).bind(userId, userId, userId, userId, userId, userId, userId, userId, userId).all();
 }
 
 async function readBody(request) {
@@ -706,8 +707,8 @@ async function handle(request, env) {
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
     const conversation = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
     if (!conversation?.is_group) return json({ error: "This is not a group conversation." }, 400);
-    const result = await env.DB.prepare("SELECT u.id, u.display_name AS displayName, u.email, cm.joined_at AS joinedAt, cm.role FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? ORDER BY CASE WHEN cm.role = 'admin' THEN 0 ELSE 1 END, u.display_name COLLATE NOCASE").bind(conversationId).all();
-    return json({ members: result.results || [] });
+    const result = await env.DB.prepare("SELECT u.id, u.display_name AS displayName, u.email, u.profile_photo_key AS profilePhotoKey, cm.joined_at AS joinedAt, cm.role FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? ORDER BY CASE WHEN cm.role = 'admin' THEN 0 ELSE 1 END, u.display_name COLLATE NOCASE").bind(conversationId).all();
+    return json({ members: (result.results || []).map(member => ({ ...member, avatarUrl: member.profilePhotoKey ? (member.profilePhotoKey.startsWith("http://") || member.profilePhotoKey.startsWith("https://") ? member.profilePhotoKey : member.profilePhotoKey.startsWith("//") ? `https:${member.profilePhotoKey}` : `/api/media/${encodeURIComponent(member.profilePhotoKey)}`) : null })) });
   }
 
   const groupSettingsMatch = url.pathname.match(new RegExp("^/api/conversations/([a-f0-9-]+)$", "i"));
