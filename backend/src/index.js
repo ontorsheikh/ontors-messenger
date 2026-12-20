@@ -708,7 +708,7 @@ async function handle(request, env) {
     const conversation = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
     if (!conversation?.is_group) return json({ error: "This is not a group conversation." }, 400);
     const result = await env.DB.prepare("SELECT u.id, u.display_name AS displayName, u.email, u.profile_photo_key AS profilePhotoKey, cm.joined_at AS joinedAt, cm.role FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? ORDER BY CASE WHEN cm.role = 'admin' THEN 0 ELSE 1 END, u.display_name COLLATE NOCASE").bind(conversationId).all();
-    return json({ members: (result.results || []).map(member => ({ ...member, avatarUrl: member.profilePhotoKey ? (/^https?:\\/\\//i.test(member.profilePhotoKey) ? member.profilePhotoKey : member.profilePhotoKey.startsWith("//") ? `https:${member.profilePhotoKey}` : `/api/media/${encodeURIComponent(member.profilePhotoKey)}`) : null })) });
+    return json({ members: (result.results || []).map(member => ({ ...member, avatarUrl: member.profilePhotoKey ? (member.profilePhotoKey.startsWith("http://") || member.profilePhotoKey.startsWith("https://") ? member.profilePhotoKey : member.profilePhotoKey.startsWith("//") ? `https:${member.profilePhotoKey}` : `/api/media/${encodeURIComponent(member.profilePhotoKey)}`) : null })) });
   }
 
   const groupSettingsMatch = url.pathname.match(new RegExp("^/api/conversations/([a-f0-9-]+)$", "i"));
