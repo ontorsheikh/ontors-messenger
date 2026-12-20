@@ -475,3 +475,27 @@
 
 /* Compact Messenger-style read receipt avatar */
 .seen-avatar{width:17px;height:17px;flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--panel);margin-left:2px;vertical-align:middle}
+
+
+/* Enforce a single horizontal row for incoming avatar and message on all screens. */
+.message-row.incoming{
+  display:flex!important;
+  flex-direction:row!important;
+  flex-wrap:nowrap!important;
+  align-items:flex-end!important;
+  justify-content:flex-start!important;
+}
+.message-row.incoming>.message-avatar{
+  display:grid!important;
+  flex:0 0 30px!important;
+  width:30px!important;
+  height:30px!important;
+  margin:0!important;
+}
+.message-row.incoming>.message-content{
+  display:block!important;
+  flex:0 1 auto!important;
+  width:auto!important;
+  min-width:0!important;
+  max-width:calc(100% - 38px)!important;
+}
