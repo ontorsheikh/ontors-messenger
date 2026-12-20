@@ -678,7 +678,7 @@ function AuthenticatedApp() {
   };
   const deleteOneMessage = async (message, forEveryone = false) => {
     if (!active) return;
-    if (forEveryone && !window.confirm("Delete this message for everyone? This cannot be undone.")) return;
+    
     setDeletingMessageId(message.id);
     try {
       await api.deleteMessage(active.id, message.id, forEveryone);
