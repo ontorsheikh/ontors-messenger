@@ -879,7 +879,7 @@ async function handle(request, env) {
     const now = new Date().toISOString();
     await env.DB.prepare("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?").bind(conversationId, now).run();
     const result = await env.DB.prepare(
-      `SELECT id, sender_id, sender_guest_id, sender_name, sender_avatar_url, body, created_at, seen_at, expires_at, deleted_at, reply_to_id, reply_body, reply_sender_name
+      `SELECT id, sender_id, sender_guest_id, sender_name, sender_avatar_url, body, created_at, seen_at, seen_by_avatar_url, expires_at, deleted_at, reply_to_id, reply_body, reply_sender_name
        FROM (
          SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name,
            u.profile_photo_key AS sender_avatar_url, m.body, m.created_at, m.seen_at,
