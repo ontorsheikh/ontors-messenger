@@ -468,8 +468,12 @@ function AuthenticatedApp() {
       }
     }
     connect()
+    // Refresh sender photo URLs periodically so profile changes by other users
+    // propagate to already-rendered messages without requiring a page reload.
+    const profileRefreshTimer = window.setInterval(syncMessages, 15000)
     return () => {
       stopped = true
+      window.clearInterval(profileRefreshTimer)
       clearTimeout(reconnectTimer)
       clearTimeout(typingTimer)
       clearHeartbeat()
