@@ -365,6 +365,7 @@ function AuthenticatedApp() {
 
   useEffect(() => {
     if (!active?.id || !user?.id) return
+    setRemoteTypers([])
     let stopped = false
     let socket
     let reconnectTimer
