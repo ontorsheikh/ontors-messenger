@@ -840,7 +840,7 @@ function AuthenticatedApp() {
                     {m.from === 'me' && <button type="button" role="menuitem" className="delete-everyone-option" disabled={deletingMessageId === m.id} onClick={() => deleteOneMessage(m, true)}><Users size={15}/><span>Delete for everyone</span></button>}
                   </div>}
                 </div>}</div></div>
-              <div className="message-avatar">{(m.from === 'me' ? user.avatarUrl : m.avatarUrl) ? <img src={m.from === 'me' ? user.avatarUrl : m.avatarUrl} alt={m.from === 'me' ? 'Your profile' : (m.name || 'Profile')} /> : (m.from === 'me' ? (user.displayName || 'You')[0] : (m.name || active.avatar)[0])}</div>
+              {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}
             </div>)}
           </div>
           {chatError && <div className="chat-error">{chatError}</div>}
