@@ -825,11 +825,12 @@ async function handle(request, env) {
     const secret = await env.DB.prepare("SELECT 1 AS enabled FROM conversation_user_settings WHERE conversation_id = ? AND secret_enabled = 1 LIMIT 1").bind(conversationId).first();
     const now = new Date().toISOString();
     const expiresAt = secret?.enabled ? new Date(Date.now()+60000).toISOString() : null;
-    await env.DB.prepare("UPDATE messages SET seen_at = COALESCE(seen_at, ?), expires_at = COALESCE(expires_at, ?) WHERE id = ?").bind(now,expiresAt,messageId).run();
+    await env.DB.prepare("UPDATE messages SET seen_at = COALESCE(seen_at, ?), seen_by_user_id = COALESCE(seen_by_user_id, ?), expires_at = COALESCE(expires_at, ?) WHERE id = ?").bind(now,user.id,expiresAt,messageId).run();
     const row = await env.DB.prepare("SELECT expires_at FROM messages WHERE id = ?").bind(messageId).first();
     const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
     if (!privacy?.restricted_at) {
-      try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-seen",messageId,userId:user.id})}); } catch {}
+      const reader = await env.DB.prepare("SELECT profile_photo_key FROM users WHERE id = ?").bind(user.id).first();
+      try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-seen",messageId,userId:user.id,avatarUrl:reader?.profile_photo_key || null})}); } catch {}
     }
     if (row?.expires_at && !privacy?.restricted_at) {
       try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"secret-expiry",messageId,expiresAt:row.expires_at})}); } catch {}
@@ -878,10 +879,12 @@ async function handle(request, env) {
     const now = new Date().toISOString();
     await env.DB.prepare("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?").bind(conversationId, now).run();
     const result = await env.DB.prepare(
-      `SELECT id, sender_id, sender_guest_id, sender_name, sender_avatar_url, body, created_at, seen_at, expires_at, deleted_at, reply_to_id, reply_body, reply_sender_name
+      `SELECT id, sender_id, sender_guest_id, sender_name, sender_avatar_url, body, created_at, seen_at, seen_by_avatar_url, expires_at, deleted_at, reply_to_id, reply_body, reply_sender_name
        FROM (
          SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name,
-           u.profile_photo_key AS sender_avatar_url, m.body, m.created_at, m.seen_at, m.expires_at, m.deleted_at, m.reply_to_id,
+           u.profile_photo_key AS sender_avatar_url, m.body, m.created_at, m.seen_at,
+           (SELECT seen_user.profile_photo_key FROM users seen_user WHERE seen_user.id = m.seen_by_user_id) AS seen_by_avatar_url,
+           m.expires_at, m.deleted_at, m.reply_to_id,
            replied.body AS reply_body, reply_user.display_name AS reply_sender_name
          FROM messages m JOIN users u ON u.id = m.sender_id
          LEFT JOIN messages replied ON replied.id = m.reply_to_id
@@ -892,7 +895,7 @@ async function handle(request, env) {
          UNION ALL
          SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id,
            gs.display_name AS sender_name, NULL AS sender_avatar_url, gm.body, gm.created_at,
-           NULL AS seen_at, NULL AS expires_at, NULL AS deleted_at, NULL AS reply_to_id,
+           NULL AS seen_at, NULL AS seen_by_avatar_url, NULL AS expires_at, NULL AS deleted_at, NULL AS reply_to_id,
            NULL AS reply_body, NULL AS reply_sender_name
          FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id
          WHERE gm.conversation_id = ?
