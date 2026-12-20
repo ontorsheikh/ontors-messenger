@@ -137,6 +137,9 @@ function AuthenticatedApp() {
   const [inviteError, setInviteError] = useState('')
   const [deleteMenuId, setDeleteMenuId] = useState(null)
   const [deletingMessageId, setDeletingMessageId] = useState(null)
+  const [editingMessageId, setEditingMessageId] = useState(null)
+  const [editingMessageText, setEditingMessageText] = useState('')
+  const [reactionPickerId, setReactionPickerId] = useState(null)
   const [callState, setCallState] = useState(null)
   const [incomingCall, setIncomingCall] = useState(null)
   const [remoteStreams, setRemoteStreams] = useState([])
@@ -379,7 +382,8 @@ function AuthenticatedApp() {
           if (chat.id !== active.id) return chat
           const known = new Set(chat.messages.map(item => item.id))
           const latestAvatarById = new Map(messages.map(item => [item.id, item.sender_id === user.id ? user.avatarUrl : messageAvatarUrl(item.sender_avatar_url)]))
-          const refreshedMessages = chat.messages.map(item => latestAvatarById.has(item.id) ? { ...item, avatarUrl: latestAvatarById.get(item.id) } : item)
+          const latestById = new Map(messages.map(item => [item.id, item]))
+          const refreshedMessages = chat.messages.map(item => { const latest = latestById.get(item.id); return latest ? { ...item, avatarUrl: latestAvatarById.get(item.id), text: latest.body, edited: Boolean(latest.edited_at), reactions: latest.reactions || [] } : item })
           const additions = messages.filter(item => !known.has(item.id)).map(item => ({
             id: item.id,
             from: item.sender_id === user.id ? 'me' : 'them',
@@ -390,7 +394,7 @@ function AuthenticatedApp() {
             seen: Boolean(item.seen_at),
             seenByAvatarUrl: messageAvatarUrl(item.seen_by_avatar_url),
             expiresAt: item.expires_at,
-            deleted: Boolean(item.deleted_at),
+            deleted: Boolean(item.deleted_at), edited: Boolean(item.edited_at), reactions: item.reactions || [],
           }))
           return { ...chat, messages: [...refreshedMessages, ...additions] }
         }))
@@ -435,6 +439,12 @@ function AuthenticatedApp() {
           if (payload.type === 'message-seen' && payload.messageId) {
             setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, seen: true, seenByAvatarUrl: messageAvatarUrl(payload.avatarUrl) } : item) } : chat));
             return
+          }
+          if (payload.type === 'message-edited' && payload.messageId) {
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, text: payload.body, edited: true } : item) } : chat)); return
+          }
+          if (payload.type === 'message-reactions' && payload.messageId) {
+            setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, reactions: payload.reactions || [] } : item) } : chat)); return
           }
           if (payload.type === 'secret-expiry' && payload.messageId) {
             setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === payload.messageId ? { ...item, expiresAt: payload.expiresAt } : item) } : chat));
@@ -520,6 +530,24 @@ function AuthenticatedApp() {
     await sendStoredMessage(text)
   }
   const startReply = (item) => { setReplyingTo(item); setDeleteMenuId(null); setShowEmoji(false) }
+  const beginEditMessage = item => { setEditingMessageId(item.id); setEditingMessageText(item.text || ''); setDeleteMenuId(null); setReactionPickerId(null) }
+  const saveEditedMessage = async item => {
+    const body = editingMessageText.trim()
+    if (!body || body.length > 5000 || !active) return
+    try {
+      const result = await api.editMessage(active.id, item.id, body)
+      setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(message => message.id === item.id ? { ...message, text: result.message.body, edited: true } : message) } : chat))
+      setEditingMessageId(null); setEditingMessageText('')
+    } catch (error) { setChatError(error.message) }
+  }
+  const reactToMessage = async (item, emoji) => {
+    if (!active) return
+    try {
+      const result = await api.reactToMessage(active.id, item.id, emoji)
+      setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(message => message.id === item.id ? { ...message, reactions: result.reactions || [] } : message) } : chat))
+      setReactionPickerId(null); setDeleteMenuId(null)
+    } catch (error) { setChatError(error.message) }
+  }
   const jumpToMessage = (id) => { if (!id) return; setHighlightedMessageId(id); document.getElementById('message-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); window.setTimeout(() => setHighlightedMessageId(null), 1800) }
   const sendMediaFile = async (file) => {
     if (!file || !active || sending) return
@@ -841,9 +869,14 @@ function AuthenticatedApp() {
           {remoteTyping && <div className="typing-indicator">{active?.name || "Someone"} is typing <span>•••</span></div>}
           <div className="message-stack">
             {(active?.messages || []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > clockNow).map((m, i) => <div key={m.id || i} id={'message-' + m.id} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'} ${highlightedMessageId === m.id ? 'message-highlighted' : ''}`} onContextMenu={e => { e.preventDefault(); setDeleteMenuId(m.id) }} onTouchStart={() => { window.clearTimeout(window.__ontorsLongPress); window.__ontorsLongPress = window.setTimeout(() => setDeleteMenuId(m.id), 550) }} onTouchEnd={() => window.clearTimeout(window.__ontorsLongPress)} onTouchMove={() => window.clearTimeout(window.__ontorsLongPress)}>
-              {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}<div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}{m.replyToId && <button type="button" className="message-reply-quote" onClick={() => jumpToMessage(m.replyToId)}><strong>{m.replySender || 'Reply'}</strong><span>{m.replyText || 'Original message unavailable'}</span></button>}<div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (m.deleted) return 'This message was deleted'; if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <audio className="chat-media-audio" src={media.url} controls preload="metadata" /> } catch { return 'Media unavailable'; } })()}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && m.id === lastOutgoingMessageId && m.seen && m.seenByAvatarUrl && <img className="seen-avatar" src={m.seenByAvatarUrl} alt="Seen" title="Seen" />}{!m.deleted && <div className="message-menu-wrap">
+              {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}<div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}{m.replyToId && <button type="button" className="message-reply-quote" onClick={() => jumpToMessage(m.replyToId)}><strong>{m.replySender || 'Reply'}</strong><span>{m.replyText || 'Original message unavailable'}</span></button>}{editingMessageId === m.id ? <div className="message-edit-box"><textarea value={editingMessageText} maxLength={5000} onChange={e => setEditingMessageText(e.target.value)} aria-label="Edit message" /><div><button type="button" onClick={() => { setEditingMessageId(null); setEditingMessageText('') }}>Cancel</button><button type="button" disabled={!editingMessageText.trim()} onClick={() => saveEditedMessage(m)}>Save</button></div></div> : <div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (m.deleted) return 'This message was deleted'; if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <audio className="chat-media-audio" src={media.url} controls preload="metadata" /> } catch { return 'Media unavailable'; } })()}</div>}
+                {m.edited && <span className="message-edited-label">Edited</span>}
+                {!!m.reactions?.length && <div className="message-reactions">{m.reactions.map(reaction => <button type="button" key={reaction.emoji} className={reaction.reacted ? 'message-reaction active' : 'message-reaction'} onClick={() => reactToMessage(m, reaction.emoji)} title={reaction.users?.map(person => person.display_name).join(', ')}>{reaction.emoji} <span>{reaction.count}</span></button>)}</div>}
+                {reactionPickerId === m.id && <div className="message-reaction-picker">{['❤️','😂','👍','😮','😢','😡'].map(emoji => <button type="button" key={emoji} onClick={() => reactToMessage(m, emoji)}>{emoji}</button>)}</div>}<div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && m.id === lastOutgoingMessageId && m.seen && m.seenByAvatarUrl && <img className="seen-avatar" src={m.seenByAvatarUrl} alt="Seen" title="Seen" />}{!m.deleted && <div className="message-menu-wrap">
                   <button type="button" className="message-delete" title="Message options" aria-label="Message options" aria-expanded={deleteMenuId === m.id} onClick={() => setDeleteMenuId(current => current === m.id ? null : m.id)}><MoreHorizontal size={16}/></button>
                   {deleteMenuId === m.id && <div className="message-delete-menu" role="menu">
+                    <button type="button" role="menuitem" onClick={() => { setReactionPickerId(reactionPickerId === m.id ? null : m.id); setDeleteMenuId(null) }}><Smile size={15}/><span>React</span></button>
+                    {m.from === 'me' && !String(m.text || '').startsWith('ONTORS_MEDIA:') && <button type="button" role="menuitem" onClick={() => beginEditMessage(m)}><span>Edit message</span></button>}
                     <button type="button" role="menuitem" onClick={() => startReply(m)}><Reply size={15}/><span>Reply</span></button>
                     <button type="button" role="menuitem" onClick={() => { navigator.clipboard?.writeText(m.text || "").catch(() => {}); setDeleteMenuId(null) }}><Copy size={15}/><span>Copy</span></button>
                     <button type="button" role="menuitem" disabled={deletingMessageId === m.id} onClick={() => deleteOneMessage(m, false)}><Trash2 size={15}/><span>Delete for me</span></button>
