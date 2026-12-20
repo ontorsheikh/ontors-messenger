@@ -777,6 +777,7 @@ async function handle(request, env) {
       const user = await currentUser(request, env);
       if (!user || !await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
       headers.set("x-chat-user-id", user.id);
+      headers.set("x-chat-user-name", user.display_name || "Someone");
       const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
       if (privacy?.restricted_at) headers.set("x-chat-hide-presence", "1");
     }
@@ -1012,11 +1013,12 @@ export class ChatRoom {
       const userId = request.headers.get("x-chat-user-id");
       const guestId = request.headers.get("x-chat-guest-id");
       const guestName = request.headers.get("x-chat-guest-name");
+      const displayName = request.headers.get("x-chat-user-name") || guestName || "Someone";
       const hidePresence = request.headers.get("x-chat-hide-presence") === "1";
       if (!userId && !guestId) return new Response("Unauthorized", { status: 401 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ userId, guestId, guestName, hidePresence });
+      pair[1].serializeAttachment({ userId, guestId, guestName, displayName, hidePresence });
       if (!hidePresence) this.broadcast({ type: "presence", userId: userId || guestId, guestId: guestId || null, guestName: guestName || null, online: true });
       return new Response(null, { status: 101, webSocket: pair[0] });
     }
@@ -1030,7 +1032,7 @@ export class ChatRoom {
       const attachment = socket.deserializeAttachment();
       if (!attachment?.userId) return; // Guests cannot start or join calls.
       if (payload.type === "typing" && typeof payload.isTyping === "boolean") {
-        this.broadcast({ type: "typing", userId: attachment.userId, isTyping: payload.isTyping }, socket);
+        this.broadcast({ type: "typing", userId: attachment.userId, displayName: attachment.displayName || "Someone", isTyping: payload.isTyping }, socket);
         return;
       }
       const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
