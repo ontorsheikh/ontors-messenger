@@ -49,6 +49,8 @@ export const api = {
   },
   verifyEmail: (email, code) => request("/api/auth/verify-email", { method: "POST", body: JSON.stringify({ email, code }) }),
   resendVerification: (email) => request("/api/auth/resend-verification", { method: "POST", body: JSON.stringify({ email }) }),
+  requestPasswordReset: (email) => request("/api/auth/password-reset/request", { method: "POST", body: JSON.stringify({ email }) }),
+  confirmPasswordReset: (email, code, passwordHash, passwordSalt) => request("/api/auth/password-reset/confirm", { method: "POST", body: JSON.stringify({ email, code, passwordHash, passwordSalt }) }),
   logout: () => request("/api/auth/logout", { method: "POST", body: "{}" }),
   searchUsers: (query) => request(`/api/users/search?q=${encodeURIComponent(query)}`, { method: "GET" }),
   supportOverview: () => request("/api/support", { method: "GET" }),
