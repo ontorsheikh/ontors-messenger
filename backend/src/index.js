@@ -620,23 +620,7 @@ async function handle(request, env) {
     if (!session) return json({ error: "Guest session expired. Open the invite link again." }, 401);
     const result = await env.DB.prepare("SELECT id, sender_id, sender_guest_id, sender_name, body, created_at FROM (SELECT m.id, m.sender_id, NULL AS sender_guest_id, u.display_name AS sender_name, m.body, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.conversation_id = ? UNION ALL SELECT gm.id, NULL AS sender_id, gm.guest_id AS sender_guest_id, gs.display_name AS sender_name, gm.body, gm.created_at FROM guest_messages gm JOIN guest_sessions gs ON gs.id = gm.guest_id WHERE gm.conversation_id = ?) ORDER BY created_at DESC LIMIT 100")
       .bind(session.conversation_id, session.conversation_id).all();
-    const messages = (result.results || []).reverse();
-    const ids = messages.filter(item => item.sender_id).map(item => item.id);
-    if (ids.length) {
-      const placeholders = ids.map(() => '?').join(',');
-      const reactionRows = await env.DB.prepare(`SELECT r.message_id, r.emoji, r.user_id, u.display_name
-        FROM message_reactions r JOIN users u ON u.id = r.user_id
-        WHERE r.message_id IN (${placeholders}) ORDER BY r.created_at ASC`).bind(...ids).all();
-      const grouped = new Map();
-      for (const row of reactionRows.results || []) {
-        if (!grouped.has(row.message_id)) grouped.set(row.message_id, new Map());
-        const byEmoji = grouped.get(row.message_id);
-        if (!byEmoji.has(row.emoji)) byEmoji.set(row.emoji, []);
-        byEmoji.get(row.emoji).push({ user_id: row.user_id, display_name: row.display_name });
-      }
-      for (const message of messages) message.reactions = [...(grouped.get(message.id) || new Map()).entries()].map(([emoji, users]) => ({ emoji, count: users.length, reacted: users.some(person => person.user_id === user.id), users }));
-    } else for (const message of messages) message.reactions = [];
-    return json({ messages });
+    return json({ messages: (result.results || []).reverse() });
   }
 
   if (guestMessagesMatch && request.method === "POST") {
@@ -953,7 +937,23 @@ async function handle(request, env) {
          WHERE gm.conversation_id = ?
        ) ORDER BY created_at DESC LIMIT 100`,
     ).bind(conversationId, now, user.id, conversationId).all();
-    return json({ messages: (result.results || []).reverse() });
+    const messages = (result.results || []).reverse();
+    const ids = messages.filter(item => item.sender_id).map(item => item.id);
+    if (ids.length) {
+      const placeholders = ids.map(() => '?').join(',');
+      const reactionRows = await env.DB.prepare(`SELECT r.message_id, r.emoji, r.user_id, u.display_name
+        FROM message_reactions r JOIN users u ON u.id = r.user_id
+        WHERE r.message_id IN (${placeholders}) ORDER BY r.created_at ASC`).bind(...ids).all();
+      const grouped = new Map();
+      for (const row of reactionRows.results || []) {
+        if (!grouped.has(row.message_id)) grouped.set(row.message_id, new Map());
+        const byEmoji = grouped.get(row.message_id);
+        if (!byEmoji.has(row.emoji)) byEmoji.set(row.emoji, []);
+        byEmoji.get(row.emoji).push({ user_id: row.user_id, display_name: row.display_name });
+      }
+      for (const message of messages) message.reactions = [...(grouped.get(message.id) || new Map()).entries()].map(([emoji, users]) => ({ emoji, count: users.length, reacted: users.some(person => person.user_id === user.id), users }));
+    } else for (const message of messages) message.reactions = [];
+    return json({ messages });
   }
 
   if (messagesMatch && request.method === "POST") {
