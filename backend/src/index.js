@@ -288,6 +288,13 @@ async function handleSupportRoutes(request, env, url) {
 
 async function handle(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/api/presence/live" && request.method === "GET" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    return env.PRESENCE_ROOM.getByName("all-users").fetch("https://presence-room/live", {
+      headers: { "Upgrade": "websocket", "x-presence-user-id": user.id },
+    });
+  }
   if (url.pathname.startsWith("/api/support")) {
     const supportResponse = await handleSupportRoutes(request, env, url);
     if (supportResponse) return supportResponse;
@@ -1112,6 +1119,48 @@ export class ChatRoom {
         if (userId) await this.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, userId).run();
         this.broadcast({ type: "presence", userId: userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false, lastSeenAt });
       }
+    }
+    try { socket.close(); } catch {}
+  }
+  webSocketError(socket) { this.webSocketClose(socket).catch(() => { try { socket.close(1011, "Socket error"); } catch {} }); }
+}
+
+export class PresenceRoom {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+  broadcast(payload, except = null) {
+    const encoded = JSON.stringify(payload);
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket === except) continue;
+      try { socket.send(encoded); } catch { try { socket.close(1011, "Delivery failed"); } catch {} }
+    }
+  }
+  async fetch(request) {
+    if (new URL(request.url).pathname !== "/live" || request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return new Response("Not found", { status: 404 });
+    const userId = request.headers.get("x-presence-user-id");
+    if (!userId) return new Response("Unauthorized", { status: 401 });
+    const pair = new WebSocketPair();
+    this.ctx.acceptWebSocket(pair[1]);
+    pair[1].serializeAttachment({ userId });
+    const onlineUsers = [...new Set(this.ctx.getWebSockets().map(socket => {
+      try { return socket.deserializeAttachment()?.userId || null; } catch { return null; }
+    }).filter(Boolean))];
+    try { pair[1].send(JSON.stringify({ type: "presence-snapshot", users: onlineUsers })); } catch {}
+    await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run();
+    this.broadcast({ type: "presence", userId, online: true });
+    return new Response(null, { status: 101, webSocket: pair[0] });
+  }
+  webSocketMessage(socket, message) {
+    if (message === "ping") { try { socket.send("pong"); } catch {} }
+  }
+  async webSocketClose(socket) {
+    const attachment = socket.deserializeAttachment();
+    const userId = attachment?.userId;
+    if (userId && !this.ctx.getWebSockets().some(candidate => {
+      try { return candidate !== socket && candidate.deserializeAttachment()?.userId === userId; } catch { return false; }
+    })) {
+      const lastSeenAt = new Date().toISOString();
+      await this.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, userId).run();
+      this.broadcast({ type: "presence", userId, online: false, lastSeenAt });
     }
     try { socket.close(); } catch {}
   }

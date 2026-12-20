@@ -201,6 +201,52 @@ function AuthenticatedApp() {
     return () => { alive = false }
   }, [user])
   useEffect(() => {
+    if (!user?.id) return
+    let stopped = false
+    let socket = null
+    let reconnectTimer = null
+    let heartbeatTimer = null
+    let attempts = 0
+    const connectPresence = () => {
+      if (stopped) return
+      clearTimeout(reconnectTimer)
+      socket = new WebSocket(api.presenceLiveUrl())
+      socket.onopen = () => {
+        attempts = 0
+        clearInterval(heartbeatTimer)
+        heartbeatTimer = window.setInterval(() => {
+          if (socket?.readyState === WebSocket.OPEN) socket.send('ping')
+        }, 25000)
+      }
+      socket.onmessage = event => {
+        if (event.data === 'pong') return
+        try {
+          const payload = JSON.parse(event.data)
+          if (payload.type === 'presence-snapshot') {
+            const onlineIds = new Set(payload.users || [])
+            setChats(previous => previous.map(chat => !chat.group && chat.peerId ? { ...chat, online: onlineIds.has(chat.peerId), lastSeenAt: onlineIds.has(chat.peerId) ? null : chat.lastSeenAt } : chat))
+          } else if (payload.type === 'presence' && payload.userId) {
+            setChats(previous => previous.map(chat => !chat.group && chat.peerId === payload.userId ? { ...chat, online: Boolean(payload.online), lastSeenAt: payload.online ? null : (payload.lastSeenAt || new Date().toISOString()) } : chat))
+          }
+        } catch { /* Ignore malformed global presence events. */ }
+      }
+      socket.onclose = () => {
+        clearInterval(heartbeatTimer)
+        if (stopped) return
+        reconnectTimer = window.setTimeout(connectPresence, Math.min(2000 * (2 ** attempts++), 15000))
+      }
+      socket.onerror = () => { if (socket?.readyState < WebSocket.CLOSING) socket.close() }
+    }
+    connectPresence()
+    return () => {
+      stopped = true
+      clearTimeout(reconnectTimer)
+      clearInterval(heartbeatTimer)
+      try { socket?.close() } catch {}
+    }
+  }, [user?.id])
+
+  useEffect(() => {
     if (!newChatOpen || newChatQuery.trim().length < 2) { setNewChatResults([]); return }
     let alive = true
     setNewChatLoading(true)
@@ -784,7 +830,7 @@ function AuthenticatedApp() {
           handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
           avatar: (name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
           color: existing?.color || ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
-          online: existing?.online || false, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
+          online: existing?.online || false, lastSeenAt: c.peer_last_seen_at || existing?.lastSeenAt || null, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
           unread: existing?.unread || 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: c.last_message || 'Start a conversation',
           messages: existing?.messages || [],
         };
@@ -1165,7 +1211,7 @@ function formatLastSeen(value) {
 function Conversation({ chat, active, onClick }) {
   return <button className={`conversation-item ${active ? 'active' : ''}`} onClick={onClick}>
     <Avatar person={chat}/>
-    <span className="conversation-copy"><span className="conversation-top"><strong>{chat.name}</strong><time>{chat.time}</time></span><span className="conversation-bottom"><span>{chat.preview}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</span></span>
+    <span className="conversation-copy"><span className="conversation-top"><strong>{chat.name}</strong><time>{chat.time}</time></span><span className="conversation-bottom"><span>{chat.preview}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</span>{!chat.group && <span className={`conversation-presence ${chat.online ? 'online' : ''}`}>{chat.online ? 'Active now' : formatLastSeen(chat.lastSeenAt)}</span>}</span>
   </button>
 }
 

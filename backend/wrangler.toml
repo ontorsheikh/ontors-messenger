@@ -15,9 +15,17 @@ FRONTEND_ORIGIN = "https://ontors-messenger.pages.dev,https://feature-temporary-
 name = "CHAT_ROOMS"
 class_name = "ChatRoom"
 
+[[durable_objects.bindings]]
+name = "PRESENCE_ROOM"
+class_name = "PresenceRoom"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["ChatRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["PresenceRoom"]
 
 [triggers]
 crons = ["* * * * *"]
