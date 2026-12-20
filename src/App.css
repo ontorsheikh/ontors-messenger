@@ -499,3 +499,11 @@
   min-width:0!important;
   max-width:calc(100% - 38px)!important;
 }
+
+/* Consistent profile-photo rendering across all user identity surfaces. */
+.avatar{overflow:hidden}
+.avatar .avatar-fallback{position:relative;z-index:0}
+.avatar>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit;z-index:1}
+.my-avatar{overflow:hidden;display:grid;place-items:center}
+.my-avatar>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.my-avatar>span{z-index:2}
