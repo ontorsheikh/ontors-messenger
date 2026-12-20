@@ -417,7 +417,7 @@ async function handle(request, env) {
     let body;
     try { body = await readBody(request); } catch { return json({ error: "Invalid request." }, 400); }
     const email = String(body.email || "").trim().toLowerCase();
-    if (!email || email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
+    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json({ error: "Enter a valid email address." }, 400);
     const user = await env.DB.prepare("SELECT id, email FROM users WHERE email = ? LIMIT 1").bind(email).first();
     // Always return the same response so account existence is not disclosed.
     if (!user || !env.RESEND_API_KEY || !env.EMAIL_FROM) return json({ sent: true });
