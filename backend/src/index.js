@@ -142,7 +142,7 @@ async function listConversations(userId, env) {
      LEFT JOIN conversation_user_settings settings ON settings.conversation_id = c.id AND settings.user_id = ?
      WHERE COALESCE(settings.deleted_at, '') = ''
      ORDER BY COALESCE(last_message_at, c.created_at) DESC LIMIT 100`,
-  ).bind(userId, userId, userId, userId, userId, userId, userId, userId, userId, userId).all();
+  ).bind(...(hasLastSeenColumn ? Array(10).fill(userId) : Array(9).fill(userId))).all();
 }
 
 async function readBody(request) {
