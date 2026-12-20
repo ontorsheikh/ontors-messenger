@@ -116,13 +116,20 @@ async function requireMembership(env, conversationId, userId) {
 }
 
 async function listConversations(userId, env) {
+  // Older production databases may be missing the last_seen_at migration.
+  // Keep chat loading available while the schema is being reconciled.
+  const userColumns = await env.DB.prepare("PRAGMA table_info(users)").all();
+  const hasLastSeenColumn = (userColumns.results || []).some((column) => column.name === "last_seen_at");
+  const peerLastSeenSelect = hasLastSeenColumn
+    ? "(SELECT u.last_seen_at FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_last_seen_at,"
+    : "NULL AS peer_last_seen_at,";
   return env.DB.prepare(
     `SELECT c.id, c.title, c.is_group, c.created_at, mine.role AS my_role,
        (SELECT u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_name,
        (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,
        (SELECT u.profile_photo_key FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_avatar_url,
        (SELECT u.phone FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_phone,
-       (SELECT u.last_seen_at FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_last_seen_at,
+       ${peerLastSeenSelect}
        (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_id,
        CASE WHEN c.is_group = 0 THEN COALESCE((SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ? AND ub.blocked_id = (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1)), 0) ELSE 0 END AS is_blocked,
        (SELECT recent.body FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message,
@@ -1028,7 +1035,7 @@ export class ChatRoom {
       this.ctx.acceptWebSocket(pair[1]);
       pair[1].serializeAttachment({ userId, guestId, guestName, displayName, hidePresence });
       if (!hidePresence) {
-        if (userId) await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run();
+        if (userId) try { await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run(); } catch { /* Keep presence socket available before the last-seen migration. */ }
         for (const existing of this.ctx.getWebSockets()) {
           if (existing === pair[1]) continue;
           try {
@@ -1116,7 +1123,7 @@ export class ChatRoom {
       });
       if (!anotherConnection) {
         const lastSeenAt = new Date().toISOString();
-        if (userId) await this.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, userId).run();
+        if (userId) { try { try { await this.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, userId).run(); } catch { /* Keep presence socket available before the last-seen migration. */ } } catch { /* Last-seen migration may not be applied yet. */ } }
         this.broadcast({ type: "presence", userId: userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false, lastSeenAt });
       }
     }
