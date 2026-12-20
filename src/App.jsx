@@ -4,7 +4,7 @@ import appLogo from './assets/ontors-messnger-logo.png'
 import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
 import {
-  MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2,
+  MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2, Reply,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
   LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2
@@ -71,6 +71,8 @@ function AuthenticatedApp() {
   const [chats, setChats] = useState([])
   const [query, setQuery] = useState('')
   const [message, setMessage] = useState('')
+  const [replyingTo, setReplyingTo] = useState(null)
+  const [highlightedMessageId, setHighlightedMessageId] = useState(null)
   const [theme, setTheme] = useState(() => localStorage.getItem('ontors-theme') || 'Midnight')
   const [showThemes, setShowThemes] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
@@ -167,7 +169,7 @@ function AuthenticatedApp() {
         if (alive) {
           const loaded = (first.messages || []).map(m => ({
             id: m.id, from: m.sender_id === user.id ? 'me' : 'them', name: m.sender_id === user.id ? undefined : m.sender_name,
-            text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at),
+            text: m.body, time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at), replyToId: m.reply_to_id || null, replyText: m.reply_body || null, replySender: m.reply_sender_name || null,
           }));
           setChats(current => current.map(c => c.id === mapped[0].id ? { ...c, messages: loaded } : c));
           loaded.filter(m => m.from === 'them' && !m.seen).forEach(m => api.markMessageSeen(mapped[0].id, m.id).then(({ expiresAt }) => {
@@ -212,7 +214,7 @@ function AuthenticatedApp() {
       const loaded = messages.map(m => ({
         id: m.id, from: m.sender_id === user.id ? 'me' : 'them',
         name: m.sender_id === user.id ? undefined : m.sender_name, text: m.body,
-        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at),
+        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: Boolean(m.seen_at), expiresAt: m.expires_at, deleted: Boolean(m.deleted_at), replyToId: m.reply_to_id || null, replyText: m.reply_body || null, replySender: m.reply_sender_name || null,
       }))
       setChats(prev => prev.map(c => c.id === id ? { ...c, messages: loaded } : c))
       loaded.filter(m => m.from === 'them' && !m.seen).forEach(m => api.markMessageSeen(id, m.id).then(({ expiresAt }) => {
@@ -434,7 +436,7 @@ function AuthenticatedApp() {
             return { ...chat, preview: incoming.body, time: 'Now', messages: [...chat.messages, {
               id: incoming.id, from: incoming.sender_id === user.id ? 'me' : 'them',
               name: incoming.sender_id === user.id ? undefined : incoming.sender_name,
-              text: incoming.body,
+              text: incoming.body, replyToId: incoming.reply_to_id || null, replyText: incoming.reply_body || null, replySender: incoming.reply_sender_name || null,
               time: new Date(incoming.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
               seen: true,
             }] }
@@ -472,8 +474,8 @@ function AuthenticatedApp() {
     setSending(true)
     setChatError('')
     try {
-      const { message: saved } = await api.sendMessage(active.id, body)
-      const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
+      const { message: saved } = await api.sendMessage(active.id, body, replyingTo?.id || null)
+      const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false, replyToId: saved.reply_to_id || null, replyText: saved.reply_body || null, replySender: saved.reply_sender_name || null }
       setChats(prev => prev.map(c => c.id === active.id ? {
         ...c,
         preview: body.startsWith('ONTORS_MEDIA:') ? '📎 Media' : next.text,
@@ -481,6 +483,7 @@ function AuthenticatedApp() {
         messages: c.messages.some(item => item.id === next.id) ? c.messages : [...c.messages, next],
       } : c))
       setMessage('')
+      setReplyingTo(null)
       if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'typing', isTyping: false }))
     } catch (error) { setChatError(error.message) }
     finally { setSending(false) }
@@ -491,6 +494,8 @@ function AuthenticatedApp() {
     if (!text || !active || sending) return
     await sendStoredMessage(text)
   }
+  const startReply = (item) => { setReplyingTo(item); setDeleteMenuId(null); setShowEmoji(false) }
+  const jumpToMessage = (id) => { if (!id) return; setHighlightedMessageId(id); document.getElementById('message-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); window.setTimeout(() => setHighlightedMessageId(null), 1800) }
   const sendMediaFile = async (file) => {
     if (!file || !active || sending) return
     setSending(true)
