@@ -655,7 +655,7 @@ async function handle(request, env) {
     if (query.length < 2) return json({ users: [] });
     const pattern = "%" + query + "%";
     const result = await env.DB.prepare(
-      "SELECT id, display_name, email, phone FROM users WHERE id != ? AND (display_name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY display_name LIMIT 10",
+      "SELECT id, display_name, email, phone, profile_photo_key FROM users WHERE id != ? AND (display_name LIKE ? OR email LIKE ? OR phone LIKE ?) ORDER BY display_name LIMIT 10",
     ).bind(user.id, pattern, pattern, pattern).all();
     return json({ users: (result.results || []).map(publicUser) });
   }
