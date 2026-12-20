@@ -626,11 +626,6 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const messageBody = String(body.body || "").trim();
     if (!messageBody || messageBody.length > 5000) return json({ error: "Message must be 1–5000 characters." }, 400);
-    const replyToId = typeof body.replyToId === "string" && body.replyToId.trim() ? body.replyToId.trim() : null;
-    if (replyToId) {
-      const replyTarget = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL LIMIT 1").bind(replyToId, conversationId).first();
-      if (!replyTarget) return json({ error: "The message you are replying to is no longer available." }, 400);
-    }
     const replyToId = typeof body.replyToId === "string" ? body.replyToId : null;
     if (replyToId) {
       const replied = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL").bind(replyToId,conversationId).first();
@@ -912,6 +907,11 @@ async function handle(request, env) {
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const messageBody = String(body.body || "").trim();
     if (!messageBody || messageBody.length > 5000) return json({ error: "Message must be 1–5000 characters." }, 400);
+    const replyToId = typeof body.replyToId === "string" && body.replyToId.trim() ? body.replyToId.trim() : null;
+    if (replyToId) {
+      const replyTarget = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL LIMIT 1").bind(replyToId, conversationId).first();
+      if (!replyTarget) return json({ error: "The message you are replying to is no longer available." }, 400);
+    }
     const peer = await env.DB.prepare("SELECT cm.user_id FROM conversation_members cm JOIN conversations c ON c.id = cm.conversation_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND c.is_group = 0 LIMIT 1").bind(conversationId,user.id).first();
     if (peer) {
       const blocked = await env.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1").bind(peer.user_id,user.id,user.id,peer.user_id).first();
