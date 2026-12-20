@@ -67,7 +67,7 @@ export const api = {
   setGroupMemberRole: (conversationId, userId, role) => request(`/api/conversations/${conversationId}/members/${userId}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
   messages: (conversationId) => request(`/api/conversations/${conversationId}/messages`, { method: "GET" }),
   liveUrl: (conversationId) => `${SOCKET_BASE}/api/conversations/${conversationId}/live`,
-  sendMessage: (conversationId, body) => request(`/api/conversations/${conversationId}/messages`, { method: "POST", body: JSON.stringify({ body }) }),
+  sendMessage: (conversationId, body, replyToId = null) => request(`/api/conversations/${conversationId}/messages`, { method: "POST", body: JSON.stringify({ body, replyToId }) }),
   updateConversationSettings: (id, settings) => request(`/api/conversations/${id}/settings`, { method: "PATCH", body: JSON.stringify(settings) }),
   blockUser: (id) => request(`/api/users/${id}/block`, { method: "POST", body: "{}" }),
   unblockUser: (id) => fetch(`${API_BASE}/api/users/${id}/block`, { method: "DELETE", credentials: "include" }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not unblock user."); return data; }),
