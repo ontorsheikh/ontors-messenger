@@ -438,3 +438,24 @@
 .support-error{margin:0 16px 10px;padding:9px 12px;background:rgba(239,68,68,.12);color:#f87171;border-radius:10px;font-size:12px}
 .support-footer{height:34px;flex-shrink:0;display:flex;align-items:center;justify-content:center;gap:6px;border-top:1px solid rgba(148,163,184,.12);font-size:10px;opacity:.55}
 @media(max-width:650px){.support-overlay{padding:0}.support-window,.support-admin-window{width:100vw;height:100dvh;max-height:100dvh;border-radius:0}.support-conversation-list{width:115px;padding:8px}.support-list-title{font-size:8px}.support-conversation{padding:8px 4px;gap:6px;flex-wrap:wrap}.support-avatar{width:30px;height:30px}.support-conversation-copy{min-width:0}.support-conversation-copy strong{font-size:11px}.support-conversation-copy small{font-size:9px}.support-conversation-copy em{font-size:9px}.support-unread{display:none}.support-messages{padding:12px}.support-message{max-width:90%}.support-chat-top{padding:0 10px}.support-chat-top strong{font-size:12px}.support-chat-top select{font-size:11px;padding:6px}}
+
+
+/* Polished Messenger-style message actions and invite sharing */
+.message-menu-wrap{position:relative;display:inline-flex;align-items:center}
+.message-delete{display:inline-grid;place-items:center;width:26px;height:26px;border:0;border-radius:8px;background:transparent;color:var(--muted);opacity:.72;cursor:pointer;transition:background .18s,color .18s,opacity .18s}
+.message-delete:hover,.message-delete[aria-expanded="true"]{background:var(--panel2);color:var(--text);opacity:1}
+.message-delete-menu{position:absolute;z-index:35;right:0;bottom:calc(100% + 8px);width:206px;padding:6px;border:1px solid var(--line);border-radius:13px;background:var(--panel);box-shadow:0 14px 38px #0004;display:grid;gap:3px}
+.message-delete-menu button{display:flex;align-items:center;gap:10px;width:100%;min-height:39px;padding:9px 10px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:12px;font-weight:650;text-align:left;cursor:pointer}
+.message-delete-menu button:hover{background:var(--panel2)}
+.message-delete-menu button svg{color:var(--muted);flex:none}
+.message-delete-menu .delete-everyone-option{color:#e36b79}
+.message-delete-menu .delete-everyone-option svg{color:#e36b79}
+.message-delete-menu button:disabled{opacity:.5;cursor:wait}
+.guest-invite-promo{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:13px;padding:15px;border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));border-radius:14px;background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 11%,var(--panel)),var(--panel2))}
+.guest-invite-promo-copy{display:flex;align-items:flex-start;gap:11px;min-width:0}
+.guest-invite-promo-icon{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:color-mix(in srgb,var(--accent) 17%,transparent);color:var(--accent)}
+.guest-invite-promo-copy h3{margin:0 0 5px;color:var(--text);font-size:14px;font-weight:800;letter-spacing:-.2px}
+.guest-invite-promo-copy p{margin:0;color:var(--muted);font-size:10px;line-height:1.6}
+.guest-share-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;min-height:38px;padding:0 13px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-size:11px;font-weight:750;cursor:pointer;box-shadow:0 5px 14px color-mix(in srgb,var(--accent) 25%,transparent)}
+.guest-share-button:hover{filter:brightness(1.08);transform:translateY(-1px)}
+@media(max-width:520px){.message-delete-menu{right:-4px;width:190px}.guest-invite-promo{align-items:stretch;flex-direction:column;padding:13px}.guest-share-button{width:100%}}

@@ -7,7 +7,7 @@ import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
-  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw
+  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2
 } from 'lucide-react'
 import './App.css'
 
@@ -119,6 +119,8 @@ function AuthenticatedApp() {
   const [inviteItems, setInviteItems] = useState([])
   const [inviteLoading, setInviteLoading] = useState(false)
   const [inviteError, setInviteError] = useState('')
+  const [deleteMenuId, setDeleteMenuId] = useState(null)
+  const [deletingMessageId, setDeletingMessageId] = useState(null)
   const [callState, setCallState] = useState(null)
   const [incomingCall, setIncomingCall] = useState(null)
   const [remoteStreams, setRemoteStreams] = useState([])
@@ -674,13 +676,21 @@ function AuthenticatedApp() {
     } catch (error) { setChatError(error.message) }
     finally { setChatActionBusy(false) }
   };
-  const deleteOneMessage = async (message) => {
-    const choice = window.prompt("1 Delete for me\n2 Delete for everyone (sender only)");
-    if (choice !== "1" && choice !== "2") return;
+  const deleteOneMessage = async (message, forEveryone = false) => {
+    if (!active) return;
+    if (forEveryone && !window.confirm("Delete this message for everyone? This cannot be undone.")) return;
+    setDeletingMessageId(message.id);
     try {
-      await api.deleteMessage(active.id, message.id, choice === "2");
-      setChats(prev => prev.map(c => c.id === active.id ? { ...c, messages: choice === "2" ? c.messages.map(m => m.id === message.id ? { ...m, text: "This message was deleted", deleted: true } : m) : c.messages.filter(m => m.id !== message.id) } : c));
+      await api.deleteMessage(active.id, message.id, forEveryone);
+      setChats(prev => prev.map(c => c.id === active.id ? {
+        ...c,
+        messages: forEveryone
+          ? c.messages.map(m => m.id === message.id ? { ...m, text: "This message was deleted", deleted: true } : m)
+          : c.messages.filter(m => m.id !== message.id),
+      } : c));
+      setDeleteMenuId(null);
     } catch (error) { setChatError(error.message); }
+    finally { setDeletingMessageId(null); }
   };
 
   const refreshConversations = async () => {
@@ -731,6 +741,16 @@ function AuthenticatedApp() {
   const copyGuestInvite = async () => {
     try { await navigator.clipboard.writeText(inviteUrl); setInviteError('Link copied. Share it with your guest.'); }
     catch { setInviteError('Copy was blocked by the browser. Select and copy the link manually.'); }
+  }
+
+  const shareGuestInvite = async () => {
+    if (!inviteUrl) return;
+    try {
+      if (navigator.share) await navigator.share({ title: 'Join me on ONTORS Messenger', text: 'You are invited to join our conversation on ONTORS Messenger.', url: inviteUrl });
+      else { await navigator.clipboard.writeText(inviteUrl); setInviteError('Invite link copied. You can now share it with your friends.'); }
+    } catch (error) {
+      if (error.name !== 'AbortError') setInviteError('Unable to open sharing. Please copy the invite link instead.');
+    }
   }
 
   const changeTheme = (name) => {
@@ -791,7 +811,13 @@ function AuthenticatedApp() {
           <div className="message-stack">
             {(active?.messages || []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > clockNow).map((m, i) => <div key={m.id || i} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'}`}>
               {m.from === 'them' && <div className="message-avatar">{m.name ? m.name[0] : active.avatar[0]}</div>}
-              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <audio className="chat-media-audio" src={media.url} controls preload="metadata" /> } catch { return 'Media unavailable'; } })()}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}<button type="button" className="message-delete" title="Delete message" onClick={() => deleteOneMessage(m)}>×</button></div></div>
+              <div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}<div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <audio className="chat-media-audio" src={media.url} controls preload="metadata" /> } catch { return 'Media unavailable'; } })()}</div><div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && (m.seen ? <CheckCheck size={14}/> : <Check size={14}/>)}{!m.deleted && <div className="message-menu-wrap">
+                  <button type="button" className="message-delete" title="Message options" aria-label="Message options" aria-expanded={deleteMenuId === m.id} onClick={() => setDeleteMenuId(current => current === m.id ? null : m.id)}><MoreHorizontal size={16}/></button>
+                  {deleteMenuId === m.id && <div className="message-delete-menu" role="menu">
+                    <button type="button" role="menuitem" disabled={deletingMessageId === m.id} onClick={() => deleteOneMessage(m, false)}><Trash2 size={15}/><span>Delete for me</span></button>
+                    {m.from === 'me' && <button type="button" role="menuitem" className="delete-everyone-option" disabled={deletingMessageId === m.id} onClick={() => deleteOneMessage(m, true)}><Users size={15}/><span>Delete for everyone</span></button>}
+                  </div>}
+                </div>}</div></div>
             </div>)}
           </div>
           {chatError && <div className="chat-error">{chatError}</div>}
@@ -859,7 +885,16 @@ function AuthenticatedApp() {
         {inviteType === 'group' && <label className="guest-invite-label">Select group<select value={inviteGroupId} onChange={e => setInviteGroupId(e.target.value)}><option value="">Choose a group</option>{chats.filter(chat => chat.group && chat.role === 'admin').map(chat => <option key={chat.id} value={chat.id}>{chat.name}</option>)}</select></label>}
         <label className="guest-invite-label">Link expires<select value={inviteExpiry} onChange={e => setInviteExpiry(Number(e.target.value))}><option value={1}>After 1 hour</option><option value={24}>After 24 hours</option><option value={168}>After 7 days</option><option value={0}>Never (until revoked)</option></select></label>
         <button className="create-group-button guest-create-link" onClick={createGuestInvite} disabled={inviteLoading || (inviteType === 'group' && !inviteGroupId)}>{inviteLoading ? 'Please wait…' : 'Create invite link'}</button>
-        {inviteUrl && <div className="guest-created-link"><span>{inviteUrl}</span><button onClick={copyGuestInvite} title="Copy link"><Copy size={16}/></button></div>}
+        {inviteUrl && <>
+          <div className="guest-created-link"><span>{inviteUrl}</span><button onClick={copyGuestInvite} title="Copy link" aria-label="Copy invite link"><Copy size={16}/></button></div>
+          <section className="guest-invite-promo">
+            <div className="guest-invite-promo-copy">
+              <span className="guest-invite-promo-icon"><Users size={19}/></span>
+              <div><h3>Invite Friends</h3><p>Bring your friends together. Share this link and invite them to join your conversation.</p></div>
+            </div>
+            <button className="guest-share-button" onClick={shareGuestInvite}><Share2 size={16}/> Share Invite</button>
+          </section>
+        </>}
         {inviteError && <div className="chat-error guest-invite-notice">{inviteError}</div>}
         <div className="guest-invite-list-title">YOUR ACTIVE & REVOKED LINKS</div>
         <div className="guest-invite-list">{inviteItems.map(item => <div className="guest-invite-item" key={item.id}><span><strong>{item.type === 'group' ? 'Group invite' : 'Private invite'}</strong><small>{item.title || 'Chat'} · {item.revokedAt ? 'Revoked' : item.expiresAt && Date.parse(item.expiresAt) < Date.now() ? 'Expired' : 'Active'}</small></span>{!item.revokedAt && (!item.expiresAt || Date.parse(item.expiresAt) > Date.now()) && <button disabled={inviteLoading} onClick={() => revokeGuestInvite(item.id)}>Revoke</button>}</div>)}</div>
