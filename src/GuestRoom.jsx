@@ -21,23 +21,91 @@ export default function GuestRoom({ token }) {
   useEffect(() => {
     if (!session?.guestToken || !session?.room?.id) return;
     let alive = true;
-    api.guestMessages(session.room.id, session.guestToken)
-      .then(({ messages: rows = [] }) => { if (alive) setMessages(rows.map(mapMessage)); })
-      .catch(err => { if (alive) { setError(err.message); if (err.message.toLowerCase().includes("expired") || err.message.toLowerCase().includes("revoked")) { sessionStorage.removeItem("ontors-guest-session"); setSession(null); } } });
-    const socket = new WebSocket(api.guestLiveUrl(session.room.id, session.guestToken));
-    socketRef.current = socket;
-    socket.onmessage = event => {
-      try {
-        const payload = JSON.parse(event.data);
-        if (payload.type === "message" && payload.message) {
-          const next = mapMessage(payload.message, session.guest.id);
-          setMessages(prev => prev.some(item => item.id === next.id) ? prev : [...prev, next]);
-        }
-      } catch { /* Ignore malformed events. */ }
+    let socket;
+    let reconnectTimer;
+    let heartbeatTimer;
+    let heartbeatTimeout;
+    let reconnectAttempt = 0;
+    const clearHeartbeat = () => {
+      clearInterval(heartbeatTimer);
+      clearTimeout(heartbeatTimeout);
     };
-    socket.onerror = () => socket.close();
-    return () => { alive = false; if (socketRef.current === socket) socketRef.current = null; socket.close(); };
-  }, [session?.guestToken, session?.room?.id]);
+    const syncMessages = async () => {
+      try {
+        const { messages: rows = [] } = await api.guestMessages(session.room.id, session.guestToken);
+        if (!alive) return;
+        setMessages(prev => {
+          const known = new Set(prev.map(item => item.id));
+          const additions = rows.filter(item => !known.has(item.id)).map(item => mapMessage(item, session.guest.id));
+          return additions.length ? [...prev, ...additions] : prev;
+        });
+      } catch (err) {
+        if (!alive) return;
+        setError(err.message);
+        if (err.message.toLowerCase().includes("expired") || err.message.toLowerCase().includes("revoked")) {
+          sessionStorage.removeItem("ontors-guest-session");
+          setSession(null);
+        }
+      }
+    };
+    const connect = () => {
+      if (!alive) return;
+      clearTimeout(reconnectTimer);
+      const currentSocket = new WebSocket(api.guestLiveUrl(session.room.id, session.guestToken));
+      socket = currentSocket;
+      socketRef.current = currentSocket;
+      currentSocket.onopen = () => {
+        reconnectAttempt = 0;
+        syncMessages();
+        clearHeartbeat();
+        heartbeatTimer = setInterval(() => {
+          if (currentSocket.readyState !== WebSocket.OPEN) return;
+          try {
+            currentSocket.send("ping");
+            clearTimeout(heartbeatTimeout);
+            heartbeatTimeout = setTimeout(() => {
+              if (currentSocket.readyState < WebSocket.CLOSING) currentSocket.close();
+            }, 10000);
+          } catch {
+            currentSocket.close();
+          }
+        }, 25000);
+      };
+      currentSocket.onmessage = event => {
+        if (event.data === "pong") {
+          clearTimeout(heartbeatTimeout);
+          return;
+        }
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.type === "message" && payload.message) {
+            const next = mapMessage(payload.message, session.guest.id);
+            setMessages(prev => prev.some(item => item.id === next.id) ? prev : [...prev, next]);
+          }
+        } catch { /* Ignore malformed events. */ }
+      };
+      currentSocket.onclose = () => {
+        if (!alive || socketRef.current !== currentSocket) return;
+        socketRef.current = null;
+        clearHeartbeat();
+        const delay = Math.min(2500 * (2 ** reconnectAttempt), 15000);
+        reconnectAttempt += 1;
+        reconnectTimer = setTimeout(connect, delay);
+      };
+      currentSocket.onerror = () => {
+        if (currentSocket.readyState < WebSocket.CLOSING) currentSocket.close();
+      };
+    };
+    syncMessages();
+    connect();
+    return () => {
+      alive = false;
+      clearTimeout(reconnectTimer);
+      clearHeartbeat();
+      if (socketRef.current === socket) socketRef.current = null;
+      if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
+    };
+  }, [session?.guestToken, session?.room?.id, session?.guest?.id]);
 
   useEffect(() => {
     const viewport = scrollRef.current;

@@ -253,7 +253,7 @@ async function handleSupportRoutes(request, env, url) {
     await env.DB.prepare("UPDATE support_conversations SET updated_at = ?, status = CASE WHEN ? = 'user' THEN 'open' ELSE status END WHERE id = ?").bind(now, isAdmin ? "admin" : "user", conversationId).run();
     const created = await env.DB.prepare("SELECT id, sender_role, body, created_at, read_at FROM support_messages WHERE id = ?").bind(messageId).first();
     try {
-      await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast", {
+      await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ type: "support-message", conversationId, message: created }),
       });
@@ -265,7 +265,7 @@ async function handleSupportRoutes(request, env, url) {
   if (liveMatch && request.method === "GET" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
     const conversation = await env.DB.prepare("SELECT id, user_id FROM support_conversations WHERE id = ?").bind(liveMatch[1]).first();
     if (!conversation || (!isAdmin && conversation.user_id !== user.id)) return json({ error: "Support conversation not found." }, 404);
-    return env.CHAT_ROOMS.get(liveMatch[1]).fetch("https://chat-room/live", {
+    return env.CHAT_ROOMS.getByName(liveMatch[1]).fetch("https://chat-room/live", {
       headers: { "Upgrade": "websocket", "x-chat-user-id": user.id, "x-chat-hide-presence": "1" },
     });
   }
@@ -635,7 +635,7 @@ async function handle(request, env) {
       env.DB.prepare("UPDATE guest_sessions SET last_message_at = ? WHERE id = ?").bind(createdAt, session.id),
     ]);
     const created = { id: messageId, sender_id: null, sender_guest_id: session.id, sender_name: session.display_name, body: messageBody, created_at: createdAt };
-    try { await env.CHAT_ROOMS.get(session.conversation_id).fetch("https://chat-room/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "message", message: created }) }); } catch { /* Stored message remains available on refresh. */ }
+    try { await env.CHAT_ROOMS.getByName(session.conversation_id).fetch("https://chat-room/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "message", message: created }) }); } catch { /* Stored message remains available on refresh. */ }
     return json({ message: created }, 201);
   }
 
@@ -771,7 +771,7 @@ async function handle(request, env) {
       const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
       if (privacy?.restricted_at) headers.set("x-chat-hide-presence", "1");
     }
-    return env.CHAT_ROOMS.get(conversationId).fetch(new Request("https://chat-room/live", { headers }));
+    return env.CHAT_ROOMS.getByName(conversationId).fetch(new Request("https://chat-room/live", { headers }));
   }
 
 
@@ -821,10 +821,10 @@ async function handle(request, env) {
     const row = await env.DB.prepare("SELECT expires_at FROM messages WHERE id = ?").bind(messageId).first();
     const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
     if (!privacy?.restricted_at) {
-      try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-seen",messageId,userId:user.id})}); } catch {}
+      try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-seen",messageId,userId:user.id})}); } catch {}
     }
     if (row?.expires_at && !privacy?.restricted_at) {
-      try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"secret-expiry",messageId,expiresAt:row.expires_at})}); } catch {}
+      try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"secret-expiry",messageId,expiresAt:row.expires_at})}); } catch {}
     }
     return json({ ok: true, expiresAt: row?.expires_at || null });
   }
@@ -845,7 +845,7 @@ async function handle(request, env) {
       await env.DB.prepare("INSERT OR IGNORE INTO message_hidden_for (message_id,user_id) VALUES (?,?)").bind(messageId,user.id).run();
     }
     if (body.forEveryone === true) {
-      try { await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-deleted",messageId,forEveryone:true})}); } catch {}
+      try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({type:"message-deleted",messageId,forEveryone:true})}); } catch {}
     }
     return json({ ok: true });
   }
@@ -911,7 +911,7 @@ async function handle(request, env) {
       "SELECT m.id, m.sender_id, u.display_name AS sender_name, m.body, m.created_at FROM messages m JOIN users u ON u.id = m.sender_id WHERE m.id = ?",
     ).bind(messageId).first();
     try {
-      await env.CHAT_ROOMS.get(conversationId).fetch("https://chat-room/broadcast", {
+      await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ type: "message", message: created }),

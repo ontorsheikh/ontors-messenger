@@ -345,14 +345,61 @@ function AuthenticatedApp() {
     let socket
     let reconnectTimer
     let typingTimer
+    let heartbeatTimer
+    let heartbeatTimeout
+    let reconnectAttempt = 0
+    const clearHeartbeat = () => {
+      clearInterval(heartbeatTimer)
+      clearTimeout(heartbeatTimeout)
+    }
+    const syncMessages = async () => {
+      try {
+        const { messages = [] } = await api.messages(active.id)
+        setChats(prev => prev.map(chat => {
+          if (chat.id !== active.id) return chat
+          const known = new Set(chat.messages.map(item => item.id))
+          const additions = messages.filter(item => !known.has(item.id)).map(item => ({
+            id: item.id,
+            from: item.sender_id === user.id ? 'me' : 'them',
+            name: item.sender_id === user.id ? undefined : item.sender_name,
+            text: item.body,
+            time: new Date(item.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            seen: Boolean(item.seen_at),
+            expiresAt: item.expires_at,
+            deleted: Boolean(item.deleted_at),
+          }))
+          return additions.length ? { ...chat, messages: [...chat.messages, ...additions] } : chat
+        }))
+      } catch { /* Live delivery remains active; the next reconnect will retry. */ }
+    }
     const connect = () => {
       if (stopped) return
-      const apiBase = (import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? '' : 'http://localhost:8787')).replace(/\/$/, '')
-      const socketBase = (apiBase || window.location.origin).replace(/^http/, 'ws')
-      socket = new WebSocket(socketBase + '/api/conversations/' + active.id + '/live')
-      socketRef.current = socket
-      socket.onopen = () => { try { socket.send("ping") } catch {} }
-      socket.onmessage = (event) => {
+      clearTimeout(reconnectTimer)
+      const currentSocket = new WebSocket(api.liveUrl(active.id))
+      socket = currentSocket
+      socketRef.current = currentSocket
+      currentSocket.onopen = () => {
+        reconnectAttempt = 0
+        syncMessages()
+        clearHeartbeat()
+        heartbeatTimer = setInterval(() => {
+          if (currentSocket.readyState !== WebSocket.OPEN) return
+          try {
+            currentSocket.send("ping")
+            clearTimeout(heartbeatTimeout)
+            heartbeatTimeout = setTimeout(() => {
+              if (currentSocket.readyState < WebSocket.CLOSING) currentSocket.close()
+            }, 10000)
+          } catch {
+            currentSocket.close()
+          }
+        }, 25000)
+      }
+      currentSocket.onmessage = (event) => {
+        if (event.data === "pong") {
+          clearTimeout(heartbeatTimeout)
+          return
+        }
         try {
           const payload = JSON.parse(event.data)
           if (payload.type?.startsWith('call-')) { handleCallEvent(payload); return }
@@ -392,14 +439,24 @@ function AuthenticatedApp() {
           }))
         } catch { /* Ignore malformed live events. */ }
       }
-      socket.onclose = () => { if (!stopped) reconnectTimer = setTimeout(connect, 2500) }
-      socket.onerror = () => socket.close()
+      currentSocket.onclose = () => {
+        if (stopped || socketRef.current !== currentSocket) return
+        socketRef.current = null
+        clearHeartbeat()
+        const delay = Math.min(2500 * (2 ** reconnectAttempt), 15000)
+        reconnectAttempt += 1
+        reconnectTimer = setTimeout(connect, delay)
+      }
+      currentSocket.onerror = () => {
+        if (currentSocket.readyState < WebSocket.CLOSING) currentSocket.close()
+      }
     }
     connect()
     return () => {
       stopped = true
       clearTimeout(reconnectTimer)
       clearTimeout(typingTimer)
+      clearHeartbeat()
       if (callRef.current.callId) {
         try { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'call-end', callId: callRef.current.callId })) } catch {}
         closeCall(false)
@@ -415,7 +472,12 @@ function AuthenticatedApp() {
     try {
       const { message: saved } = await api.sendMessage(active.id, body)
       const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
-      setChats(prev => prev.map(c => c.id === active.id ? { ...c, preview: body.startsWith('ONTORS_MEDIA:') ? '📎 Media' : next.text, time: 'Now', messages: [...c.messages, next] } : c))
+      setChats(prev => prev.map(c => c.id === active.id ? {
+        ...c,
+        preview: body.startsWith('ONTORS_MEDIA:') ? '📎 Media' : next.text,
+        time: 'Now',
+        messages: c.messages.some(item => item.id === next.id) ? c.messages : [...c.messages, next],
+      } : c))
       setMessage('')
       if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'typing', isTyping: false }))
     } catch (error) { setChatError(error.message) }
