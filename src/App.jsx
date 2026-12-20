@@ -113,8 +113,9 @@ function AuthenticatedApp() {
   const [chatLoading, setChatLoading] = useState(false)
   const [chatError, setChatError] = useState('')
   const [sending, setSending] = useState(false)
-  const [remoteTyping, setRemoteTyping] = useState(false)
+  const [remoteTypers, setRemoteTypers] = useState([])
   const socketRef = useRef(null)
+  const localTypingTimerRef = useRef(null)
   const chatScrollRef = useRef(null)
   const [newChatOpen, setNewChatOpen] = useState(false)
   const [newChatQuery, setNewChatQuery] = useState('')
@@ -367,7 +368,7 @@ function AuthenticatedApp() {
     let stopped = false
     let socket
     let reconnectTimer
-    let typingTimer
+    const typingTimers = new Map()
     let heartbeatTimer
     let heartbeatTimeout
     let reconnectAttempt = 0
@@ -432,7 +433,23 @@ function AuthenticatedApp() {
           const payload = JSON.parse(event.data)
           if (payload.type?.startsWith('call-')) { handleCallEvent(payload); return }
           if (payload.type === 'typing') {
-            if (payload.userId !== user.id) { setRemoteTyping(Boolean(payload.isTyping)); clearTimeout(typingTimer); if (payload.isTyping) typingTimer = setTimeout(() => setRemoteTyping(false), 3000) }
+            if (payload.userId && payload.userId !== user.id) {
+              const typingUserId = payload.userId
+              clearTimeout(typingTimers.get(typingUserId))
+              if (payload.isTyping) {
+                setRemoteTypers(previous => {
+                  const withoutUser = previous.filter(person => person.userId !== typingUserId)
+                  return [...withoutUser, { userId: typingUserId, displayName: payload.displayName || 'Someone' }]
+                })
+                typingTimers.set(typingUserId, setTimeout(() => {
+                  setRemoteTypers(previous => previous.filter(person => person.userId !== typingUserId))
+                  typingTimers.delete(typingUserId)
+                }, 3000))
+              } else {
+                setRemoteTypers(previous => previous.filter(person => person.userId !== typingUserId))
+                typingTimers.delete(typingUserId)
+              }
+            }
             return
           }
           if (payload.type === 'presence') { setChats(prev => prev.map(chat => chat.id === active.id && !chat.group ? { ...chat, online: payload.online } : chat)); return }
@@ -494,7 +511,9 @@ function AuthenticatedApp() {
       stopped = true
       window.clearInterval(profileRefreshTimer)
       clearTimeout(reconnectTimer)
-      clearTimeout(typingTimer)
+      for (const timer of typingTimers.values()) clearTimeout(timer)
+      typingTimers.clear()
+      clearTimeout(localTypingTimerRef.current)
       clearHeartbeat()
       if (callRef.current.callId) {
         try { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'call-end', callId: callRef.current.callId })) } catch {}
@@ -519,6 +538,7 @@ function AuthenticatedApp() {
       } : c))
       setMessage('')
       setReplyingTo(null)
+      clearTimeout(localTypingTimerRef.current)
       if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'typing', isTyping: false }))
     } catch (error) { setChatError(error.message) }
     finally { setSending(false) }
@@ -866,7 +886,7 @@ function AuthenticatedApp() {
         <div className="chat-scroll" ref={chatScrollRef}>
           {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
           <div className="date-divider"><span>TODAY</span></div>
-          {remoteTyping && <div className="typing-indicator">{active?.name || "Someone"} is typing <span>•••</span></div>}
+          {remoteTypers.length > 0 && <div className="typing-indicator"><strong>{remoteTypers.length === 1 ? remoteTypers[0].displayName : remoteTypers.length === 2 ? remoteTypers.map(person => person.displayName).join(' and ') : `${remoteTypers[0].displayName} and ${remoteTypers.length - 1} others`}</strong> {remoteTypers.length === 1 ? 'is' : 'are'} typing <span>•••</span></div>}
           <div className="message-stack">
             {(active?.messages || []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > clockNow).map((m, i) => <div key={m.id || i} id={'message-' + m.id} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'} ${highlightedMessageId === m.id ? 'message-highlighted' : ''}`} onContextMenu={e => { e.preventDefault(); setDeleteMenuId(m.id) }} onTouchStart={() => { window.clearTimeout(window.__ontorsLongPress); window.__ontorsLongPress = window.setTimeout(() => setDeleteMenuId(m.id), 550) }} onTouchEnd={() => window.clearTimeout(window.__ontorsLongPress)} onTouchMove={() => window.clearTimeout(window.__ontorsLongPress)}>
               {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}<div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}{m.replyToId && <button type="button" className="message-reply-quote" onClick={() => jumpToMessage(m.replyToId)}><strong>{m.replySender || 'Reply'}</strong><span>{m.replyText || 'Original message unavailable'}</span></button>}{editingMessageId === m.id ? <div className="message-edit-box"><textarea value={editingMessageText} maxLength={5000} onChange={e => setEditingMessageText(e.target.value)} aria-label="Edit message" /><div><button type="button" onClick={() => { setEditingMessageId(null); setEditingMessageText('') }}>Cancel</button><button type="button" disabled={!editingMessageText.trim()} onClick={() => saveEditedMessage(m)}>Save</button></div></div> : <div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (m.deleted) return 'This message was deleted'; if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <audio className="chat-media-audio" src={media.url} controls preload="metadata" /> } catch { return 'Media unavailable'; } })()}</div>}
@@ -893,7 +913,17 @@ function AuthenticatedApp() {
           <input ref={imageFileRef} className="media-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => { sendMediaFile(e.target.files?.[0]); e.target.value = '' }} />
           <input ref={videoFileRef} className="media-file-input" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e => { sendMediaFile(e.target.files?.[0]); e.target.value = '' }} />
           <div className="composer-tools"><button type="button" title="Send video" disabled={!active || sending} onClick={() => videoFileRef.current?.click()}><Paperclip/></button><button type="button" title="Send image" disabled={!active || sending} onClick={() => imageFileRef.current?.click()}><Image/></button></div>
-          <input value={message} onChange={e => { const value = e.target.value; setMessage(value); if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "typing", isTyping: Boolean(value.trim()) })) }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
+          <input value={message} onChange={e => {
+            const value = e.target.value
+            setMessage(value)
+            if (socketRef.current?.readyState === WebSocket.OPEN) {
+              socketRef.current.send(JSON.stringify({ type: "typing", isTyping: Boolean(value.trim()) }))
+              clearTimeout(localTypingTimerRef.current)
+              if (value.trim()) localTypingTimerRef.current = setTimeout(() => {
+                if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "typing", isTyping: false }))
+              }, 1400)
+            }
+          }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
           <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title={recordingVoice ? "Stop and send voice message" : "Record voice message"} className={recordingVoice ? "recording-button" : ""} onClick={toggleVoiceRecording} disabled={!active || sending}><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
           {showEmoji && <section className="emoji-picker" aria-label="Emoji picker">
             <div className="emoji-picker-top"><strong>Emoji</strong><button type="button" className="emoji-close" onClick={() => setShowEmoji(false)} aria-label="Close emoji picker">×</button></div>
