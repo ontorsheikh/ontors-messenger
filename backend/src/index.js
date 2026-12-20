@@ -1035,7 +1035,7 @@ export class ChatRoom {
       this.ctx.acceptWebSocket(pair[1]);
       pair[1].serializeAttachment({ userId, guestId, guestName, displayName, hidePresence });
       if (!hidePresence) {
-        if (userId) try { await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run(); } catch { /* Keep presence socket available before the last-seen migration. */ }
+        if (userId) { try { await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run(); } catch { /* Last-seen migration may not be applied yet. */ } }
         for (const existing of this.ctx.getWebSockets()) {
           if (existing === pair[1]) continue;
           try {
@@ -1123,7 +1123,7 @@ export class ChatRoom {
       });
       if (!anotherConnection) {
         const lastSeenAt = new Date().toISOString();
-        if (userId) { try { try { await this.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, userId).run(); } catch { /* Keep presence socket available before the last-seen migration. */ } } catch { /* Last-seen migration may not be applied yet. */ } }
+        try { await this.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, userId).run(); } catch { /* Last-seen migration may not be applied yet. */ }
         this.broadcast({ type: "presence", userId: userId || attachment.guestId, guestId: attachment.guestId || null, guestName: attachment.guestName || null, online: false, lastSeenAt });
       }
     }
@@ -1152,7 +1152,7 @@ export class PresenceRoom {
       try { return socket.deserializeAttachment()?.userId || null; } catch { return null; }
     }).filter(Boolean))];
     try { pair[1].send(JSON.stringify({ type: "presence-snapshot", users: onlineUsers })); } catch {}
-    await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run();
+        if (userId) { try { await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run(); } catch { /* Last-seen migration may not be applied yet. */ } }
     this.broadcast({ type: "presence", userId, online: true });
     return new Response(null, { status: 101, webSocket: pair[0] });
   }
@@ -1166,7 +1166,7 @@ export class PresenceRoom {
       try { return candidate !== socket && candidate.deserializeAttachment()?.userId === userId; } catch { return false; }
     })) {
       const lastSeenAt = new Date().toISOString();
-      await this.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, userId).run();
+      try { await this.env.DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?").bind(lastSeenAt, userId).run(); } catch { /* Last-seen migration may not be applied yet. */ }
       this.broadcast({ type: "presence", userId, online: false, lastSeenAt });
     }
     try { socket.close(); } catch {}
