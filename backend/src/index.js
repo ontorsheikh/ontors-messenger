@@ -161,9 +161,17 @@ async function logAuthEvent(request, env, eventType, userId = null, email = null
 }
 
 function publicUser(row) {
-  const avatarUrl = row.profile_photo_key
-    ? (String(row.profile_photo_key).startsWith("https://") ? row.profile_photo_key : `/api/media/${encodeURIComponent(row.profile_photo_key)}`)
-    : null;
+  const storedPhoto = row.profile_photo_key ? String(row.profile_photo_key).trim() : "";
+  // Cloudinary URLs must be returned directly. Accept both HTTP and HTTPS (and
+  // protocol-relative URLs from older records) instead of treating them as
+  // storage keys and generating a /api/media URL that does not exist.
+  const avatarUrl = !storedPhoto
+    ? null
+    : /^https?:\/\//i.test(storedPhoto)
+      ? storedPhoto
+      : storedPhoto.startsWith("//")
+        ? `https:${storedPhoto}`
+        : `/api/media/${encodeURIComponent(storedPhoto)}`;
   return { id: row.id, displayName: row.display_name, email: row.email, phone: row.phone || null, emailVerified: Boolean(row.email_verified_at), avatarUrl };
 }
 
