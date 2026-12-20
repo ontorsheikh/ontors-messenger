@@ -472,3 +472,6 @@
 .message-row.outgoing .message-content{max-width:100%}
 .message-avatar{flex:0 0 30px;width:30px;height:30px;margin:0;align-self:flex-end}
 .message-row.outgoing .message-avatar{display:none}
+
+/* Compact Messenger-style read receipt avatar */
+.seen-avatar{width:17px;height:17px;flex:none;border-radius:50%;object-fit:cover;border:1px solid var(--panel);margin-left:2px;vertical-align:middle}
