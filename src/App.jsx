@@ -74,7 +74,7 @@ function Avatar({ person, size = 'normal' }) {
   return <div className={`avatar ${person?.color || 'blue'} ${size}`} aria-label={person?.name || person?.displayName || 'Profile'}>
     <span className="avatar-fallback">{initials}</span>
     {photo && <img src={photo} alt={person?.name || person?.displayName || 'Profile'} loading="lazy" onError={event => event.currentTarget.remove()} />}
-    {person?.online && <i />}
+    {person?.showPresenceDot && <i className={person.online ? 'online' : 'offline'} />}
   </div>
 }
 
@@ -1210,7 +1210,7 @@ function formatLastSeen(value) {
 
 function Conversation({ chat, active, onClick }) {
   return <button className={`conversation-item ${active ? 'active' : ''}`} onClick={onClick}>
-    <Avatar person={chat}/>
+    <Avatar person={{ ...chat, showPresenceDot: !chat.group }}/>
     <span className="conversation-copy"><span className="conversation-top"><strong>{chat.name}</strong><time>{chat.time}</time></span><span className="conversation-bottom"><span>{chat.preview}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</span>{!chat.group && <span className={`conversation-presence ${chat.online ? 'online' : ''}`}>{chat.online ? 'Active now' : formatLastSeen(chat.lastSeenAt)}</span>}</span>
   </button>
 }
