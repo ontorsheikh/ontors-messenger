@@ -907,10 +907,21 @@
 .message-reaction-all .emoji-choice-flag{display:block;width:24px;height:18px;max-width:100%;object-fit:contain;margin:auto;image-rendering:auto}
 
 
-/* Keep the expanded reaction emoji card inside the phone viewport. */
+/* Keep the reaction card below the message on phones so it never covers the chat header/call controls. */
 @media(max-width:560px){
+  .message-row .message-content{min-width:0}
+  .message-reaction-picker{
+    top:calc(100% + 9px);
+    bottom:auto;
+    max-width:calc(100vw - 76px);
+    animation:mobileReactionPickerIn .16s ease-out;
+  }
   .message-row.incoming .message-reaction-picker{left:0;right:auto;transform:none}
   .message-row.outgoing .message-reaction-picker{left:auto;right:0;transform:none}
-  .message-reaction-picker.expanded{width:min(360px,calc(100vw - 76px));max-width:calc(100vw - 76px)}
+  .message-reaction-picker.expanded{
+    width:min(360px,calc(100vw - 76px));
+    max-width:calc(100vw - 76px);
+  }
   .message-reaction-all{grid-template-columns:repeat(7,minmax(0,1fr));max-height:min(220px,32vh)}
 }
+@keyframes mobileReactionPickerIn{from{opacity:0;translate:0 -5px}to{opacity:1;translate:0 0}}
