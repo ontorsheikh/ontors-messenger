@@ -355,15 +355,17 @@ function AuthenticatedApp() {
   const chatScrollStateRef = useRef({ activeId: null, messageCount: 0 })
   useEffect(() => {
     const messageCount = active?.messages?.length || 0
+    // Do not update the remembered scroll state while history is loading.
+    // Otherwise the loaded message count can be recorded before the loading
+    // flag clears, leaving no later effect to move the viewport to the bottom.
+    if (!activeId || chatLoading) return
+
     const previous = chatScrollStateRef.current
     const conversationChanged = previous.activeId !== activeId
     const messagesAdded = messageCount > previous.messageCount
     chatScrollStateRef.current = { activeId, messageCount }
 
-    // Wait until the initial conversation history has finished loading.
-    // This prevents the page from keeping the browser's restored scroll
-    // position at the beginning of the message list after a reload.
-    if (!activeId || chatLoading || (!conversationChanged && !messagesAdded)) return
+    if (!conversationChanged && !messagesAdded) return
 
     let secondFrame = 0
     let resizeObserver
