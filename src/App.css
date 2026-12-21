@@ -620,3 +620,27 @@
   background:rgba(255,255,255,.95);
   color:var(--accent);
 }
+
+/* Voice player uses an opaque neutral surface so controls never blend with any bubble color. */
+.message-row .voice-message-player{
+  background:#ffffff !important;
+  color:#172033 !important;
+  border:1px solid #d7deea;
+  border-radius:12px;
+}
+.message-row .voice-player-times{
+  color:#263449 !important;
+  font-weight:700;
+  text-shadow:none;
+}
+.message-row .voice-player-track input{
+  accent-color:#315eea !important;
+}
+.message-row .voice-player-toggle{
+  background:#315eea !important;
+  color:#ffffff !important;
+}
+.message-row .voice-player-speed{
+  background:#e8edf5 !important;
+  color:#172033 !important;
+}
