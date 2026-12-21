@@ -296,14 +296,21 @@ function AuthenticatedApp() {
   const active = chats.find(c => c.id === activeId) || chats[0]
   const lastActiveMessageId = active?.messages?.[active.messages.length - 1]?.id
   const lastOutgoingMessageId = [...(active?.messages || [])].reverse().find(item => item.from === 'me')?.id
+  const chatScrollStateRef = useRef({ activeId: null, messageCount: 0 })
   useEffect(() => {
     const viewport = chatScrollRef.current
-    if (!viewport) return
+    const messageCount = active?.messages?.length || 0
+    const previous = chatScrollStateRef.current
+    const conversationChanged = previous.activeId !== activeId
+    const messagesAdded = messageCount > previous.messageCount
+    chatScrollStateRef.current = { activeId, messageCount }
+    // Keep the user's current reading position when a message is deleted.
+    if (!viewport || (!conversationChanged && !messagesAdded)) return
     const frame = requestAnimationFrame(() => {
       viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'auto' })
     })
     return () => cancelAnimationFrame(frame)
-  }, [activeId, active?.messages?.length, lastActiveMessageId])
+  }, [activeId, active?.messages?.length])
   const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : !c.restricted) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
   const setActive = async (id) => {
     setActiveId(id)
