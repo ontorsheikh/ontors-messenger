@@ -182,6 +182,7 @@ function AuthenticatedApp() {
   const [profilePanelOpen, setProfilePanelOpen] = useState(false)
   const [chatActionBusy, setChatActionBusy] = useState(false)
   const [chatToast, setChatToast] = useState('')
+  const [pendingChatAction, setPendingChatAction] = useState(null)
   const [mobileChat, setMobileChat] = useState(false)
   const [tab, setTab] = useState('chats')
   const [showEmoji, setShowEmoji] = useState(false)
@@ -1358,6 +1359,23 @@ function AuthenticatedApp() {
 
   const deleteChatFromList = async (chat) => {
     if (!chat?.id || deletingChatId) return
+    setPendingChatAction({ action: 'delete-list', chatId: chat.id, name: chat.name })
+  }
+
+  const confirmPendingChatAction = async () => {
+    const pending = pendingChatAction
+    if (!pending) return
+    setPendingChatAction(null)
+    if (pending.action === 'delete-list') {
+      const chat = chats.find(item => item.id === pending.chatId)
+      if (chat) await performDeleteChatFromList(chat)
+      return
+    }
+    if (active?.id === pending.chatId) await executeChatAction(pending.action)
+  }
+
+  const performDeleteChatFromList = async (chat) => {
+    if (!chat?.id || deletingChatId) return
     setDeletingChatId(chat.id)
     try {
       await api.deleteChat(chat.id)
@@ -1373,17 +1391,20 @@ function AuthenticatedApp() {
     }
   }
 
-  const runChatAction = async (action) => {
+  const runChatAction = (action) => {
+    if (!active || chatActionBusy) return
+    const current = chats.find(chat => chat.id === active.id)
+    if (!current) return
+    const turningOn = action === 'archive' ? !current.archived : action === 'restrict' ? !current.restricted : action === 'block' ? !current.blocked : action === 'delete'
+    if (turningOn) { setPendingChatAction({ action, chatId: current.id, name: current.name }); return }
+    executeChatAction(action)
+  }
+
+  const executeChatAction = async (action) => {
     if (!active || chatActionBusy) return
     const chatId = active.id
     const current = chats.find(chat => chat.id === chatId)
     if (!current) return
-    const warning = action === 'delete'
-      ? 'Delete this entire conversation from your inbox? This only removes it from your account.'
-      : action === 'block' && !current.blocked
-        ? 'Block this person? They will no longer be able to message you.'
-        : ''
-    if (warning && !window.confirm(warning)) return
     setChatActionBusy(true)
     try {
       if (action === 'archive' || action === 'restrict' || action === 'secret') {
@@ -1657,6 +1678,7 @@ function AuthenticatedApp() {
         <button role="menuitem" className="danger-action" disabled={chatActionBusy} onClick={() => runChatAction("delete")}><Trash2/><span><strong>Delete entire chat</strong><small>Remove this conversation from your inbox</small></span></button>
         {chatActionBusy && <div className="chat-action-progress">Updating conversation…</div>}
       </section></>}
+      {pendingChatAction && <div className="safety-confirm-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingChatAction(null) }}><section className="safety-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="safety-confirm-title"><div className="safety-confirm-icon">⚠️</div><span className="safety-confirm-eyebrow">ONTORS MESSENGER · SAFETY CHECK</span><h2 id="safety-confirm-title">{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'Delete conversation?' : pendingChatAction.action === 'block' ? 'Block this person?' : pendingChatAction.action === 'archive' ? 'Archive this conversation?' : 'Restrict this conversation?'}</h2><p>{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'This conversation will be removed from your inbox. Make sure you selected the right person.' : pendingChatAction.action === 'block' ? 'This person will no longer be able to contact you. Continue only if you are sure.' : pendingChatAction.action === 'archive' ? 'The conversation will move out of your main inbox. You can find it in Archive.' : 'This conversation will be moved to Restricted. You can undo this later.'}</p><strong className="safety-confirm-name">{pendingChatAction.name}</strong><div className="safety-confirm-actions"><button onClick={() => setPendingChatAction(null)}>Cancel</button><button className="safety-confirm-proceed" onClick={confirmPendingChatAction}>Yes, continue</button></div></section></div>}
       {chatToast && <div className="chat-action-toast"><CheckCircle2 size={17}/>{chatToast}</div>}
       {incomingCall && <div className="call-incoming-card"><div className="call-incoming-avatar"><Avatar person={{ displayName: incomingCall.callerName }} size="large"/></div><div><strong>{incomingCall.callerName}</strong><span>Incoming {incomingCall.mode === 'video' ? 'video' : 'audio'} call</span><small className="call-ringing-label">Ringing…</small></div><button className="call-answer" onClick={joinIncomingCall}>Answer</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); stopCallTone(); setIncomingCall(null) }}>Decline</button></div>}
       {callState && <div className="call-overlay" onClick={() => {
