@@ -873,3 +873,29 @@
     min-width:0;
   }
 }
+
+
+/* Messenger-style conversation profile panel and responsive call actions */
+.chat-profile-trigger{display:grid;place-items:center;flex:none;padding:0;border:0;background:transparent;border-radius:14px;cursor:pointer}
+.chat-profile-trigger:focus-visible,.chat-person:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.chat-person{cursor:pointer;min-width:0}
+.profile-panel-dismiss{position:fixed;inset:0;z-index:39;border:0;background:rgba(0,0,0,.48)}
+.conversation-profile-panel{position:fixed;z-index:40;left:50%;top:50%;transform:translate(-50%,-50%);width:min(370px,calc(100vw - 28px));max-height:min(82dvh,620px);overflow:auto;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:22px;box-shadow:0 24px 80px rgba(0,0,0,.4);animation:chatMenuIn .16s ease-out}
+.conversation-profile-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:16px 8px 20px}
+.conversation-profile-hero .avatar{width:104px;height:104px;border-radius:50%;font-size:26px;overflow:hidden}
+.conversation-profile-hero h2{margin:13px 0 4px;color:var(--text);font:750 17px Manrope,sans-serif}
+.conversation-profile-hero p{margin:0;color:var(--muted);font-size:11px}
+.conversation-profile-panel>button[role=menuitem]{display:flex;align-items:center;gap:13px;width:100%;min-height:54px;padding:10px 12px;border:0;border-radius:12px;background:transparent;color:var(--text);text-align:left;cursor:pointer}
+.conversation-profile-panel>button[role=menuitem]:hover{background:var(--panel2)}
+.conversation-profile-panel>button[role=menuitem]>svg{width:19px;height:19px;flex:none;color:var(--muted)}
+.conversation-profile-panel>button[role=menuitem]>span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.conversation-profile-panel>button[role=menuitem] strong{font-size:12px}
+.conversation-profile-panel>button[role=menuitem] small{font-size:10px;color:var(--muted)}
+.conversation-profile-panel>button[role=menuitem].danger-action,.conversation-profile-panel>button[role=menuitem].danger-action>svg{color:#ff687c}
+@media(max-width:760px){
+  .chat-header{gap:8px;padding-left:12px;padding-right:12px}
+  .header-actions{gap:4px}
+  .header-actions .invite-link-button,.header-actions .video-call-button,.header-actions .action-divider,.header-actions .chat-more-button{display:none!important}
+  .header-actions .audio-call-button{display:grid!important;order:10;width:38px;height:38px;flex:none}
+  .conversation-profile-panel{top:auto;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(430px,calc(100vw - 20px));max-height:85dvh;border-radius:22px}
+}
