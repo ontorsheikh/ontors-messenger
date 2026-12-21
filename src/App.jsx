@@ -171,6 +171,7 @@ function AuthenticatedApp() {
   const [voiceDuration, setVoiceDuration] = useState(0)
   const [voicePreview, setVoicePreview] = useState(null)
   const [showChatActions, setShowChatActions] = useState(false)
+  const [profilePanelOpen, setProfilePanelOpen] = useState(false)
   const [chatActionBusy, setChatActionBusy] = useState(false)
   const [chatToast, setChatToast] = useState('')
   const [mobileChat, setMobileChat] = useState(false)
@@ -1481,9 +1482,11 @@ function AuthenticatedApp() {
       <main className={`chat-panel ${mobileChat ? 'mobile-visible' : ''}`}>
         <header className="chat-header">
           <button className="mobile-back icon-button" onClick={() => setMobileChat(false)}><ArrowLeft/></button>
-          {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
-          <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active?.group && openGroupMembers()} role={active?.group ? "button" : undefined} tabIndex={active?.group ? 0 : undefined} onKeyDown={e => { if (active?.group && (e.key === "Enter" || e.key === " ")) openGroupMembers() }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? (active.group ? 'Group conversation' : active.online ? '🟢 Active now' : formatLastSeen(active.lastSeenAt)) : 'Select a conversation to start chatting'}</span></div>
-          <div className="header-actions"><button className="icon-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className={`icon-button chat-more-button ${showChatActions ? "is-open" : ""}`} title="Chat options" aria-label="Chat options" aria-expanded={showChatActions} onClick={openChatActions}><MoreHorizontal/></button></div>
+          <button type="button" className="chat-profile-trigger" onClick={() => active && (active.group ? openGroupMembers() : setProfilePanelOpen(true))} aria-label="Open profile">
+            {active ? <Avatar person={active}/> : <div className="avatar blue">O</div>}
+          </button>
+          <div className={`chat-person ${active?.group ? "group-chat-person" : ""}`} onClick={() => active && (active.group ? openGroupMembers() : setProfilePanelOpen(true))} role={active ? "button" : undefined} tabIndex={active ? 0 : undefined} onKeyDown={e => { if (active && (e.key === "Enter" || e.key === " ")) active.group ? openGroupMembers() : setProfilePanelOpen(true) }}><strong>{active?.name || 'Welcome to ONTORS Messenger'}</strong><span>{active ? (active.group ? 'Group conversation' : active.online ? '🟢 Active now' : formatLastSeen(active.lastSeenAt)) : 'Select a conversation to start chatting'}</span></div>
+          <div className="header-actions"><button className="icon-button invite-link-button" title="Create guest invite link" onClick={openInviteManager}><Link2/></button><button className="icon-button audio-call-button" title={active?.group ? 'Group audio call (up to 12)' : 'Personal audio call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('audio')}><PhoneCall/></button><button className="icon-button video-call-button" title={active?.group ? 'Group video call (up to 8)' : 'Personal video call'} disabled={!active || Boolean(callState)} onClick={() => startConversationCall('video')}><Video/></button><span className="action-divider"/><button className={`icon-button chat-more-button ${showChatActions ? "is-open" : ""}`} title="Chat options" aria-label="Chat options" aria-expanded={showChatActions} onClick={openChatActions}><MoreHorizontal/></button></div>
         </header>
         <div className="chat-scroll" ref={chatScrollRef}>
           {active ? <div className="conversation-intro"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.group ? 'A shared space for the team' : active.handle}</p><span className="secure-label"><ShieldCheck size={13}/> Secure account session</span></div> : <div className="empty-search">Your real conversations will appear here.</div>}
@@ -1576,6 +1579,16 @@ function AuthenticatedApp() {
         <div className="composer-hint">Press <kbd>Enter</kbd> to send <span>•</span> <kbd>Shift + Enter</kbd> for a new line</div>
       </main>
 
+      {profilePanelOpen && active && <><button className="profile-panel-dismiss" aria-label="Close profile" onClick={() => setProfilePanelOpen(false)} /><section className="conversation-profile-panel" role="dialog" aria-modal="true" aria-label="Conversation profile">
+        <div className="chat-actions-heading"><span>Profile</span><button type="button" onClick={() => setProfilePanelOpen(false)} aria-label="Close"><X size={16}/></button></div>
+        <div className="conversation-profile-hero"><Avatar person={active} size="large"/><h2>{active.name}</h2><p>{active.handle || (active.group ? 'Group conversation' : active.online ? 'Active now' : formatLastSeen(active.lastSeenAt))}</p></div>
+        <div className="chat-actions-divider"/>
+        <button role="menuitem" disabled={chatActionBusy} onClick={() => { setProfilePanelOpen(false); runChatAction("archive") }}><Archive/><span><strong>{active.archived ? "Unarchive" : "Archive"}</strong><small>{active.archived ? "Move this chat back to Inbox" : "Move this chat out of Inbox"}</small></span></button>
+        <button role="menuitem" disabled={chatActionBusy} onClick={() => { setProfilePanelOpen(false); runChatAction("restrict") }}><Shield/><span><strong>{active.restricted ? "Unrestrict" : "Restrict"}</strong><small>{active.restricted ? "Restore this conversation" : "Keep this chat out of your main Inbox"}</small></span></button>
+        <button role="menuitem" disabled={chatActionBusy} onClick={() => { setProfilePanelOpen(false); runChatAction("secret") }}><LockKeyhole/><span><strong>Secret chat {active.secretEnabled ? "On" : "Off"}</strong><small>{active.secretEnabled ? "Turn off secret mode" : "Turn on disappearing messages"}</small></span></button>
+        {!active.group && <button role="menuitem" disabled={chatActionBusy} onClick={() => { setProfilePanelOpen(false); runChatAction("block") }}><Ban/><span><strong>{active.blocked ? "Unblock" : "Block"}</strong><small>{active.blocked ? "Allow this person to contact you" : "Stop this person from contacting you"}</small></span></button>}
+        <button role="menuitem" className="danger-action" disabled={chatActionBusy} onClick={() => { setProfilePanelOpen(false); runChatAction("delete") }}><Trash2/><span><strong>Delete conversation</strong><small>Remove this conversation from your inbox</small></span></button>
+      </section></>}
       {showChatActions && active && <><button className="chat-menu-dismiss" aria-label="Close chat options" onClick={() => setShowChatActions(false)} /><section className="chat-actions-menu" role="menu" aria-label="Conversation options">
         <div className="chat-actions-heading"><span>Conversation options</span><button onClick={() => setShowChatActions(false)} aria-label="Close"><X size={16}/></button></div>
         <div className="chat-actions-identity"><Avatar person={active}/><span><strong>{active.name}</strong><small>{active.group ? "Group conversation" : "Private conversation"}</small></span></div>
