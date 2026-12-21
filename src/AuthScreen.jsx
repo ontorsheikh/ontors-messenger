@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, MessageCircle, ShieldCheck, UserRound, Smartphone, KeyRound } from "lucide-react";
 import { api } from "./lib/api.js";
+import appLogo from "./assets/ontors-messnger-logo.png";
 import "./AuthScreen.css";
 
 const PASSWORD_ITERATIONS = 310000;
@@ -60,7 +61,7 @@ export default function AuthScreen({ onAuthenticated }) {
   return <main className="auth-screen">
     <div className="auth-glow auth-glow-one" /><div className="auth-glow auth-glow-two" />
     <section className="auth-card">
-      <div className="auth-brand"><div className="auth-logo">O<span /></div><div><strong>ONTORS</strong><span>MESSENGER</span></div></div>
+      <div className="auth-brand"><img className="auth-logo-image" src={appLogo} alt="ONTORS Messenger" /><div><strong>ONTORS</strong><span>MESSENGER</span></div></div>
       <div className="auth-welcome"><span className="auth-eyebrow">YOUR CONVERSATIONS, YOUR SPACE</span>
         <h1>{isRegister ? "Create your account." : isForgot ? "Recover your account." : isReset ? "Choose a new password." : "Welcome back."}</h1>
         <p>{isRegister ? "Join ONTORS Messenger and make every conversation count." : isForgot ? "We’ll email you a secure, one-time reset code." : isReset ? "Enter the code sent to your email and set a new password." : "Sign in to continue your conversations."}</p>
