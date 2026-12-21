@@ -869,9 +869,11 @@ async function handle(request, env) {
     const message = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL").bind(messageId, conversationId).first();
     if (!message) return json({ error: "Message not found." }, 404);
     if (!allowed.has(emoji)) return json({ error: "Unsupported reaction." }, 400);
-    const existing = await env.DB.prepare("SELECT 1 FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?").bind(messageId, user.id, emoji).first();
-    if (existing) await env.DB.prepare("DELETE FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?").bind(messageId, user.id, emoji).run();
-    else await env.DB.prepare("INSERT INTO message_reactions (message_id, user_id, emoji) VALUES (?, ?, ?)").bind(messageId, user.id, emoji).run();
+    const existing = await env.DB.prepare("SELECT 1 FROM message_reactions WHERE message_id = ? AND user_id = ?").bind(messageId, user.id).first();
+    if (existing) await env.DB.prepare("DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?").bind(messageId, user.id).run();
+    if (!existing || !(await env.DB.prepare("SELECT 1 FROM message_reactions WHERE message_id = ? AND user_id = ? AND emoji = ?").bind(messageId, user.id, emoji).first())) {
+      await env.DB.prepare("INSERT INTO message_reactions (message_id, user_id, emoji) VALUES (?, ?, ?)").bind(messageId, user.id, emoji).run();
+    }
     const rows = await env.DB.prepare("SELECT r.emoji, r.user_id, u.display_name FROM message_reactions r JOIN users u ON u.id = r.user_id WHERE r.message_id = ? ORDER BY r.created_at ASC").bind(messageId).all();
     const grouped = new Map();
     for (const row of rows.results || []) { if (!grouped.has(row.emoji)) grouped.set(row.emoji, []); grouped.get(row.emoji).push({ user_id: row.user_id, display_name: row.display_name }); }
