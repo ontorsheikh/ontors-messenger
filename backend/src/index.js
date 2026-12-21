@@ -134,8 +134,8 @@ async function listConversations(userId, env) {
        CASE WHEN c.is_group = 0 THEN COALESCE((SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ? AND ub.blocked_id = (SELECT cm.user_id FROM conversation_members cm WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1)), 0) ELSE 0 END AS is_blocked,
        (SELECT recent.body FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message,
        (SELECT recent.created_at FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message_at,
-       COALESCE(settings.archived_at IS NOT NULL, 0) AS is_archived,
-       COALESCE(settings.restricted_at IS NOT NULL, 0) AS is_restricted,
+       COALESCE(NULLIF(settings.archived_at, '') IS NOT NULL, 0) AS is_archived,
+       COALESCE(NULLIF(settings.restricted_at, '') IS NOT NULL, 0) AS is_restricted,
        COALESCE(settings.secret_enabled, 0) AS secret_enabled,
        (SELECT COUNT(*) FROM messages unread WHERE unread.conversation_id = c.id AND unread.sender_id != ? AND unread.seen_at IS NULL) AS unread_count
      FROM conversations c
