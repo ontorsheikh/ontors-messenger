@@ -947,7 +947,7 @@ function AuthenticatedApp() {
                 typingTimers.set(typingUserId, setTimeout(() => {
                   setRemoteTypers(previous => previous.filter(person => person.userId !== typingUserId))
                   typingTimers.delete(typingUserId)
-                }, 3000))
+                }, 4500))
               } else {
                 setRemoteTypers(previous => previous.filter(person => person.userId !== typingUserId))
                 typingTimers.delete(typingUserId)
@@ -1588,9 +1588,9 @@ function AuthenticatedApp() {
               clearTimeout(localTypingTimerRef.current)
               if (value.trim()) localTypingTimerRef.current = setTimeout(() => {
                 if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: "typing", isTyping: false }))
-              }, 1400)
+              }, 3000)
             }
-          }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
+          }} onBlur={() => { clearTimeout(localTypingTimerRef.current); if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'typing', isTyping: false })) }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
           <div className="composer-actions">
             <button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji" aria-label="Emoji"><Smile/></button>
             <button type="button" title={recordingVoice ? (voicePaused ? "Resume recording" : "Pause recording") : voicePreview ? "Discard preview" : "Record voice message"} className={recordingVoice ? "recording-button" : ""} onClick={toggleVoiceRecording} disabled={!active || sending}><Mic/></button>
