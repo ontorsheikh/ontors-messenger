@@ -286,7 +286,7 @@ function AuthenticatedApp() {
         name: c.title || c.peer_name || 'Direct conversation',
         handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
         avatar: (c.title || c.peer_name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
-        avatarUrl: c.is_group ? null : messageAvatarUrl(c.peer_avatar_url),
+        avatarUrl: c.is_group ? messageAvatarUrl(c.group_avatar_url) : messageAvatarUrl(c.peer_avatar_url),
         color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
         online: false, lastSeenAt: c.peer_last_seen_at || null, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
         unread: c.id === conversations[0]?.id ? 0 : Number(c.unread_count || 0), group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: conversationPreview(c.last_message), messages: [],
