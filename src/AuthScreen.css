@@ -6,4 +6,4 @@
 .auth-forgot-link{align-self:flex-end;border:0;background:none;color:#aab7ff;font:600 10px 'DM Sans',sans-serif;padding:0 2px;cursor:pointer}.auth-forgot-link:hover{color:#fff;text-decoration:underline}.auth-back-link{display:block;margin:13px auto 0;align-self:center}
 
 
-.auth-logo-image{width:48px;height:48px;object-fit:contain;border-radius:0;background:transparent;box-shadow:none;filter:drop-shadow(0 4px 10px rgba(124,140,255,.28));flex:none}
+.auth-logo-image{width:48px;height:48px;object-fit:contain;border-radius:0;background:transparent!important;box-shadow:none!important;filter:none;mix-blend-mode:normal;flex:none}
