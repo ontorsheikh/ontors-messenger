@@ -107,6 +107,7 @@
 .emoji-cell{position:relative;min-width:0}
 .emoji-picker .emoji-choice{width:100%;height:36px;border-radius:8px;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:22px;line-height:1}
 .emoji-picker .emoji-choice:hover{background:var(--panel2);transform:scale(1.08)}
+.emoji-picker .emoji-choice-flag{display:block;width:26px;height:20px;max-width:100%;object-fit:contain;margin:auto;image-rendering:auto}
 .emoji-picker .emoji-favorite{position:absolute;right:0;top:0;width:13px;height:13px;padding:0;border-radius:50%;background:var(--panel);color:var(--muted);font-size:8px;opacity:0;z-index:1}
 .emoji-cell:hover .emoji-favorite,.emoji-favorite.saved{opacity:1}
 .emoji-favorite.saved{color:#f5b942}
