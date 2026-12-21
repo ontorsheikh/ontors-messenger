@@ -413,12 +413,17 @@ function AuthenticatedApp() {
     try {
       const result = await api.sendMessage(current.conversationId || active?.id, body)
       const message = result.message
-      if (message) setChats(previous => previous.map(chat => chat.id === (current.conversationId || active?.id) ? {
-        ...chat, preview: body, messages: [...chat.messages, {
+      if (message) setChats(previous => previous.map(chat => {
+        if (chat.id !== (current.conversationId || active?.id)) return chat
+        // The same persisted message can arrive over WebSocket before the send API resolves.
+        // Merge by database message ID so it is rendered exactly once.
+        const exists = chat.messages.some(item => String(item.id) === String(message.id))
+        if (exists) return { ...chat, preview: body }
+        return { ...chat, preview: body, messages: [...chat.messages, {
           id: message.id, from: 'me', text: body,
           time: new Date(message.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        }]
-      } : chat))
+        }] }
+      }))
     } catch (error) {
       savedCallLogsRef.current.delete(current.callId)
       setChatError('Could not save call history: ' + error.message)
@@ -444,24 +449,35 @@ function AuthenticatedApp() {
       if (!AudioContextClass) return
       const context = new AudioContextClass()
       callToneRef.current.context = context
+      // Soft, musical call signature: warm layered notes instead of harsh electronic beeps.
       const playPulse = () => {
         if (context.state === 'closed') return
         const now = context.currentTime
-        ;[0, incoming ? 0.42 : 0].forEach((offset, index) => {
-          const oscillator = context.createOscillator()
+        const notes = incoming
+          ? [{ at: 0, hz: 523.25 }, { at: 0.13, hz: 659.25 }, { at: 0.26, hz: 783.99 }, { at: 0.55, hz: 659.25 }]
+          : [{ at: 0, hz: 440 }, { at: 0.18, hz: 554.37 }, { at: 0.36, hz: 659.25 }]
+        notes.forEach(({ at, hz }) => {
+          const osc = context.createOscillator()
+          const overtone = context.createOscillator()
           const gain = context.createGain()
-          oscillator.type = 'sine'
-          oscillator.frequency.value = incoming ? (index ? 660 : 520) : 440
-          gain.gain.setValueAtTime(0.0001, now + offset)
-          gain.gain.exponentialRampToValueAtTime(0.075, now + offset + 0.035)
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.22)
-          oscillator.connect(gain); gain.connect(context.destination)
-          oscillator.start(now + offset); oscillator.stop(now + offset + 0.24)
+          const filter = context.createBiquadFilter()
+          osc.type = 'sine'
+          overtone.type = 'triangle'
+          osc.frequency.setValueAtTime(hz, now + at)
+          overtone.frequency.setValueAtTime(hz * 2, now + at)
+          filter.type = 'lowpass'
+          filter.frequency.value = 1800
+          gain.gain.setValueAtTime(0.0001, now + at)
+          gain.gain.linearRampToValueAtTime(0.032, now + at + 0.045)
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.34)
+          osc.connect(filter); overtone.connect(filter); filter.connect(gain); gain.connect(context.destination)
+          osc.start(now + at); overtone.start(now + at)
+          osc.stop(now + at + 0.36); overtone.stop(now + at + 0.36)
         })
       }
       context.resume().catch(() => {})
       playPulse()
-      callToneRef.current.timer = window.setInterval(playPulse, incoming ? 1900 : 2600)
+      callToneRef.current.timer = window.setInterval(playPulse, incoming ? 2600 : 3400)
     } catch { /* Audio feedback is optional; calling must still work. */ }
   }
   useEffect(() => {
