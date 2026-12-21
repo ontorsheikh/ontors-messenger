@@ -669,7 +669,7 @@ function AuthenticatedApp() {
       const body = 'ONTORS_MEDIA:' + JSON.stringify(media)
       const { message: saved } = await api.sendMessage(active.id, body)
       const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
-      setChats(prev => prev.map(c => c.id === active.id ? { ...c, preview: media.kind === 'image' ? '📷 Photo' : media.kind === 'video' ? '🎬 Video' : '🎤 Voice message', time: 'Now', messages: [...c.messages, next] } : c))
+      setChats(prev => prev.map(c => c.id === active.id ? { ...c, preview: media.kind === 'image' ? '📷 Photo' : media.kind === 'video' ? '🎬 Video' : '🎤 Voice message', time: 'Now', messages: c.messages.some(item => item.id === next.id) ? c.messages : [...c.messages, next] } : c))
       return true
     } catch (error) { setChatError(error.message); return false }
     finally { setSending(false) }
