@@ -466,7 +466,7 @@ function AuthenticatedApp() {
   }
   useEffect(() => {
     if (incomingCall && !callState) startCallTone(true)
-    else if (callState && callStatus !== 'connected') startCallTone(false)
+    else if (callState && callStatus !== 'connected' && callRef.current.direction === 'outgoing') startCallTone(false)
     else stopCallTone()
     return () => stopCallTone()
   }, [incomingCall?.callId, callState?.callId, callStatus])
