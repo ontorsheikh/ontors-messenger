@@ -7,3 +7,10 @@
 
 
 .auth-logo-image{width:48px;height:48px;object-fit:contain;border-radius:0;background:transparent!important;box-shadow:none!important;filter:none;mix-blend-mode:normal;flex:none}
+
+
+/* Premium ONTORS wordmark */
+.auth-brand{gap:10px}
+.auth-brand strong{font:850 16px/1 'Manrope',sans-serif;letter-spacing:1.9px;background:linear-gradient(100deg,#5ee7ff 0%,#718aff 52%,#bd8aff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.auth-brand span{font:750 8px/1 'DM Sans',sans-serif;letter-spacing:2.8px;color:#aab7d0;margin-top:5px}
+.auth-logo-image{width:48px;height:48px}
