@@ -679,3 +679,24 @@
 .reaction-details{position:relative;z-index:8;display:flex;flex-direction:column;gap:5px;width:max-content;min-width:145px;max-width:min(260px,calc(100vw - 48px));max-height:180px;overflow-y:auto;margin-top:6px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 8px 26px rgba(0,0,0,.22);font-size:12px;color:var(--text)}
 .reaction-details strong{padding-bottom:5px;border-bottom:1px solid var(--line);font-size:12px}
 .reaction-details span{overflow-wrap:anywhere;color:var(--muted);line-height:1.35}
+
+
+/* Premium call experience */
+.call-incoming-card{min-width:min(440px,calc(100vw - 24px));padding:16px 18px;border-color:#ffffff1c;background:linear-gradient(135deg,#18263d,#101827);box-shadow:0 18px 65px #0008;gap:12px}
+.call-incoming-avatar .avatar{width:48px;height:48px}
+.call-incoming-card div:not(.call-incoming-avatar){display:flex;flex-direction:column;gap:4px;flex:1;min-width:0}
+.call-incoming-card strong{font:800 14px Manrope;color:#f6f8ff}
+.call-incoming-card span{font-size:11px;color:#aab7cc}
+.call-incoming-card .call-ringing-label{font-size:10px;color:#66d9b0;letter-spacing:.5px}
+.call-incoming-card button{border-radius:999px;min-width:76px;padding:11px 16px}
+.call-incoming-card .call-answer{background:#20ad78}
+.call-incoming-card .call-decline{background:#d34c61}
+.call-pending-dot{width:8px;height:8px;border-radius:50%;background:#f3b64d;box-shadow:0 0 0 5px #f3b64d22;animation:callPulse 1.5s infinite}
+@keyframes callPulse{50%{box-shadow:0 0 0 10px #f3b64d08;opacity:.65}}
+.call-duration{display:inline-flex!important;align-items:center;justify-content:center;min-width:100px;margin:13px auto 0!important;padding:7px 14px;border:1px solid #ffffff17;border-radius:999px;background:#ffffff09;color:#dce7fa!important;font:700 13px 'DM Sans';font-variant-numeric:tabular-nums}
+.call-window{text-align:center;background:radial-gradient(ellipse at 50% 0%,#293d60 0%,#121b2b 58%);border-color:#ffffff24}
+.call-window .call-topline{justify-content:center}
+.call-remote-grid{min-height:170px}
+.call-remote-tile{border:1px solid #ffffff18;box-shadow:0 8px 28px #0003}
+.call-controls button{min-width:104px;border-radius:999px;padding:13px 19px;box-shadow:0 5px 18px #0003}
+@media(max-width:560px){.call-incoming-card{min-width:0;display:grid;grid-template-columns:auto 1fr 1fr;gap:9px;padding:13px}.call-incoming-avatar{grid-row:span 2}.call-incoming-card div:not(.call-incoming-avatar){grid-column:2/4}.call-incoming-card button{width:100%;min-width:0;padding:10px 8px}.call-window{width:100%;max-height:94dvh;padding:17px 13px;border-radius:20px}.call-window h2{font-size:20px}.call-remote-grid{grid-template-columns:1fr 1fr;gap:8px}.call-remote-tile,.call-remote-tile video{min-height:125px}.call-controls{gap:7px}.call-controls button{min-width:0;flex:1;padding:12px 8px;font-size:10px}}
