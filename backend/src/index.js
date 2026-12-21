@@ -131,7 +131,7 @@ async function listConversations(userId, env) {
     ? "(SELECT u.last_seen_at FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_last_seen_at,"
     : "NULL AS peer_last_seen_at,";
   return env.DB.prepare(
-    `SELECT c.id, c.title, c.is_group, c.created_at, mine.role AS my_role,
+    `SELECT c.id, c.title, c.is_group, c.profile_photo_key AS group_avatar_url, c.created_at, mine.role AS my_role,
        (SELECT u.display_name FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_name,
        (SELECT u.email FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_email,
        (SELECT u.profile_photo_key FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = c.id AND cm.user_id != ? LIMIT 1) AS peer_avatar_url,
@@ -817,9 +817,28 @@ async function handle(request, env) {
     const conversation = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
     if (!conversation?.is_group) return json({ error: "This is not a group conversation." }, 400);
     const result = await env.DB.prepare("SELECT u.id, u.display_name AS displayName, u.email, u.profile_photo_key AS profilePhotoKey, cm.joined_at AS joinedAt, cm.role FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? ORDER BY CASE WHEN cm.role = 'admin' THEN 0 ELSE 1 END, u.display_name COLLATE NOCASE").bind(conversationId).all();
-    return json({ members: (result.results || []).map(member => ({ ...member, avatarUrl: member.profilePhotoKey ? (member.profilePhotoKey.startsWith("http://") || member.profilePhotoKey.startsWith("https://") ? member.profilePhotoKey : member.profilePhotoKey.startsWith("//") ? `https:${member.profilePhotoKey}` : `/api/media/${encodeURIComponent(member.profilePhotoKey)}`) : null })) });
+    const groupPhoto = await env.DB.prepare("SELECT profile_photo_key FROM conversations WHERE id = ?").bind(conversationId).first();
+    return json({ avatarUrl: groupPhoto?.profile_photo_key || null, members: (result.results || []).map(member => ({ ...member, avatarUrl: member.profilePhotoKey ? (member.profilePhotoKey.startsWith("http://") || member.profilePhotoKey.startsWith("https://") ? member.profilePhotoKey : member.profilePhotoKey.startsWith("//") ? `https:${member.profilePhotoKey}` : `/api/media/${encodeURIComponent(member.profilePhotoKey)}`) : null })) });
   }
 
+  const groupPhotoMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/photo$/i);
+  if (groupPhotoMatch && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = groupPhotoMatch[1];
+    const group = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
+    if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found." }, 404);
+    const membership = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+    if (membership?.role !== "admin") return json({ error: "Only group admins can change the group photo." }, 403);
+    const form = await request.formData();
+    const file = form.get("file");
+    if (!(file instanceof File)) return json({ error: "Choose an image first." }, 400);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) return json({ error: "Use JPG, PNG or WebP up to 5 MB." }, 400);
+    if (!cloudinaryConfigured(env)) return json({ error: "Group photo upload is not configured on the server." }, 503);
+    const uploaded = await uploadToCloudinary(env, file, "ontors-messenger/groups/" + conversationId, "image");
+    await env.DB.prepare("UPDATE conversations SET profile_photo_key = ? WHERE id = ? AND is_group = 1").bind(uploaded.url, conversationId).run();
+    return json({ avatarUrl: uploaded.url });
+  }
   const groupSettingsMatch = url.pathname.match(new RegExp("^/api/conversations/([a-f0-9-]+)$", "i"));
   if (groupSettingsMatch && request.method === "PATCH") {
     const user = await currentUser(request, env);
