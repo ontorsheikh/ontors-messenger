@@ -743,3 +743,18 @@
 
 /* Clear, Messenger-style delivery status and live media upload feedback. */
 .message-delivery-status{display:inline-flex;align-items:center;gap:3px;margin-left:2px;font-size:9px;line-height:1;color:var(--muted);white-space:nowrap}.message-delivery-status svg{color:var(--muted)!important}.message-delivery-status.seen,.message-delivery-status.seen svg{color:var(--accent)!important}.message-delivery-status small{font-size:9px}.media-upload-preview{position:relative;display:block;overflow:hidden;width:min(260px,65vw);min-height:145px;max-height:260px;border-radius:13px;background:var(--panel)}.media-upload-preview>img,.media-upload-preview>video{display:block;width:100%;max-height:260px;min-height:145px;object-fit:cover;opacity:.72}.media-upload-file-icon{display:grid;place-items:center;min-height:145px;color:var(--accent)}.media-upload-overlay{position:absolute;inset:auto 0 0;padding:22px 12px 11px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.82))}.media-upload-overlay strong{display:block;font-size:11px;margin-bottom:8px}.media-upload-track{height:5px;border-radius:9px;background:rgba(255,255,255,.3);overflow:hidden}.media-upload-track i{display:block;height:100%;border-radius:9px;background:#fff;transition:width .15s ease}.media-upload-overlay small{display:block;margin-top:6px;font-size:10px;color:rgba(255,255,255,.9)}
+
+
+/* Messenger-style media upload cancellation and floating reactions */
+.media-upload-cancel{display:inline-flex;align-items:center;justify-content:center;gap:5px;margin-top:8px;padding:5px 10px;border:1px solid rgba(255,255,255,.65);border-radius:999px;background:rgba(20,25,38,.72);color:#fff;font-size:11px;font-weight:750;cursor:pointer}
+.media-upload-cancel:hover{background:#d83e55;border-color:#ff8797}
+.message-content{position:relative}
+.message-reaction-picker{position:absolute;z-index:30;left:50%;bottom:calc(100% + 9px);transform:translateX(-50%);display:flex;align-items:center;gap:5px;padding:7px 9px;margin:0;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.25);animation:reactionPickerIn .16s ease-out}
+.message-reaction-picker button{width:34px;height:34px;font-size:21px;transition:transform .16s ease}
+.message-reaction-picker button:hover{transform:translateY(-5px) scale(1.2)}
+@keyframes reactionPickerIn{from{opacity:0;transform:translate(-50%,7px) scale(.92)}to{opacity:1;transform:translate(-50%,0) scale(1)}}
+.reaction-fly-burst{position:absolute;z-index:25;left:50%;bottom:10px;width:1px;height:1px;pointer-events:none}
+.reaction-fly-burst span{position:absolute;left:0;bottom:0;font-size:21px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.2));animation:reactionFloatUp 1.25s cubic-bezier(.18,.7,.25,1) forwards;animation-delay:calc(var(--fly-index)*24ms)}
+.reaction-fly-burst span:nth-child(3n){--fly-x:-48px}.reaction-fly-burst span:nth-child(3n + 1){--fly-x:0px}.reaction-fly-burst span:nth-child(3n + 2){--fly-x:48px}
+@keyframes reactionFloatUp{0%{opacity:0;transform:translate(-50%,8px) scale(.45)}15%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--fly-x,0px)), -105px) scale(1.2)}}
+@media(max-width:560px){.message-reaction-picker{max-width:calc(100vw - 70px);gap:2px;padding:5px 6px}.message-reaction-picker button{width:31px;height:31px;font-size:19px}}
