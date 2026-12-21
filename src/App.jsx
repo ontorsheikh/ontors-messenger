@@ -959,7 +959,7 @@ function AuthenticatedApp() {
               avatarUrl: incoming.sender_id === user.id ? user.avatarUrl : messageAvatarUrl(incoming.sender_avatar_url),
               text: incoming.body, replyToId: incoming.reply_to_id || null, replyText: incoming.reply_body || null, replySender: incoming.reply_sender_name || null,
               time: new Date(incoming.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              seen: true,
+              seen: incoming.sender_id !== user.id,
             }] }
           }))
         } catch { /* Ignore malformed live events. */ }
