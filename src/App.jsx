@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AuthScreen from './AuthScreen.jsx'
-import appLogo from './assets/ontors-messnger-logo.png'
+import appLogo from './assets/ontors-messenger-logo.png'
 import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
 import {
