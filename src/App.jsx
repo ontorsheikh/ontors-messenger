@@ -575,7 +575,8 @@ function AuthenticatedApp() {
       }
       if (pc.connectionState === 'connected') {
         setCallStatus('connected')
-        setCallState(prev => prev?.callId === current.callId && !prev.startedAt ? { ...prev, startedAt: Date.now() } : prev)
+        if (!current.startedAt) current.startedAt = Date.now()
+        setCallState(prev => prev?.callId === current.callId && !prev.startedAt ? { ...prev, startedAt: current.startedAt } : prev)
       } else if (pc.connectionState === 'connecting') {
         setCallStatus('connecting')
       }
