@@ -694,7 +694,7 @@ function AuthenticatedApp() {
     if (payload.type === 'call-join') {
       if (callRef.current.callId !== payload.callId) return
       clearCallRingTimeout()
-      setCallStatus('connecting')
+      setCallStatus('answered')
       const peerId = payload.fromUserId
       callRef.current.answered = true
       callRef.current.participants.set(peerId, { id: peerId, name: payload.displayName || 'Participant' })
@@ -818,7 +818,7 @@ function AuthenticatedApp() {
         remoteStreams: new Map(),
         recoveryTimers: new Map(),
       }
-      setCallStatus('connecting')
+      setCallStatus('answered')
       setCallState({ callId: invite.callId, mode: invite.mode, participants: [], maximum, startedAt: null })
       setIncomingCall(null)
       clearCallRingTimeout()
