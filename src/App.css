@@ -709,3 +709,14 @@
 .call-history-card strong{font-size:12px;font-weight:800}
 .call-history-card small{font-size:10px;color:#b7c6da}
 .message-row .bubble:has(.call-history-card){padding:6px;background:transparent;border:0;box-shadow:none}
+
+
+/* ONTORS Messenger signature brand */
+.brand-mark{background:transparent!important;box-shadow:none!important;padding:0;display:grid;place-items:center}
+.brand-mark img{width:100%;height:100%;object-fit:contain}
+.inbox-brand-line{gap:9px;margin-bottom:9px;letter-spacing:0}
+.inbox-brand-line img{width:30px;height:30px}
+.inbox-brand-name{display:flex;flex-direction:column;gap:2px;line-height:1}
+.inbox-brand-name strong{font:850 13px/1 'Manrope',sans-serif;letter-spacing:1.65px;background:linear-gradient(100deg,#5ee7ff 0%,#668cff 52%,#b18aff 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.inbox-brand-name small{font:750 7px/1 'DM Sans',sans-serif;letter-spacing:2.7px;color:var(--muted)}
+@media(max-width:760px){.inbox-brand-line img{width:27px;height:27px}.inbox-brand-name strong{font-size:12px}}
