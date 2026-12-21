@@ -776,9 +776,8 @@ async function handle(request, env) {
          LIMIT 1`,
       ).bind(user.id, participantIds.find((id) => id !== user.id)).first();
       if (existing) {
-        await env.DB.prepare(
-          "UPDATE conversation_user_settings SET deleted_at = NULL WHERE conversation_id = ? AND user_id = ?",
-        ).bind(existing.id, user.id).run();
+        // Opening a previously deleted chat must not restore it to the inbox.
+        // The sender's inbox entry is restored only when they send a new message.
         return json({ conversation: { id: existing.id, title: null, isGroup: false, participantIds } });
       }
     }
@@ -1077,6 +1076,11 @@ async function handle(request, env) {
       const blocked = await env.DB.prepare("SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1").bind(peer.user_id,user.id,user.id,peer.user_id).first();
       if (blocked) return json({ error: "This conversation is unavailable because one participant has blocked the other." }, 403);
     }
+    // A user who previously deleted this chat restores only their own inbox entry
+    // when they actually send a new message; the other participant is unaffected.
+    await env.DB.prepare(
+      "UPDATE conversation_user_settings SET deleted_at = NULL WHERE conversation_id = ? AND user_id = ?",
+    ).bind(conversationId, user.id).run();
     const messageId = randomId();
     await env.DB.prepare(
       "INSERT INTO messages (id, conversation_id, sender_id, body, reply_to_id) VALUES (?, ?, ?, ?, ?)",
