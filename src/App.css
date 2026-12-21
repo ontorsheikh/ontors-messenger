@@ -806,3 +806,20 @@
 .auth-loading-wordmark span{font:700 10px Manrope,sans-serif;letter-spacing:3.2px;color:#9eabc4}
 .auth-loading-card small{letter-spacing:.15px}
 @media(max-width:420px){.auth-loading-card{min-width:0;width:min(100%,290px);padding:30px 25px}.auth-loading-logo{width:54px;height:54px}.auth-loading-wordmark strong{font-size:17px}}
+
+
+/* Messenger-style composer Like button and long-press quick reactions */
+.composer-like-wrap{position:relative;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.composer .composer-like-button{width:39px;height:39px;min-width:39px;border-radius:50%;background:var(--accent);color:#fff;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:23px;line-height:1;box-shadow:0 4px 12px rgba(0,0,0,.16);touch-action: manipulation;user-select:none;-webkit-user-select:none}
+.composer .composer-like-button:hover{background:var(--accent);color:#fff;filter:brightness(1.08);transform:scale(1.04)}
+.composer .composer-like-button:active{transform:scale(.94)}
+.composer-quick-reactions{position:absolute;z-index:40;right:0;bottom:calc(100% + 12px);display:flex;align-items:center;gap:3px;padding:6px 7px;border:1px solid var(--line);border-radius:999px;background:var(--panel);box-shadow:0 10px 32px rgba(0,0,0,.25);animation:reactionPickerIn .16s ease-out}
+.composer .composer-quick-reactions button{flex:0 0 34px;width:34px;min-width:34px;height:34px;border-radius:50%;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;font-size:21px;line-height:1}
+.composer .composer-quick-reactions button:hover{background:var(--panel2);transform:scale(1.12)}
+@media(max-width:560px){
+  .composer{gap:5px;padding:6px 7px;margin-left:3%;margin-right:3%}
+  .composer-tools,.composer-actions{gap:1px}
+  .composer .composer-like-button{width:38px;height:38px;min-width:38px;font-size:22px}
+  .composer-quick-reactions{right:-3px;max-width:calc(100vw - 28px);gap:1px;padding:5px}
+  .composer .composer-quick-reactions button{flex-basis:31px;width:31px;min-width:31px;height:32px;font-size:19px}
+}
