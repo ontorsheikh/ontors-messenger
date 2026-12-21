@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { X, Minus, Plus, Check } from 'lucide-react'
 
 export default function ProfilePhotoCropper({ file, onCancel, onSave, busy = false }) {
@@ -25,7 +25,8 @@ export default function ProfilePhotoCropper({ file, onCancel, onSave, busy = fal
 
   const move = (event) => {
     if (!dragRef.current) return
-    const maxX = Math.max(0, (imageWidth - stage) / 2)\n    const maxY = Math.max(0, (imageHeight - stage) / 2)\n    setOffset({ x: Math.max(-maxX, Math.min(maxX, dragRef.current.x + event.clientX - dragRef.current.clientX)), y: Math.max(-maxY, Math.min(maxY, dragRef.current.y + event.clientY - dragRef.current.clientY)) })
+    const maxX = Math.max(0, (imageWidth - stage) / 2)
+    const maxY = Math.max(0, (imageHeight - stage) / 2)\n    setOffset({ x: Math.max(-maxX, Math.min(maxX, dragRef.current.x + event.clientX - dragRef.current.clientX)), y: Math.max(-maxY, Math.min(maxY, dragRef.current.y + event.clientY - dragRef.current.clientY)) })
   }
   const start = (event) => {
     if (busy || saving) return
