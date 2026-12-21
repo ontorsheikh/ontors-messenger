@@ -214,6 +214,9 @@ function AuthenticatedApp() {
   const [reactionPickerId, setReactionPickerId] = useState(null)
   const [reactionDetails, setReactionDetails] = useState(null)
   const [reactionBurst, setReactionBurst] = useState(null)
+  const [quickReactionOpen, setQuickReactionOpen] = useState(false)
+  const quickReactionTimerRef = useRef(null)
+  const quickReactionLongPressRef = useRef(false)
   const uploadAbortRef = useRef(new Map())
   const [callState, setCallState] = useState(null)
   const [incomingCall, setIncomingCall] = useState(null)
@@ -1016,6 +1019,20 @@ function AuthenticatedApp() {
     } catch (error) { setChatError(error.message) }
     finally { setSending(false) }
   }
+  const sendComposerLike = async (emoji = '👍') => {
+    if (!active || sending) return
+    setQuickReactionOpen(false)
+    await sendStoredMessage(emoji)
+  }
+  const handleComposerLikePointerDown = () => {
+    quickReactionLongPressRef.current = false
+    clearTimeout(quickReactionTimerRef.current)
+    quickReactionTimerRef.current = window.setTimeout(() => {
+      quickReactionLongPressRef.current = true
+      setQuickReactionOpen(true)
+    }, 450)
+  }
+  const handleComposerLikePointerEnd = () => clearTimeout(quickReactionTimerRef.current)
   const sendMessage = async (e) => {
     e.preventDefault()
     const text = message.trim()
@@ -1151,6 +1168,7 @@ function AuthenticatedApp() {
     }, 1000)
     return () => window.clearInterval(timer)
   }, [recordingVoice, voicePaused])
+  useEffect(() => () => { clearTimeout(quickReactionTimerRef.current) }, [])
   useEffect(() => () => {
     const recorder = voiceRecorderRef.current
     if (recorder && recorder.state !== 'inactive') recorder.stop()
@@ -1520,7 +1538,16 @@ function AuthenticatedApp() {
               }, 1400)
             }
           }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
-          <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title={recordingVoice ? (voicePaused ? "Resume recording" : "Pause recording") : voicePreview ? "Discard preview" : "Record voice message"} className={recordingVoice ? "recording-button" : ""} onClick={toggleVoiceRecording} disabled={!active || sending}><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
+          <div className="composer-actions">
+            <button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji" aria-label="Emoji"><Smile/></button>
+            <button type="button" title={recordingVoice ? (voicePaused ? "Resume recording" : "Pause recording") : voicePreview ? "Discard preview" : "Record voice message"} className={recordingVoice ? "recording-button" : ""} onClick={toggleVoiceRecording} disabled={!active || sending}><Mic/></button>
+            {message.trim()
+              ? <button className="send-button" type="submit" disabled={!active || sending} title="Send" aria-label="Send"><Send size={17}/></button>
+              : <div className="composer-like-wrap">
+                  {quickReactionOpen && <div className="composer-quick-reactions" role="group" aria-label="Choose a quick reaction">{['❤️','😂','👍','😮','😢','😡'].map(emoji => <button type="button" key={emoji} onClick={() => sendComposerLike(emoji)} aria-label={`Send ${emoji}`}>{emoji}</button>)}</div>}
+                  <button type="button" className="composer-like-button" disabled={!active || sending} title="Like (hold for more reactions)" aria-label="Send Like" onPointerDown={handleComposerLikePointerDown} onPointerUp={handleComposerLikePointerEnd} onPointerLeave={handleComposerLikePointerEnd} onPointerCancel={handleComposerLikePointerEnd} onContextMenu={event => event.preventDefault()} onClick={() => { if (quickReactionLongPressRef.current) { quickReactionLongPressRef.current = false; return } sendComposerLike('👍') }}>👍</button>
+                </div>}
+          </div>
           {showEmoji && <section className="emoji-picker" aria-label="Emoji picker">
             <div className="emoji-picker-top"><strong>Emoji</strong><button type="button" className="emoji-close" onClick={() => setShowEmoji(false)} aria-label="Close emoji picker">×</button></div>
             <input className="emoji-search" value={emojiSearch} onKeyDown={e => { if (e.key === "Enter") e.preventDefault() }} onChange={e => setEmojiSearch(e.target.value)} placeholder="Search emoji or category…" aria-label="Search emoji" />
