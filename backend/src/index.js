@@ -926,7 +926,7 @@ async function handle(request, env) {
     let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const emoji = String(body.emoji || "");
     // Accept emoji sequences from the full picker, including flags, skin tones and joined emoji.
-    const isEmojiReaction = emoji.length > 0 && emoji.length <= 32 && /^[\p{Emoji}\p{Emoji_Component}\uFE0E\uFE0F\u200D\u20E3]+$/u.test(emoji);
+    const isEmojiReaction = emoji.length > 0 && emoji.length <= 64 && !/[\s\u0000-\u001F\u007F]/u.test(emoji);
     const message = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL").bind(messageId, conversationId).first();
     if (!message) return json({ error: "Message not found." }, 404);
     if (!isEmojiReaction) return json({ error: "Unsupported reaction." }, 400);
