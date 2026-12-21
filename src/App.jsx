@@ -1392,7 +1392,7 @@ function AuthenticatedApp() {
 
       <section className={`inbox-panel ${mobileChat ? 'mobile-hidden' : ''}`}>
         <header className="inbox-header">
-          <div className="inbox-brand"><div className="inbox-brand-line"><img src={appLogo} alt="" /><span>ONTORS MESSENGER</span></div><h1>Messages<span className="live-dot" /></h1></div>
+          <div className="inbox-brand"><div className="inbox-brand-line"><img src={appLogo} alt="" /><span className="inbox-brand-name"><strong>ONTORS</strong><small>MESSENGER</small></span></div><h1>Messages<span className="live-dot" /></h1></div>
           <button className="icon-button new-chat" title="New message" onClick={() => setNewChatOpen(true)}><Plus /></button>
         </header>
         <div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search conversations..." /><kbd>⌘ K</kbd></div>
