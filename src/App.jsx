@@ -912,7 +912,6 @@ function AuthenticatedApp() {
 
   const deleteChatFromList = async (chat) => {
     if (!chat?.id || deletingChatId) return
-    if (!window.confirm(`Delete the chat with ${chat.name} from your inbox? This will only delete it for you.`)) return
     setDeletingChatId(chat.id)
     try {
       await api.deleteChat(chat.id)
@@ -921,8 +920,6 @@ function AuthenticatedApp() {
         setActiveId(null)
         setMobileChat(false)
       }
-      setChatToast('Chat deleted from your inbox.')
-      window.setTimeout(() => setChatToast(''), 3000)
     } catch (error) {
       setChatError(error.message)
     } finally {
