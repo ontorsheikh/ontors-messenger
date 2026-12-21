@@ -1,4 +1,3 @@
-PRAGMA foreign_keys = ON;
 
 -- One permanent registry row per unordered pair of users.
 CREATE TABLE IF NOT EXISTS direct_conversation_pairs (
