@@ -575,3 +575,28 @@
 .voice-recording-panel .voice-message-player{flex:1;width:auto;max-width:360px;padding:4px 6px;background:transparent}
 .voice-recording-panel .voice-message-player .voice-player-toggle{width:28px;height:28px}
 @media(max-width:560px){.voice-message-player{gap:6px;padding:6px}.voice-player-toggle{width:29px;height:29px}.voice-player-speed{min-width:30px}}
+
+
+/* Voice recorder: prevent duplicate starts/sends and keep the controls usable on phones. */
+.voice-recording-panel{flex:1 1 100%;flex-wrap:wrap;width:100%;box-sizing:border-box}
+.voice-recording-panel .voice-message-player{flex:1 1 100%;width:100%;max-width:none;min-width:0;order:10}
+.voice-recording-panel .voice-player-track{min-width:0}
+@media(max-width:560px){
+  .composer{flex-wrap:wrap;align-items:center;width:auto;max-width:100%;box-sizing:border-box}
+  .composer .voice-recording-panel{order:-1;flex:1 1 100%;width:100%;margin:0 0 5px;padding:9px;gap:7px}
+  .voice-recording-status{flex:0 0 auto;min-width:66px}
+  .voice-recording-panel .voice-waveform{flex:1 1 55px;min-width:45px}
+  .voice-recording-panel time{flex:0 0 auto}
+  .voice-recording-panel>button{flex:0 0 30px;width:30px;height:30px}
+  .voice-recording-panel .voice-message-player{flex:1 1 100%;width:100%;max-width:none;order:10;padding:5px 2px}
+  .composer-tools,.composer-actions{flex:0 0 auto}
+  .composer>input:not(.media-file-input){flex:1 1 70px;min-width:0}
+}
+@media(max-width:390px){
+  .composer{margin-left:6px;margin-right:6px;padding:5px;gap:2px}
+  .composer-tools button,.composer-actions button{width:28px;height:32px}
+  .voice-recording-panel{gap:5px;padding:7px}
+  .voice-recording-status{min-width:58px;font-size:9px}
+  .voice-recording-panel>button{flex-basis:28px;width:28px;height:28px}
+  .voice-player-speed{min-width:30px}
+}
