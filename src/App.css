@@ -902,3 +902,6 @@
   .header-actions{gap:3px;flex:none}
   .conversation-profile-panel{top:auto;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(430px,calc(100vw - 20px));max-height:85dvh;border-radius:22px}
 }
+
+/* Render country-flag images consistently in both emoji pickers. */
+.message-reaction-all .emoji-choice-flag{display:block;width:24px;height:18px;max-width:100%;object-fit:contain;margin:auto;image-rendering:auto}
