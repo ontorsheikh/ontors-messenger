@@ -8,7 +8,7 @@ import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2, Reply,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck, Play, Pause,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
-  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2
+  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2, Upload
 } from 'lucide-react'
 import './App.css'
 
@@ -1309,8 +1309,9 @@ function AuthenticatedApp() {
     setGroupMembersOpen(true)
     setGroupMembersLoading(true)
     try {
-      const { members = [] } = await api.groupMembers(active.id)
+      const { members = [], avatarUrl } = await api.groupMembers(active.id)
       setGroupMembers(members)
+      if (avatarUrl) setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, avatarUrl } : chat))
     } catch (error) {
       setChatError(error.message)
       setGroupMembersOpen(false)
