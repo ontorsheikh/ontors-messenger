@@ -623,7 +623,7 @@ function AuthenticatedApp() {
   }
   const jumpToMessage = (id) => { if (!id) return; setHighlightedMessageId(id); document.getElementById('message-' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); window.setTimeout(() => setHighlightedMessageId(null), 1800) }
   const sendMediaFile = async (file) => {
-    if (!file || !active || sending) return
+    if (!file || !active || sending) return false
     setSending(true)
     setChatError('')
     try {
@@ -632,7 +632,8 @@ function AuthenticatedApp() {
       const { message: saved } = await api.sendMessage(active.id, body)
       const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
       setChats(prev => prev.map(c => c.id === active.id ? { ...c, preview: media.kind === 'image' ? '📷 Photo' : media.kind === 'video' ? '🎬 Video' : '🎤 Voice message', time: 'Now', messages: [...c.messages, next] } : c))
-    } catch (error) { setChatError(error.message) }
+      return true
+    } catch (error) { setChatError(error.message); return false }
     finally { setSending(false) }
   }
   const clearVoicePreview = () => {
@@ -689,8 +690,8 @@ function AuthenticatedApp() {
   const sendVoicePreview = async () => {
     if (!voicePreview?.file || sending) return
     const file = voicePreview.file
-    await sendMediaFile(file)
-    clearVoicePreview(); setVoiceDuration(0); voiceDurationRef.current = 0
+    const sent = await sendMediaFile(file)
+    if (sent) { clearVoicePreview(); setVoiceDuration(0); voiceDurationRef.current = 0 }
   }
   useEffect(() => {
     if (!recordingVoice || voicePaused) return
