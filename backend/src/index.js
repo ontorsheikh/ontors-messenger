@@ -157,11 +157,37 @@ async function logAuthEvent(request, env, eventType, userId = null, email = null
     // Cloudflare sets CF-Connecting-IP at its edge; do not trust client-supplied X-Forwarded-For.
     const ipAddress = request.headers.get("cf-connecting-ip") || null;
     const userAgent = (request.headers.get("user-agent") || "").slice(0, 512) || null;
+    const cf = request.cf || {};
+    const country = cf.country || null;
+    const city = cf.city || null;
+    const region = cf.region || cf.regionCode || null;
+
+    const ua = userAgent || "";
+    const deviceType = /tablet|ipad/i.test(ua)
+      ? "Tablet"
+      : /mobile|iphone|ipod|android/i.test(ua)
+        ? "Mobile"
+        : ua ? "Desktop" : null;
+
+    let os = null;
+    if (/Windows NT/i.test(ua)) os = "Windows";
+    else if (/Android/i.test(ua)) os = "Android";
+    else if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS";
+    else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS";
+    else if (/Linux/i.test(ua)) os = "Linux";
+
+    let browser = null;
+    if (/Edg\//i.test(ua)) browser = "Edge";
+    else if (/OPR\//i.test(ua)) browser = "Opera";
+    else if (/Firefox\//i.test(ua)) browser = "Firefox";
+    else if (/Chrome\//i.test(ua) && !/Edg\//i.test(ua)) browser = "Chrome";
+    else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = "Safari";
+
     const now = new Date().toISOString();
     await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO auth_login_logs (id, user_id, email, event_type, ip_address, user_agent, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      ).bind(randomId(), userId, email, eventType, ipAddress, userAgent, now),
+        "INSERT INTO auth_login_logs (id, user_id, email, event_type, ip_address, user_agent, country, city, region, device_type, os, browser, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      ).bind(randomId(), userId, email, eventType, ipAddress, userAgent, country, city, region, deviceType, os, browser, now),
       env.DB.prepare("DELETE FROM auth_login_logs WHERE created_at < ?")
         .bind(new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString()),
     ]);
