@@ -60,6 +60,14 @@ const emojiCategories = {
   'Flags': '🇧🇩 🇺🇸 🇬🇧 🇨🇦 🇦🇺 🇳🇿 🇮🇳 🇵🇰 🇳🇵 🇱🇰 🇲🇻 🇸🇦 🇦🇪 🇶🇦 🇰🇼 🇴🇲 🇧🇭 🇹🇷 🇯🇵 🇰🇷 🇨🇳 🇭🇰 🇹🇭 🇸🇬 🇲🇾 🇮🇩 🇵🇭 🇻🇳 🇫🇷 🇩🇪 🇮🇹 🇪🇸 🇵🇹 🇳🇱 🇧🇪 🇨🇭 🇸🇪 🇳🇴 🇩🇰 🇫🇮 🇮🇪 🇺🇦 🇷🇺 🇧🇷 🇦🇷 🇲🇽 🇿🇦 🇪🇬 🇳🇬 🇰🇪 🇬🇭 🇲🇦 🇯🇲 🇨🇺 🇺🇳 🏴‍☠️'
 }
 
+function pickerEmojiContent(emoji) {
+  const points = [...emoji].map(char => char.codePointAt(0))
+  const isCountryFlag = points.length === 2 && points.every(point => point >= 0x1F1E6 && point <= 0x1F1FF)
+  if (!isCountryFlag) return emoji
+  const code = points.map(point => point.toString(16)).join('-')
+  return <img className="emoji-choice-flag" src={`https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/${code}.png`} alt={emoji} draggable="false" />
+}
+
 function emojiOnlyClass(value) {
   const text = String(value || '').trim()
   if (!text || !/^[\s\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}\u20E3]+$/u.test(text)) return ''
@@ -1607,7 +1615,7 @@ function AuthenticatedApp() {
                 : emojiCategory === 'Favorites' ? favoriteEmojis
                 : (emojiCategories[emojiCategory] || '').split(' ')
               ).filter((emoji, index, all) => emoji && all.indexOf(emoji) === index).map(emoji => <div className="emoji-cell" key={emoji}>
-                <button type="button" className="emoji-choice" title={emoji} onClick={() => {setMessage(value => { const nextMessage = value + emoji; requestAnimationFrame(() => { const input = composerInputRef.current; if (input) input.scrollLeft = input.scrollWidth; }); return nextMessage }); setRecentEmojis(previous => {const next = [emoji, ...previous.filter(item => item !== emoji)].slice(0, 32); localStorage.setItem('ontors-recent-emojis', JSON.stringify(next)); return next})}}>{emoji}</button>
+                <button type="button" className="emoji-choice" title={emoji} onClick={() => {setMessage(value => { const nextMessage = value + emoji; requestAnimationFrame(() => { const input = composerInputRef.current; if (input) input.scrollLeft = input.scrollWidth; }); return nextMessage }); setRecentEmojis(previous => {const next = [emoji, ...previous.filter(item => item !== emoji)].slice(0, 32); localStorage.setItem('ontors-recent-emojis', JSON.stringify(next)); return next})}}>{pickerEmojiContent(emoji)}</button>
                 <button type="button" className={favoriteEmojis.includes(emoji) ? 'emoji-favorite saved' : 'emoji-favorite'} title={favoriteEmojis.includes(emoji) ? 'Remove favorite' : 'Add favorite'} onClick={() => setFavoriteEmojis(previous => {const next = previous.includes(emoji) ? previous.filter(item => item !== emoji) : [...previous, emoji]; localStorage.setItem('ontors-favorite-emojis', JSON.stringify(next)); return next})}>★</button>
               </div>)}
               {emojiCategory === 'Favorites' && !favoriteEmojis.length && !emojiSearch && <p className="emoji-empty">Tap ★ on any emoji to save it here.</p>}
