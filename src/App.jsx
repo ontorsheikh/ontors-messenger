@@ -5,7 +5,7 @@ import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
 import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2, Reply,
-  Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck,
+  Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck, Play, Pause,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
   LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2
 } from 'lucide-react'
@@ -98,7 +98,13 @@ function AuthenticatedApp() {
   const videoFileRef = useRef(null)
   const voiceRecorderRef = useRef(null)
   const voiceChunksRef = useRef([])
+  const voiceDiscardRef = useRef(false)
+  const voiceDurationRef = useRef(0)
   const [recordingVoice, setRecordingVoice] = useState(false)
+  const [voicePaused, setVoicePaused] = useState(false)
+  const [voiceDuration, setVoiceDuration] = useState(0)
+  const [voicePreview, setVoicePreview] = useState(null)
+  const voicePreviewRef = useRef(null)
   const [showChatActions, setShowChatActions] = useState(false)
   const [chatActionBusy, setChatActionBusy] = useState(false)
   const [chatToast, setChatToast] = useState('')
@@ -629,36 +635,76 @@ function AuthenticatedApp() {
     } catch (error) { setChatError(error.message) }
     finally { setSending(false) }
   }
+  const clearVoicePreview = () => {
+    setVoicePreview(current => { if (current?.url) URL.revokeObjectURL(current.url); return null })
+  }
+  const cancelVoiceRecording = () => {
+    voiceDiscardRef.current = true
+    const recorder = voiceRecorderRef.current
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+    voiceRecorderRef.current = null
+    setRecordingVoice(false); setVoicePaused(false); setVoiceDuration(0); voiceDurationRef.current = 0
+    voiceChunksRef.current = []
+  }
   const toggleVoiceRecording = async () => {
-    if (recordingVoice && voiceRecorderRef.current) {
-      voiceRecorderRef.current.stop()
-      setRecordingVoice(false)
+    const recorder = voiceRecorderRef.current
+    if (recordingVoice && recorder) {
+      if (recorder.state === 'recording') { recorder.pause(); setVoicePaused(true) }
+      else if (recorder.state === 'paused') { recorder.resume(); setVoicePaused(false) }
       return
     }
+    if (voicePreview) { clearVoicePreview(); return }
     if (!active || sending || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
-      setChatError('Voice recording is not supported in this browser.')
-      return
+      setChatError('Voice recording is not supported in this browser.'); return
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(type => MediaRecorder.isTypeSupported(type))
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
-      voiceRecorderRef.current = recorder
-      voiceChunksRef.current = []
-      recorder.ondataavailable = event => { if (event.data?.size) voiceChunksRef.current.push(event.data) }
-      recorder.onstop = async () => {
+      setChatError(''); voiceDiscardRef.current = false; voiceDurationRef.current = 0; setVoiceDuration(0)
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type))
+      const mediaRecorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
+      voiceRecorderRef.current = mediaRecorder; voiceChunksRef.current = []
+      mediaRecorder.ondataavailable = event => { if (event.data?.size) voiceChunksRef.current.push(event.data) }
+      mediaRecorder.onstop = () => {
         stream.getTracks().forEach(track => track.stop())
-        const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || 'audio/webm' })
-        voiceRecorderRef.current = null
-        if (blob.size) {
-          const extension = blob.type.includes('ogg') ? 'ogg' : 'webm'
-          await sendMediaFile(new File([blob], 'voice-message.' + extension, { type: blob.type }))
-        }
+        if (voiceRecorderRef.current === mediaRecorder) voiceRecorderRef.current = null
+        setRecordingVoice(false); setVoicePaused(false)
+        if (voiceDiscardRef.current) { voiceChunksRef.current = []; return }
+        const blob = new Blob(voiceChunksRef.current, { type: mediaRecorder.mimeType || 'audio/webm' })
+        voiceChunksRef.current = []
+        if (!blob.size) { setChatError('No audio was recorded. Please try again.'); return }
+        const extension = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'mp4' : 'webm'
+        const file = new File([blob], 'voice-message.' + extension, { type: blob.type })
+        const url = URL.createObjectURL(blob)
+        setVoicePreview(old => { if (old?.url) URL.revokeObjectURL(old.url); return { file, url, duration: voiceDurationRef.current } })
       }
-      recorder.start()
-      setRecordingVoice(true)
-    } catch (error) { setChatError(error.name === 'NotAllowedError' ? 'Allow microphone permission to record a voice message.' : 'Could not start recording: ' + error.message) }
+      mediaRecorder.start(250); setRecordingVoice(true)
+    } catch (error) {
+      setChatError(error.name === 'NotAllowedError' ? 'Allow microphone permission to record a voice message.' : 'Could not start recording: ' + error.message)
+    }
   }
+  const finishVoiceRecording = () => {
+    const recorder = voiceRecorderRef.current
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+  }
+  const sendVoicePreview = async () => {
+    if (!voicePreview?.file || sending) return
+    const file = voicePreview.file
+    await sendMediaFile(file)
+    clearVoicePreview(); setVoiceDuration(0); voiceDurationRef.current = 0
+  }
+  useEffect(() => {
+    if (!recordingVoice || voicePaused) return
+    const timer = window.setInterval(() => {
+      voiceDurationRef.current += 1
+      setVoiceDuration(voiceDurationRef.current)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [recordingVoice, voicePaused])
+  useEffect(() => () => {
+    const recorder = voiceRecorderRef.current
+    if (recorder && recorder.state !== 'inactive') recorder.stop()
+    if (voicePreview?.url) URL.revokeObjectURL(voicePreview.url)
+  }, [voicePreview?.url])
   const startConversation = async (person) => {
     try {
       const { conversation } = await api.createConversation([person.id])
@@ -959,6 +1005,21 @@ function AuthenticatedApp() {
           {replyingTo && <div className="reply-composer-preview"><div><strong>{"Replying to " + (replyingTo.from === "me" ? "yourself" : (replyingTo.name || active?.name || "message"))}</strong><span>{replyingTo.deleted ? "This message was deleted" : String(replyingTo.text || "").slice(0, 180)}</span></div><button type="button" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={17}/></button></div>}
           <input ref={imageFileRef} className="media-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => { sendMediaFile(e.target.files?.[0]); e.target.value = '' }} />
           <input ref={videoFileRef} className="media-file-input" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e => { sendMediaFile(e.target.files?.[0]); e.target.value = '' }} />
+          {(recordingVoice || voicePreview) && <div className="voice-recording-panel">
+            <div className="voice-recording-status"><span className={recordingVoice && !voicePaused ? 'voice-live-dot' : 'voice-idle-dot'} />{recordingVoice ? (voicePaused ? 'Paused' : 'Recording') : 'Preview'}</div>
+            <div className="voice-waveform" aria-label="Voice waveform">{Array.from({ length: 30 }, (_, index) => <i key={index} style={{ '--bar-height': `${18 + ((index * 17 + voiceDuration * 7) % 27)}%` }} />)}</div>
+            <time>{String(Math.floor(voiceDuration / 60)).padStart(2, '0')}:{String(voiceDuration % 60).padStart(2, '0')}</time>
+            {recordingVoice ? <>
+              <button type="button" title={voicePaused ? 'Resume' : 'Pause'} onClick={toggleVoiceRecording}>{voicePaused ? <Play size={16}/> : <Pause size={16}/>}</button>
+              <button type="button" title="Finish recording" onClick={finishVoiceRecording}><Check size={17}/></button>
+              <button type="button" title="Discard recording" onClick={cancelVoiceRecording}><Trash2 size={16}/></button>
+            </> : <>
+              <button type="button" title="Play preview" onClick={() => voicePreviewRef.current?.play()}><Play size={16}/></button>
+              <button type="button" title="Discard voice message" onClick={clearVoicePreview}><Trash2 size={16}/></button>
+              <button type="button" className="voice-send-button" title="Send voice message" disabled={sending} onClick={sendVoicePreview}><Send size={16}/></button>
+              <audio ref={voicePreviewRef} src={voicePreview?.url || ''} />
+            </>}
+          </div>}
           <div className="composer-tools"><button type="button" title="Send video" disabled={!active || sending} onClick={() => videoFileRef.current?.click()}><Paperclip/></button><button type="button" title="Send image" disabled={!active || sending} onClick={() => imageFileRef.current?.click()}><Image/></button></div>
           <input value={message} onChange={e => {
             const value = e.target.value
@@ -971,7 +1032,7 @@ function AuthenticatedApp() {
               }, 1400)
             }
           }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
-          <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title={recordingVoice ? "Stop and send voice message" : "Record voice message"} className={recordingVoice ? "recording-button" : ""} onClick={toggleVoiceRecording} disabled={!active || sending}><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
+          <div className="composer-actions"><button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji"><Smile/></button><button type="button" title={recordingVoice ? (voicePaused ? "Resume recording" : "Pause recording") : voicePreview ? "Discard preview" : "Record voice message"} className={recordingVoice ? "recording-button" : ""} onClick={toggleVoiceRecording} disabled={!active || sending}><Mic/></button><button className="send-button" type="submit" disabled={!message.trim() || !active || sending} title="Send"><Send size={17}/></button></div>
           {showEmoji && <section className="emoji-picker" aria-label="Emoji picker">
             <div className="emoji-picker-top"><strong>Emoji</strong><button type="button" className="emoji-close" onClick={() => setShowEmoji(false)} aria-label="Close emoji picker">×</button></div>
             <input className="emoji-search" value={emojiSearch} onKeyDown={e => { if (e.key === "Enter") e.preventDefault() }} onChange={e => setEmojiSearch(e.target.value)} placeholder="Search emoji or category…" aria-label="Search emoji" />
