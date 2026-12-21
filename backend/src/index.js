@@ -115,6 +115,13 @@ async function requireMembership(env, conversationId, userId) {
   ).bind(conversationId, userId).first();
 }
 
+async function isConversationDeletedForUser(env, conversationId, userId) {
+  const settings = await env.DB.prepare(
+    "SELECT deleted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ? LIMIT 1",
+  ).bind(conversationId, userId).first();
+  return Boolean(settings?.deleted_at);
+}
+
 async function listConversations(userId, env) {
   // Older production databases may be missing the last_seen_at migration.
   // Keep chat loading available while the schema is being reconciled.
@@ -877,7 +884,7 @@ async function handle(request, env) {
       headers.set("x-chat-guest-name", guest.display_name);
     } else {
       const user = await currentUser(request, env);
-      if (!user || !await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+      if (!user || !await requireMembership(env, conversationId, user.id) || await isConversationDeletedForUser(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
       headers.set("x-chat-user-id", user.id);
       headers.set("x-chat-user-name", user.display_name || "Someone");
       headers.set("x-chat-avatar-url", user.profile_photo_key || "");
@@ -1011,6 +1018,14 @@ async function handle(request, env) {
     await env.DB.prepare("INSERT OR IGNORE INTO conversation_user_settings (conversation_id,user_id) VALUES (?,?)").bind(conversationId,user.id).run();
     const deletedAt = new Date().toISOString();
     await env.DB.prepare("UPDATE conversation_user_settings SET deleted_at = ?, cleared_at = ? WHERE conversation_id = ? AND user_id = ?").bind(deletedAt, deletedAt, conversationId, user.id).run();
+    // Immediately close this user's existing sockets so deleted chats stop receiving live events.
+    try {
+      await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/close-user", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userId: user.id }),
+      });
+    } catch { /* The persisted delete state still blocks future connections and API access. */ }
     return json({ ok: true });
   }
 
@@ -1019,7 +1034,7 @@ async function handle(request, env) {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
     const conversationId = messagesMatch[1];
-    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    if (!await requireMembership(env, conversationId, user.id) || await isConversationDeletedForUser(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
     const now = new Date().toISOString();
     await env.DB.prepare("DELETE FROM messages WHERE conversation_id = ? AND expires_at IS NOT NULL AND expires_at <= ?").bind(conversationId, now).run();
     const result = await env.DB.prepare(
@@ -1070,7 +1085,7 @@ async function handle(request, env) {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
     const conversationId = messagesMatch[1];
-    if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
+    if (!await requireMembership(env, conversationId, user.id) || await isConversationDeletedForUser(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
     let body;
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
     const messageBody = String(body.body || "").trim();
@@ -1124,6 +1139,16 @@ export class ChatRoom {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === "/broadcast" && request.method === "POST") { this.broadcast(await request.json()); return new Response("ok"); }
+    if (url.pathname === "/close-user" && request.method === "POST") {
+      const body = await request.json();
+      if (typeof body.userId !== "string" || !body.userId) return new Response("Bad request", { status: 400 });
+      for (const socket of this.ctx.getWebSockets()) {
+        try {
+          if (socket.deserializeAttachment()?.userId === body.userId) socket.close(4001, "Conversation deleted");
+        } catch {}
+      }
+      return new Response("ok");
+    }
     if (url.pathname === "/live" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
       const userId = request.headers.get("x-chat-user-id");
       const guestId = request.headers.get("x-chat-guest-id");
