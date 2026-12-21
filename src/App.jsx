@@ -894,7 +894,7 @@ function AuthenticatedApp() {
   return (
     <div className={`app-shell theme-${theme.toLowerCase()}`} style={{ '--accent': currentTheme[2] }}>
       <aside className="rail">
-        <button className="brand-mark" aria-label="ONTORS Messenger"><span>O</span><i /></button>
+        <button className="brand-mark" aria-label="ONTORS Messenger"><img src={appLogo} alt="" /><i /></button>
         <div className="rail-main">
           <button className={tab === 'chats' ? 'rail-btn selected' : 'rail-btn'} onClick={() => setTab('chats')} title="Messages"><MessageCircle /><b /></button>
           <button className={tab === 'people' ? 'rail-btn selected' : 'rail-btn'} onClick={() => setTab('people')} title="People"><Users /></button>
@@ -909,7 +909,7 @@ function AuthenticatedApp() {
 
       <section className={`inbox-panel ${mobileChat ? 'mobile-hidden' : ''}`}>
         <header className="inbox-header">
-          <div><div className="eyebrow">YOUR SPACE</div><h1>Messages<span className="live-dot" /></h1></div>
+          <div className="inbox-brand"><div className="inbox-brand-line"><img src={appLogo} alt="" /><span>ONTORS MESSENGER</span></div><h1>Messages<span className="live-dot" /></h1></div>
           <button className="icon-button new-chat" title="New message" onClick={() => setNewChatOpen(true)}><Plus /></button>
         </header>
         <div className="search-box"><Search size={17}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search conversations..." /><kbd>⌘ K</kbd></div>
@@ -1155,7 +1155,7 @@ function SupportCenter({ user, onClose }) {
   return <div className="support-overlay" onClick={onClose}>
     <section className={isAdmin ? "support-window support-admin-window" : "support-window"} onClick={event => event.stopPropagation()}>
       <header className="support-header">
-        <div className="support-brand-icon"><MessageCircle size={20}/></div>
+        <div className="support-brand-icon"><img src={appLogo} alt="ONTORS Messenger" /></div>
         <div className="support-heading"><strong>{title}</strong><span>{isAdmin ? 'Official customer support dashboard' : 'We are here to help you'}</span></div>
         <button className="icon-button" onClick={onClose} aria-label="Close support"><X/></button>
       </header>
