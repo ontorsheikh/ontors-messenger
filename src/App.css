@@ -797,3 +797,12 @@
   .message-row .bubble.emoji-only{animation:emojiMessagePop .22s cubic-bezier(.2,.8,.2,1) both}
   @keyframes emojiMessagePop{from{opacity:.65;transform:scale(.86)}to{opacity:1;transform:scale(1)}}
 }
+
+.auth-loading-card{gap:18px;min-width:270px;padding:38px 42px}
+.auth-loading-brand{display:flex;align-items:center;justify-content:center;gap:13px}
+.auth-loading-logo{width:62px;height:62px;flex:none;animation:brandFloat 2.4s ease-in-out infinite}
+.auth-loading-wordmark{display:flex;flex-direction:column;gap:3px;text-align:left}
+.auth-loading-wordmark strong{font:800 19px Manrope,sans-serif;letter-spacing:1.7px;line-height:1;color:#f5f7ff}
+.auth-loading-wordmark span{font:700 10px Manrope,sans-serif;letter-spacing:3.2px;color:#9eabc4}
+.auth-loading-card small{letter-spacing:.15px}
+@media(max-width:420px){.auth-loading-card{min-width:0;width:min(100%,290px);padding:30px 25px}.auth-loading-logo{width:54px;height:54px}.auth-loading-wordmark strong{font-size:17px}}
