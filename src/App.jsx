@@ -298,31 +298,51 @@ function AuthenticatedApp() {
   const lastOutgoingMessageId = [...(active?.messages || [])].reverse().find(item => item.from === 'me')?.id
   const chatScrollStateRef = useRef({ activeId: null, messageCount: 0 })
   useEffect(() => {
-    const viewport = chatScrollRef.current
     const messageCount = active?.messages?.length || 0
     const previous = chatScrollStateRef.current
     const conversationChanged = previous.activeId !== activeId
     const messagesAdded = messageCount > previous.messageCount
     chatScrollStateRef.current = { activeId, messageCount }
-    // On reload, history arrives asynchronously and media can change the
-    // scroll height after the first paint. Re-apply bottom position after layout.
-    if (!viewport || (!conversationChanged && !messagesAdded)) return
+
+    // Wait until the initial conversation history has finished loading.
+    // This prevents the page from keeping the browser's restored scroll
+    // position at the beginning of the message list after a reload.
+    if (!activeId || chatLoading || (!conversationChanged && !messagesAdded)) return
+
     let secondFrame = 0
+    let resizeObserver
+    const timers = []
     const scrollToLatest = () => {
       const current = chatScrollRef.current
       if (current) current.scrollTop = current.scrollHeight
     }
+
     const firstFrame = requestAnimationFrame(() => {
       scrollToLatest()
       secondFrame = requestAnimationFrame(scrollToLatest)
     })
-    const settleTimer = window.setTimeout(scrollToLatest, 180)
+
+    // Re-check after fonts, images, voice players and other message content
+    // have completed layout. Observe only briefly so normal user scrolling
+    // is never continuously overridden.
+    ;[0, 120, 350, 700, 1200].forEach(delay => {
+      timers.push(window.setTimeout(scrollToLatest, delay))
+    })
+    const viewport = chatScrollRef.current
+    if (viewport && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(scrollToLatest)
+      resizeObserver.observe(viewport)
+      if (viewport.firstElementChild) resizeObserver.observe(viewport.firstElementChild)
+      timers.push(window.setTimeout(() => resizeObserver?.disconnect(), 1500))
+    }
+
     return () => {
       cancelAnimationFrame(firstFrame)
       cancelAnimationFrame(secondFrame)
-      window.clearTimeout(settleTimer)
+      timers.forEach(timer => window.clearTimeout(timer))
+      resizeObserver?.disconnect()
     }
-  }, [activeId, active?.messages?.length])
+  }, [activeId, active?.messages?.length, chatLoading])
   const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : !c.restricted) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
   const setActive = async (id) => {
     setActiveId(id)
