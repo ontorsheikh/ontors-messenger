@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS direct_conversation_pairs (
 );
 
 -- Keep the oldest direct conversation ID as the canonical ID for each pair.
-CREATE TEMP TABLE _direct_chat_merge_map AS
+CREATE TABLE _direct_chat_merge_map AS
 WITH direct_pairs AS (
   SELECT c.id,
          MIN(cm.user_id) AS user_a,
