@@ -136,13 +136,14 @@ async function listConversations(userId, env) {
        (SELECT recent.created_at FROM (SELECT body, created_at FROM messages WHERE conversation_id = c.id UNION ALL SELECT body, created_at FROM guest_messages WHERE conversation_id = c.id) recent ORDER BY recent.created_at DESC LIMIT 1) AS last_message_at,
        COALESCE(settings.archived_at IS NOT NULL, 0) AS is_archived,
        COALESCE(settings.restricted_at IS NOT NULL, 0) AS is_restricted,
-       COALESCE(settings.secret_enabled, 0) AS secret_enabled
+       COALESCE(settings.secret_enabled, 0) AS secret_enabled,
+       (SELECT COUNT(*) FROM messages unread WHERE unread.conversation_id = c.id AND unread.sender_id != ? AND unread.seen_at IS NULL) AS unread_count
      FROM conversations c
      JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
      LEFT JOIN conversation_user_settings settings ON settings.conversation_id = c.id AND settings.user_id = ?
      WHERE COALESCE(settings.deleted_at, '') = ''
      ORDER BY COALESCE(last_message_at, c.created_at) DESC LIMIT 100`,
-  ).bind(...(hasLastSeenColumn ? Array(10).fill(userId) : Array(9).fill(userId))).all();
+  ).bind(...(hasLastSeenColumn ? Array(11).fill(userId) : Array(10).fill(userId))).all();
 }
 
 async function readBody(request) {
