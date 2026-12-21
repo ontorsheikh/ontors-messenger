@@ -356,24 +356,35 @@ function AuthenticatedApp() {
   const chatScrollStateRef = useRef({ activeId: null, messageCount: 0 })
   useEffect(() => {
     const messageCount = active?.messages?.length || 0
-    // Do not update the remembered scroll state while history is loading.
-    // Otherwise the loaded message count can be recorded before the loading
-    // flag clears, leaving no later effect to move the viewport to the bottom.
     if (!activeId || chatLoading) return
 
     const previous = chatScrollStateRef.current
     const conversationChanged = previous.activeId !== activeId
-    const messagesAdded = messageCount > previous.messageCount
+    const messagesChanged = messageCount !== previous.messageCount
+    const viewOpened = mobileChat
     chatScrollStateRef.current = { activeId, messageCount }
 
-    if (!conversationChanged && !messagesAdded) return
+    // Always position the viewport at the newest message when a conversation
+    // is opened or its history finishes loading, on both mobile and desktop.
+    if (!conversationChanged && !messagesChanged && !viewOpened) return
 
     let secondFrame = 0
     let resizeObserver
     const timers = []
+    let attempts = 0
     const scrollToLatest = () => {
-      const current = chatScrollRef.current
-      if (current) current.scrollTop = current.scrollHeight
+      const viewport = chatScrollRef.current
+      if (!viewport) return
+      viewport.scrollTop = viewport.scrollHeight
+      const stack = viewport.querySelector('.message-stack')
+      const lastMessage = stack?.lastElementChild
+      if (lastMessage) {
+        const viewportRect = viewport.getBoundingClientRect()
+        const messageRect = lastMessage.getBoundingClientRect()
+        if (messageRect.bottom > viewportRect.bottom + 1) {
+          viewport.scrollTop += messageRect.bottom - viewportRect.bottom
+        }
+      }
     }
 
     const firstFrame = requestAnimationFrame(() => {
@@ -381,18 +392,20 @@ function AuthenticatedApp() {
       secondFrame = requestAnimationFrame(scrollToLatest)
     })
 
-    // Re-check after fonts, images, voice players and other message content
-    // have completed layout. Observe only briefly so normal user scrolling
-    // is never continuously overridden.
-    ;[0, 120, 350, 700, 1200].forEach(delay => {
+    ;[0, 80, 180, 350, 650, 1000, 1500].forEach(delay => {
       timers.push(window.setTimeout(scrollToLatest, delay))
     })
+
     const viewport = chatScrollRef.current
-    if (viewport && typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(scrollToLatest)
-      resizeObserver.observe(viewport)
-      if (viewport.firstElementChild) resizeObserver.observe(viewport.firstElementChild)
-      timers.push(window.setTimeout(() => resizeObserver?.disconnect(), 1500))
+    const stack = viewport?.querySelector('.message-stack')
+    if (viewport && stack && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        scrollToLatest()
+        attempts += 1
+        if (attempts >= 12) resizeObserver?.disconnect()
+      })
+      resizeObserver.observe(stack)
+      timers.push(window.setTimeout(() => resizeObserver?.disconnect(), 2200))
     }
 
     return () => {
@@ -401,7 +414,7 @@ function AuthenticatedApp() {
       timers.forEach(timer => window.clearTimeout(timer))
       resizeObserver?.disconnect()
     }
-  }, [activeId, active?.messages?.length, chatLoading])
+  }, [activeId, active?.messages?.length, lastActiveMessageId, chatLoading, mobileChat])
   const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : !c.restricted) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
   const setActive = async (id) => {
     setActiveId(id)
