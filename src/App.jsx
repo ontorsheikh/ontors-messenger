@@ -765,23 +765,42 @@ function AuthenticatedApp() {
     if (recorder && recorder.state !== 'inactive') recorder.stop()
     if (voicePreview?.url) URL.revokeObjectURL(voicePreview.url)
   }, [voicePreview?.url])
+  const startingDirectIdsRef = useRef(new Set())
   const startConversation = async (person) => {
+    // Reuse the existing one-to-one chat instead of creating another record.
+    const existing = chats.find(chat => !chat.group && chat.peerId === person.id)
+    if (existing) {
+      setActiveId(existing.id)
+      setMobileChat(true)
+      setNewChatOpen(false)
+      setNewChatQuery('')
+      setChatError('')
+      return
+    }
+    // Ignore rapid repeated clicks while the first create request is pending.
+    if (startingDirectIdsRef.current.has(person.id)) return
+    startingDirectIdsRef.current.add(person.id)
     try {
       const { conversation } = await api.createConversation([person.id])
       const chat = {
         id: conversation.id, name: person.displayName, handle: person.email,
         avatar: person.displayName.split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
-        avatarUrl: person.avatarUrl || null,
+        avatarUrl: person.avatarUrl || null, peerId: person.id,
         color: 'blue', online: false, time: 'Now', unread: 0, group: false,
         preview: 'Start a conversation', messages: [],
       }
-      setChats(prev => [chat, ...prev.filter(c => c.id !== chat.id)])
+      setChats(prev => {
+        const alreadyExists = prev.find(item => !item.group && item.peerId === person.id)
+        if (alreadyExists) return prev
+        return [chat, ...prev.filter(item => item.id !== chat.id)]
+      })
       setActiveId(chat.id)
       setMobileChat(true)
       setNewChatOpen(false)
       setNewChatQuery('')
       setChatError('')
     } catch (error) { setChatError(error.message) }
+    finally { startingDirectIdsRef.current.delete(person.id) }
   }
 
   const toggleGroupPerson = (person) => {
