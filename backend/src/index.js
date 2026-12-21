@@ -854,6 +854,7 @@ async function handle(request, env) {
       if (!user || !await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
       headers.set("x-chat-user-id", user.id);
       headers.set("x-chat-user-name", user.display_name || "Someone");
+      headers.set("x-chat-avatar-url", user.profile_photo_key || "");
       const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
       if (privacy?.restricted_at) headers.set("x-chat-hide-presence", "1");
     }
