@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, MessageCircle, ShieldCheck, UserRound, Smartphone, KeyRound } from "lucide-react";
 import { api } from "./lib/api.js";
-import appLogo from "./assets/ontors-messnger-logo.png";
+import appLogo from "./assets/ontors-messenger-logo.png";
 import "./AuthScreen.css";
 
 const PASSWORD_ITERATIONS = 310000;
