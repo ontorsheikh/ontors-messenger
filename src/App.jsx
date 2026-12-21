@@ -1558,7 +1558,7 @@ function AuthenticatedApp() {
               
             </div>)}
           </div>
-          {remoteTypers.length > 0 && <div className="typing-indicator" role="status" aria-label={`${remoteTypers.map(person => person.displayName).join(", ")} is typing`}>{remoteTypers.map(person => <div className="typing-person" key={person.userId}><div className="typing-avatar" aria-hidden="true">{person.avatarUrl && <img src={person.avatarUrl} alt="" onError={event => event.currentTarget.remove()}/>}<span>{(person.displayName || "U").charAt(0).toUpperCase()}</span></div><span className="typing-name">{person.displayName}</span></div>)}<div className="typing-dots" aria-hidden="true"><i/><i/><i/></div></div>}
+          {remoteTypers.length > 0 && <div className="typing-indicator" role="status" aria-label={`${remoteTypers.map(person => person.displayName).join(", ")} is typing`}>{remoteTypers.map(person => <div className="typing-person" key={person.userId}><Avatar person={person} size="small" /><span className="typing-name">{person.displayName}</span></div>)}<div className="typing-dots" aria-hidden="true"><i/><i/><i/></div></div>}
           {chatError && <div className="chat-error">{chatError}</div>}
         </div>
         <form className="composer" onSubmit={sendMessage}>
