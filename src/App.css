@@ -927,12 +927,17 @@
 @keyframes mobileReactionPickerIn{from{opacity:0;translate:0 -5px}to{opacity:1;translate:0 0}}
 
 
-/* Messenger-style typing bubble anchored beneath the latest messages. */
-.typing-indicator{align-self:flex-start;display:flex;align-items:flex-end;gap:8px;margin:9px 0 0;min-height:30px;color:var(--muted)}
-.typing-avatar{width:27px;height:27px;flex:none;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--panel2);color:var(--muted);font-size:10px;font-weight:800}
-.typing-indicator .typing-dots{display:flex;align-items:center;gap:4px;min-width:48px;height:30px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line);border-radius:15px 15px 15px 4px;background:var(--panel)}
+/* Messenger-style typing identity row: profile photo, name and animated dots. */
+.typing-indicator{align-self:flex-start;display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:9px 0 0;min-height:30px;max-width:100%;min-width:0;color:var(--muted)}
+.typing-person{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.typing-avatar{position:relative;width:28px;height:28px;flex:none;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);border-radius:50%;background:var(--panel2);color:var(--muted);font-size:10px;font-weight:800}
+.typing-avatar img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
+.typing-avatar span{position:relative}
+.typing-name{max-width:min(180px,35vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);font-size:11px;font-weight:650}
+.typing-indicator .typing-dots{display:flex;align-items:center;gap:4px;flex:none;min-width:44px;height:28px;box-sizing:border-box;padding:0 10px;border:1px solid var(--line);border-radius:14px 14px 14px 4px;background:var(--panel)}
 .typing-indicator .typing-dots i{width:5px;height:5px;border-radius:50%;background:var(--muted);animation:typingBubbleBounce .8s ease-in-out infinite alternate}
 .typing-indicator .typing-dots i:nth-child(2){animation-delay:.18s}
 .typing-indicator .typing-dots i:nth-child(3){animation-delay:.36s}
 @keyframes typingBubbleBounce{to{transform:translateY(-3px);opacity:.45}}
-@media(max-width:560px){.typing-indicator{margin-top:8px}.typing-avatar{width:25px;height:25px}.typing-indicator .typing-dots{height:29px}}
+@media(max-width:560px){.typing-indicator{gap:6px;margin-top:8px}.typing-avatar{width:25px;height:25px}.typing-name{max-width:min(145px,32vw);font-size:10px}.typing-indicator .typing-dots{height:26px;min-width:40px;padding:0 8px}}
+@media(prefers-reduced-motion:reduce){.typing-indicator .typing-dots i{animation:none}}
