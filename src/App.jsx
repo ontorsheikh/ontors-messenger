@@ -130,6 +130,8 @@ function AuthenticatedApp() {
   const voiceChunksRef = useRef([])
   const voiceDiscardRef = useRef(false)
   const voiceDurationRef = useRef(0)
+  const voiceStartLockRef = useRef(false)
+  const voiceSendLockRef = useRef(false)
   const [recordingVoice, setRecordingVoice] = useState(false)
   const [voicePaused, setVoicePaused] = useState(false)
   const [voiceDuration, setVoiceDuration] = useState(0)
@@ -684,9 +686,11 @@ function AuthenticatedApp() {
       return
     }
     if (voicePreview) { clearVoicePreview(); return }
+    if (voiceStartLockRef.current) return
     if (!active || sending || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
       setChatError('Voice recording is not supported in this browser.'); return
     }
+    voiceStartLockRef.current = true
     try {
       setChatError(''); voiceDiscardRef.current = false; voiceDurationRef.current = 0; setVoiceDuration(0)
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
@@ -710,6 +714,8 @@ function AuthenticatedApp() {
       mediaRecorder.start(250); setRecordingVoice(true)
     } catch (error) {
       setChatError(error.name === 'NotAllowedError' ? 'Allow microphone permission to record a voice message.' : 'Could not start recording: ' + error.message)
+    } finally {
+      voiceStartLockRef.current = false
     }
   }
   const finishVoiceRecording = () => {
@@ -717,10 +723,15 @@ function AuthenticatedApp() {
     if (recorder && recorder.state !== 'inactive') recorder.stop()
   }
   const sendVoicePreview = async () => {
-    if (!voicePreview?.file || sending) return
-    const file = voicePreview.file
-    const sent = await sendMediaFile(file)
-    if (sent) { clearVoicePreview(); setVoiceDuration(0); voiceDurationRef.current = 0 }
+    if (!voicePreview?.file || sending || voiceSendLockRef.current) return
+    voiceSendLockRef.current = true
+    try {
+      const file = voicePreview.file
+      const sent = await sendMediaFile(file)
+      if (sent) { clearVoicePreview(); setVoiceDuration(0); voiceDurationRef.current = 0 }
+    } finally {
+      voiceSendLockRef.current = false
+    }
   }
   useEffect(() => {
     if (!recordingVoice || voicePaused) return
