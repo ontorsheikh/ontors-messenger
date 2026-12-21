@@ -700,3 +700,12 @@
 .call-remote-tile{border:1px solid #ffffff18;box-shadow:0 8px 28px #0003}
 .call-controls button{min-width:104px;border-radius:999px;padding:13px 19px;box-shadow:0 5px 18px #0003}
 @media(max-width:560px){.call-incoming-card{min-width:0;display:grid;grid-template-columns:auto 1fr 1fr;gap:9px;padding:13px}.call-incoming-avatar{grid-row:span 2}.call-incoming-card div:not(.call-incoming-avatar){grid-column:2/4}.call-incoming-card button{width:100%;min-width:0;padding:10px 8px}.call-window{width:100%;max-height:94dvh;padding:17px 13px;border-radius:20px}.call-window h2{font-size:20px}.call-remote-grid{grid-template-columns:1fr 1fr;gap:8px}.call-remote-tile,.call-remote-tile video{min-height:125px}.call-controls{gap:7px}.call-controls button{min-width:0;flex:1;padding:12px 8px;font-size:10px}}
+
+
+/* Call history message cards */
+.call-history-card{display:flex;align-items:center;gap:11px;min-width:190px;padding:10px 13px;border:1px solid #ffffff18;border-radius:14px;background:linear-gradient(135deg,#233752,#17263a);color:#f4f7ff}
+.call-history-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:50%;background:#ffffff14;color:#8fe1c0;flex:none}
+.call-history-card>span:last-child{display:flex;flex-direction:column;gap:4px}
+.call-history-card strong{font-size:12px;font-weight:800}
+.call-history-card small{font-size:10px;color:#b7c6da}
+.message-row .bubble:has(.call-history-card){padding:6px;background:transparent;border:0;box-shadow:none}
