@@ -4,3 +4,6 @@
 .auth-field small{font-size:9px;color:#8290a7;font-weight:400}.auth-resend{display:flex;justify-content:space-between;gap:10px;margin-top:12px}.auth-resend button{display:flex;align-items:center;gap:6px;border:0;background:none;color:#aab7ff;font-size:10px;padding:5px 0}.auth-resend button:disabled{opacity:.5}.auth-resend svg{width:13px;height:13px}.auth-success{border:1px solid #42d6a04d;background:#42d6a014;color:#75e0b6;border-radius:9px;padding:10px 12px;font-size:10px;line-height:1.5}
 
 .auth-forgot-link{align-self:flex-end;border:0;background:none;color:#aab7ff;font:600 10px 'DM Sans',sans-serif;padding:0 2px;cursor:pointer}.auth-forgot-link:hover{color:#fff;text-decoration:underline}.auth-back-link{display:block;margin:13px auto 0;align-self:center}
+
+
+.auth-logo-image{width:48px;height:48px;object-fit:cover;border-radius:14px;box-shadow:0 8px 25px #7c8cff45;flex:none}
