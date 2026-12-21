@@ -924,11 +924,12 @@ async function handle(request, env) {
     const [, conversationId, messageId] = reactionMatch;
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
     let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
-    const allowed = new Set(["❤️", "😂", "👍", "😮", "😢", "😡"]);
     const emoji = String(body.emoji || "");
+    // Accept emoji sequences from the full picker, including flags, skin tones and joined emoji.
+    const isEmojiReaction = emoji.length > 0 && emoji.length <= 32 && /^[\p{Emoji}\uFE0F\u200D]+$/u.test(emoji);
     const message = await env.DB.prepare("SELECT id FROM messages WHERE id = ? AND conversation_id = ? AND deleted_at IS NULL").bind(messageId, conversationId).first();
     if (!message) return json({ error: "Message not found." }, 404);
-    if (!allowed.has(emoji)) return json({ error: "Unsupported reaction." }, 400);
+    if (!isEmojiReaction) return json({ error: "Unsupported reaction." }, 400);
     const existing = await env.DB.prepare("SELECT emoji FROM message_reactions WHERE message_id = ? AND user_id = ?").bind(messageId, user.id).first();
     if (existing) await env.DB.prepare("DELETE FROM message_reactions WHERE message_id = ? AND user_id = ?").bind(messageId, user.id).run();
     if (!existing || existing.emoji !== emoji) {
