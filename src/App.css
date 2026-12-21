@@ -758,3 +758,42 @@
 .reaction-fly-burst span:nth-child(3n){--fly-x:-48px}.reaction-fly-burst span:nth-child(3n + 1){--fly-x:0px}.reaction-fly-burst span:nth-child(3n + 2){--fly-x:48px}
 @keyframes reactionFloatUp{0%{opacity:0;transform:translate(-50%,8px) scale(.45)}15%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--fly-x,0px)), -105px) scale(1.2)}}
 @media(max-width:560px){.message-reaction-picker{max-width:calc(100vw - 24px);gap:2px;padding:5px 6px}.message-reaction-picker button{flex-basis:29px;width:29px;min-width:29px;height:29px;min-height:29px;font-size:18px}}
+
+
+/* Premium emoji-only messages: remove the bubble and let emoji take focus. */
+.message-row .bubble.emoji-only{
+  display:block;
+  width:fit-content;
+  max-width:100%;
+  padding:2px 4px;
+  border:0;
+  border-radius:0;
+  background:transparent!important;
+  box-shadow:none!important;
+  color:inherit;
+  font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif;
+  line-height:1.18;
+  overflow-wrap:normal;
+  word-break:normal;
+  letter-spacing:0;
+}
+.message-row .bubble.emoji-count-one{font-size:64px;min-height:1.18em}
+.message-row .bubble.emoji-count-few{font-size:48px}
+.message-row .bubble.emoji-count-many{
+  font-size:39px;
+  max-width:min(330px,calc(100vw - 92px));
+  line-height:1.28;
+  white-space:normal;
+}
+.message-row.outgoing .bubble.emoji-only,
+.message-row.incoming .bubble.emoji-only{background:transparent!important;color:inherit}
+.message-row .bubble.emoji-only + .message-meta{margin-top:3px}
+@media(max-width:560px){
+  .message-row .bubble.emoji-count-one{font-size:58px}
+  .message-row .bubble.emoji-count-few{font-size:43px}
+  .message-row .bubble.emoji-count-many{font-size:35px;max-width:calc(100vw - 76px)}
+}
+@media(prefers-reduced-motion:no-preference){
+  .message-row .bubble.emoji-only{animation:emojiMessagePop .22s cubic-bezier(.2,.8,.2,1) both}
+  @keyframes emojiMessagePop{from{opacity:.65;transform:scale(.86)}to{opacity:1;transform:scale(1)}}
+}
