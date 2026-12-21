@@ -252,7 +252,7 @@ function AuthenticatedApp() {
         avatarUrl: c.is_group ? null : messageAvatarUrl(c.peer_avatar_url),
         color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
         online: false, lastSeenAt: c.peer_last_seen_at || null, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-        unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: c.last_message || 'Start a conversation', messages: [],
+        unread: 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: conversationPreview(c.last_message), messages: [],
       }))
       setChats(mapped)
       setActiveId(mapped[0]?.id || null)
@@ -418,8 +418,8 @@ function AuthenticatedApp() {
         // The same persisted message can arrive over WebSocket before the send API resolves.
         // Merge by database message ID so it is rendered exactly once.
         const exists = chat.messages.some(item => String(item.id) === String(message.id))
-        if (exists) return { ...chat, preview: body }
-        return { ...chat, preview: body, messages: [...chat.messages, {
+        if (exists) return { ...chat, preview: conversationPreview(body) }
+        return { ...chat, preview: conversationPreview(body), messages: [...chat.messages, {
           id: message.id, from: 'me', text: body,
           time: new Date(message.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         }] }
@@ -924,7 +924,7 @@ function AuthenticatedApp() {
           }
           setChats(prev => prev.map(chat => {
             if (chat.id !== active.id || chat.messages.some(item => item.id === incoming.id)) return chat
-            return { ...chat, preview: incoming.body, time: 'Now', messages: [...chat.messages, {
+            return { ...chat, preview: conversationPreview(incoming.body), time: 'Now', messages: [...chat.messages, {
               id: incoming.id, from: incoming.sender_id === user.id ? 'me' : 'them',
               name: incoming.sender_id === user.id ? undefined : incoming.sender_name,
               avatarUrl: incoming.sender_id === user.id ? user.avatarUrl : messageAvatarUrl(incoming.sender_avatar_url),
@@ -1314,7 +1314,7 @@ function AuthenticatedApp() {
           avatar: (name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
           color: existing?.color || ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
           online: existing?.online || false, lastSeenAt: c.peer_last_seen_at || existing?.lastSeenAt || null, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-          unread: existing?.unread || 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: c.last_message || 'Start a conversation',
+          unread: existing?.unread || 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: conversationPreview(c.last_message),
           messages: existing?.messages || [],
         };
       }));
@@ -1696,6 +1696,25 @@ function SupportCenter({ user, onClose }) {
       <footer className="support-footer"><ShieldCheck size={13}/> Private support conversation · ONTORS Messenger</footer>
     </section>
   </div>
+}
+
+function conversationPreview(value) {
+  const body = String(value || '')
+  if (!body.startsWith('ONTORS_CALL:')) return body || 'Start a conversation'
+  try {
+    const call = JSON.parse(body.slice('ONTORS_CALL:'.length))
+    const mode = call.mode === 'video' ? 'Video call' : 'Audio call'
+    const labels = { completed: 'Call ended', declined: 'Call declined', missed: 'Missed call', cancelled: 'Call cancelled' }
+    const status = labels[call.status] || 'Call'
+    if (call.status === 'completed' && Number(call.duration) > 0) {
+      const minutes = Math.floor(call.duration / 60)
+      const seconds = String(call.duration % 60).padStart(2, '0')
+      return `📞 ${mode} · ${minutes}:${seconds}`
+    }
+    return `📞 ${mode} · ${status}`
+  } catch {
+    return '📞 Call'
+  }
 }
 
 function formatLastSeen(value) {
