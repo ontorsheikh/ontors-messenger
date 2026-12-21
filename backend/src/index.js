@@ -762,36 +762,42 @@ async function handle(request, env) {
     ).bind(...participantIds).all();
     if ((found.results || []).length !== participantIds.length) return json({ error: "One or more users were not found." }, 404);
     if (!isGroup && participantIds.length !== 2) return json({ error: "Direct conversations must have exactly two participants." }, 400);
-    // A direct chat is a single shared room for the same two users.
-    // Reuse it even if the current user previously hid it with Delete chat.
     if (!isGroup) {
-      const existing = await env.DB.prepare(
-        `SELECT c.id
-         FROM conversations c
-         JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
-         JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id = ?
-         WHERE c.is_group = 0
-           AND (SELECT COUNT(*) FROM conversation_members all_members WHERE all_members.conversation_id = c.id) = 2
-         ORDER BY c.created_at ASC
-         LIMIT 1`,
-      ).bind(user.id, participantIds.find((id) => id !== user.id)).first();
-      if (existing) {
-        // Opening a previously deleted chat must not restore it to the inbox.
-        // The sender's inbox entry is restored only when they send a new message.
-        return json({ conversation: { id: existing.id, title: null, isGroup: false, participantIds } });
-      }
+      // The pair registry is the database-level source of truth. The conditional
+      // insert and registry claim run in one D1 batch transaction, preventing
+      // simultaneous requests from creating two direct conversations.
+      const peerId = participantIds.find((id) => id !== user.id);
+      const pairKey = [user.id, peerId].sort().join(":");
+      const candidateId = randomId();
+      await env.DB.batch([
+        env.DB.prepare(
+          "INSERT INTO conversations (id, title, is_group, created_by) SELECT ?, NULL, 0, ? WHERE NOT EXISTS (SELECT 1 FROM direct_conversation_pairs WHERE pair_key = ?)",
+        ).bind(candidateId, user.id, pairKey),
+        env.DB.prepare(
+          "INSERT OR IGNORE INTO direct_conversation_pairs (pair_key, conversation_id) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM conversations WHERE id = ?)",
+        ).bind(pairKey, candidateId, candidateId),
+        ...participantIds.map((id) => env.DB.prepare(
+          "INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role) SELECT ?, ?, 'member' WHERE EXISTS (SELECT 1 FROM direct_conversation_pairs WHERE pair_key = ? AND conversation_id = ?)",
+        ).bind(candidateId, id, pairKey, candidateId)),
+      ]);
+      const canonical = await env.DB.prepare(
+        "SELECT conversation_id AS id FROM direct_conversation_pairs WHERE pair_key = ? LIMIT 1",
+      ).bind(pairKey).first();
+      if (!canonical) return json({ error: "Could not open this conversation. Please try again." }, 500);
+      // Opening an existing chat never clears the user's per-device delete state.
+      return json({ conversation: { id: canonical.id, title: null, isGroup: false, participantIds } });
     }
 
     const conversationId = randomId();
     const statements = [
       env.DB.prepare("INSERT INTO conversations (id, title, is_group, created_by) VALUES (?, ?, ?, ?)")
-        .bind(conversationId, title || null, isGroup ? 1 : 0, user.id),
+        .bind(conversationId, title || null, 1, user.id),
       ...participantIds.map((id) => env.DB.prepare(
         "INSERT INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, ?)",
-      ).bind(conversationId, id, isGroup && id === user.id ? "admin" : "member")),
+      ).bind(conversationId, id, id === user.id ? "admin" : "member")),
     ];
     await env.DB.batch(statements);
-    return json({ conversation: { id: conversationId, title: title || null, isGroup, participantIds } }, 201);
+    return json({ conversation: { id: conversationId, title: title || null, isGroup: true, participantIds } }, 201);
   }
 
 
