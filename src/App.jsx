@@ -449,35 +449,63 @@ function AuthenticatedApp() {
       if (!AudioContextClass) return
       const context = new AudioContextClass()
       callToneRef.current.context = context
-      // Soft, musical call signature: warm layered notes instead of harsh electronic beeps.
+
+      // Original ONTORS call signature: bright, playful pluck notes with a soft bell shimmer.
       const playPulse = () => {
         if (context.state === 'closed') return
         const now = context.currentTime
         const notes = incoming
-          ? [{ at: 0, hz: 523.25 }, { at: 0.13, hz: 659.25 }, { at: 0.26, hz: 783.99 }, { at: 0.55, hz: 659.25 }]
-          : [{ at: 0, hz: 440 }, { at: 0.18, hz: 554.37 }, { at: 0.36, hz: 659.25 }]
-        notes.forEach(({ at, hz }) => {
-          const osc = context.createOscillator()
-          const overtone = context.createOscillator()
-          const gain = context.createGain()
+          ? [
+              { at: 0.00, hz: 659.25, length: 0.24 },
+              { at: 0.19, hz: 783.99, length: 0.24 },
+              { at: 0.38, hz: 987.77, length: 0.34 },
+              { at: 0.83, hz: 783.99, length: 0.22 },
+              { at: 1.02, hz: 880.00, length: 0.22 },
+              { at: 1.21, hz: 1046.50, length: 0.38 },
+            ]
+          : [
+              { at: 0.00, hz: 523.25, length: 0.26 },
+              { at: 0.22, hz: 659.25, length: 0.26 },
+              { at: 0.44, hz: 783.99, length: 0.38 },
+              { at: 0.92, hz: 659.25, length: 0.26 },
+              { at: 1.14, hz: 783.99, length: 0.26 },
+            ]
+
+        notes.forEach(({ at, hz, length }) => {
+          const start = now + at
+          const end = start + length
+          const voice = context.createGain()
+          const body = context.createOscillator()
+          const shimmer = context.createOscillator()
           const filter = context.createBiquadFilter()
-          osc.type = 'sine'
-          overtone.type = 'triangle'
-          osc.frequency.setValueAtTime(hz, now + at)
-          overtone.frequency.setValueAtTime(hz * 2, now + at)
+
+          body.type = 'triangle'
+          body.frequency.setValueAtTime(hz, start)
+          shimmer.type = 'sine'
+          shimmer.frequency.setValueAtTime(hz * 2.01, start)
           filter.type = 'lowpass'
-          filter.frequency.value = 1800
-          gain.gain.setValueAtTime(0.0001, now + at)
-          gain.gain.linearRampToValueAtTime(0.032, now + at + 0.045)
-          gain.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.34)
-          osc.connect(filter); overtone.connect(filter); filter.connect(gain); gain.connect(context.destination)
-          osc.start(now + at); overtone.start(now + at)
-          osc.stop(now + at + 0.36); overtone.stop(now + at + 0.36)
+          filter.frequency.setValueAtTime(2600, start)
+          filter.Q.value = 0.65
+
+          voice.gain.setValueAtTime(0.0001, start)
+          voice.gain.exponentialRampToValueAtTime(0.052, start + 0.012)
+          voice.gain.exponentialRampToValueAtTime(0.018, start + 0.075)
+          voice.gain.exponentialRampToValueAtTime(0.0001, end)
+
+          body.connect(filter)
+          shimmer.connect(filter)
+          filter.connect(voice)
+          voice.connect(context.destination)
+          body.start(start)
+          shimmer.start(start)
+          body.stop(end + 0.02)
+          shimmer.stop(end + 0.02)
         })
       }
+
       context.resume().catch(() => {})
       playPulse()
-      callToneRef.current.timer = window.setInterval(playPulse, incoming ? 2600 : 3400)
+      callToneRef.current.timer = window.setInterval(playPulse, incoming ? 3100 : 3500)
     } catch { /* Audio feedback is optional; calling must still work. */ }
   }
   useEffect(() => {
