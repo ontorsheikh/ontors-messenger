@@ -64,6 +64,7 @@ export const api = {
   createConversation: (participantIds, title = "", isGroup = false) => request("/api/conversations", { method: "POST", body: JSON.stringify({ participantIds, title, isGroup }) }),
   groupMembers: (conversationId) => request(`/api/conversations/${conversationId}/members`, { method: "GET" }),
   updateGroup: (conversationId, title) => request(`/api/conversations/${conversationId}`, { method: "PATCH", body: JSON.stringify({ title }) }),
+  uploadGroupPhoto: async (conversationId, file) => { const form = new FormData(); form.append("file", file); const response = await fetch(`${API_BASE}/api/conversations/${conversationId}/photo`, { method: "POST", credentials: "include", body: form }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not upload group photo."); return data; },
   removeGroupMember: (conversationId, userId) => fetch(`${API_BASE}/api/conversations/${conversationId}/members/${userId}`, { method: "DELETE", credentials: "include" }).then(async response => { const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Could not remove member."); return data; }),
   setGroupMemberRole: (conversationId, userId, role) => request(`/api/conversations/${conversationId}/members/${userId}/role`, { method: "PATCH", body: JSON.stringify({ role }) }),
   messages: (conversationId) => request(`/api/conversations/${conversationId}/messages`, { method: "GET" }),
