@@ -658,3 +658,18 @@
 .conversation-delete-spinner{width:13px;height:13px;border:2px solid var(--muted);border-top-color:var(--accent);border-radius:50%;animation:conversation-delete-spin .7s linear infinite}
 @keyframes conversation-delete-spin{to{transform:rotate(360deg)}}
 @media(max-width:760px){.conversation-delete-button{opacity:1;pointer-events:auto;right:7px;width:27px;height:27px;background:var(--panel2)}.conversation-item-wrap .conversation-item{padding-right:39px}}
+
+
+/* Messenger-style hover/tap message controls */
+.message-hover-actions{display:inline-flex;align-items:center;gap:3px;margin-left:3px;opacity:0;visibility:hidden;transform:translateY(2px);transition:opacity .16s ease,transform .16s ease,visibility .16s}
+.message-row:hover .message-hover-actions,.message-row:focus-within .message-hover-actions,.message-row.message-actions-active .message-hover-actions{opacity:1;visibility:visible;transform:translateY(0)}
+.message-react-shortcut{width:27px;height:27px;display:inline-grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
+.message-react-shortcut:hover,.message-react-shortcut:focus-visible{background:var(--panel2);color:var(--accent);outline:none}
+.message-meta{flex-wrap:wrap}
+@media(hover:none),(max-width:760px){
+ .message-hover-actions{opacity:0;visibility:hidden}
+ .message-row.message-actions-active .message-hover-actions,.message-row:focus-within .message-hover-actions{opacity:1;visibility:visible;transform:none}
+ .message-react-shortcut,.message-delete{width:32px;height:32px;border-radius:10px}
+ .message-meta{gap:6px}
+}
+@media(prefers-reduced-motion:reduce){.message-hover-actions,.message-react-shortcut{transition:none}}
