@@ -1704,7 +1704,21 @@ function SupportCenter({ user, onClose }) {
 
 function conversationPreview(value) {
   const body = String(value || '')
-  if (!body.startsWith('ONTORS_CALL:')) return body || 'Start a conversation'
+  if (!body) return 'Start a conversation'
+
+  if (body.startsWith('ONTORS_MEDIA:')) {
+    try {
+      const media = JSON.parse(body.slice('ONTORS_MEDIA:'.length))
+      if (media.kind === 'video') return '🎬 Video'
+      if (media.kind === 'image') return '📷 Photo'
+      if (media.kind === 'audio' || media.kind === 'voice') return '🎤 Voice message'
+      return '📎 Attachment'
+    } catch {
+      return '📎 Attachment'
+    }
+  }
+
+  if (!body.startsWith('ONTORS_CALL:')) return body
   try {
     const call = JSON.parse(body.slice('ONTORS_CALL:'.length))
     const mode = call.mode === 'video' ? 'Video call' : 'Audio call'
