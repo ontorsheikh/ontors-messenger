@@ -304,12 +304,24 @@ function AuthenticatedApp() {
     const conversationChanged = previous.activeId !== activeId
     const messagesAdded = messageCount > previous.messageCount
     chatScrollStateRef.current = { activeId, messageCount }
-    // Keep the user's current reading position when a message is deleted.
+    // On reload, history arrives asynchronously and media can change the
+    // scroll height after the first paint. Re-apply bottom position after layout.
     if (!viewport || (!conversationChanged && !messagesAdded)) return
-    const frame = requestAnimationFrame(() => {
-      viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'auto' })
+    let secondFrame = 0
+    const scrollToLatest = () => {
+      const current = chatScrollRef.current
+      if (current) current.scrollTop = current.scrollHeight
+    }
+    const firstFrame = requestAnimationFrame(() => {
+      scrollToLatest()
+      secondFrame = requestAnimationFrame(scrollToLatest)
     })
-    return () => cancelAnimationFrame(frame)
+    const settleTimer = window.setTimeout(scrollToLatest, 180)
+    return () => {
+      cancelAnimationFrame(firstFrame)
+      cancelAnimationFrame(secondFrame)
+      window.clearTimeout(settleTimer)
+    }
   }, [activeId, active?.messages?.length])
   const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : !c.restricted) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
   const setActive = async (id) => {
