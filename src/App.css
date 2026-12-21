@@ -738,4 +738,4 @@
 .cropper-actions .secondary-button{border:1px solid var(--line);background:var(--panel2);color:var(--text)}
 .cropper-actions .primary-button{border:0;background:var(--accent);color:#fff}
 .cropper-actions button:disabled{opacity:.55;cursor:not-allowed}
-@media(max-width:480px){.profile-cropper{padding:18px 15px;border-radius:20px}.cropper-stage{width:min(260px,calc(100vw - 76px));height:min(260px,calc(100vw - 76px))}.cropper-actions button{flex:1}}
+@media(max-width:480px){.profile-cropper{padding:18px 15px;border-radius:20px}.cropper-actions button{flex:1}}
