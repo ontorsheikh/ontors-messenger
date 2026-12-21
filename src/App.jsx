@@ -171,7 +171,6 @@ function AuthenticatedApp() {
   const [chatLoading, setChatLoading] = useState(false)
   const [chatError, setChatError] = useState('')
   const [sending, setSending] = useState(false)
-  const [uploadingMedia, setUploadingMedia] = useState(null)
   const [remoteTypers, setRemoteTypers] = useState([])
   const socketRef = useRef(null)
   const localTypingTimerRef = useRef(null)
@@ -1025,11 +1024,9 @@ function AuthenticatedApp() {
     const label = mediaType === 'image' ? 'Photo' : mediaType === 'video' ? 'Video' : 'Voice message'
     setSending(true)
     setChatError('')
-    setUploadingMedia({ id: pendingId, name: file.name, progress: 0, label })
     setChats(prev => prev.map(chat => chat.id === conversationId ? { ...chat, preview: `Sending ${label.toLowerCase()}…`, time: 'Now', messages: [...chat.messages, { id: pendingId, from: 'me', text: '', uploading: true, uploadProgress: 0, localUrl, mediaType, uploadLabel: label, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }] } : chat))
     try {
       const media = await api.uploadChatMedia(conversationId, file, progress => {
-        setUploadingMedia(current => current?.id === pendingId ? { ...current, progress } : current)
         setChats(prev => prev.map(chat => chat.id === conversationId ? { ...chat, messages: chat.messages.map(item => item.id === pendingId ? { ...item, uploadProgress: progress } : item) } : chat))
       })
       const body = 'ONTORS_MEDIA:' + JSON.stringify(media)
@@ -1043,7 +1040,6 @@ function AuthenticatedApp() {
       return false
     } finally {
       URL.revokeObjectURL(localUrl)
-      setUploadingMedia(null)
       setSending(false)
     }
   }
