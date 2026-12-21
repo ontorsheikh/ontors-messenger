@@ -660,16 +660,11 @@
 @media(max-width:760px){.conversation-delete-button{opacity:1;pointer-events:auto;right:7px;width:27px;height:27px;background:var(--panel2)}.conversation-item-wrap .conversation-item{padding-right:39px}}
 
 
-/* Messenger-style hover/tap message controls */
-.message-hover-actions{display:inline-flex;align-items:center;gap:3px;margin-left:3px;opacity:0;visibility:hidden;transform:translateY(2px);transition:opacity .16s ease,transform .16s ease,visibility .16s}
-.message-row:hover .message-hover-actions,.message-row:focus-within .message-hover-actions,.message-row.message-actions-active .message-hover-actions{opacity:1;visibility:visible;transform:translateY(0)}
-.message-react-shortcut{width:27px;height:27px;display:inline-grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
+.message-hover-actions{display:inline-flex!important;align-items:center;gap:3px;margin-left:5px;opacity:1!important;visibility:visible!important;transform:none!important;flex:none}
+.message-react-shortcut{width:27px;height:27px;display:inline-grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
 .message-react-shortcut:hover,.message-react-shortcut:focus-visible{background:var(--panel2);color:var(--accent);outline:none}
-.message-meta{flex-wrap:wrap}
-@media(hover:none),(max-width:760px){
- .message-hover-actions{opacity:0;visibility:hidden}
- .message-row.message-actions-active .message-hover-actions,.message-row:focus-within .message-hover-actions{opacity:1;visibility:visible;transform:none}
- .message-react-shortcut,.message-delete{width:32px;height:32px;border-radius:10px}
- .message-meta{gap:6px}
-}
-@media(prefers-reduced-motion:reduce){.message-hover-actions,.message-react-shortcut{transition:none}}
+.message-delete{width:27px;height:27px;display:inline-grid;place-items:center;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
+.message-delete:hover,.message-delete[aria-expanded="true"]{background:var(--panel2);color:var(--text)}
+.message-meta{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+@media(max-width:760px){.message-hover-actions{gap:2px}.message-react-shortcut,.message-delete{width:30px;height:30px;border-radius:9px}.message-meta{gap:5px}}
+
