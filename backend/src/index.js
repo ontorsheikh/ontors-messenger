@@ -296,6 +296,40 @@ async function handleSupportRoutes(request, env, url) {
 
 async function handle(request, env) {
   const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname === "/api/call/ice-servers") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const fallbackIceServers = [
+      { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
+      { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
+    ];
+    if (!env.TURNIX_API_TOKEN) return json({ iceServers: fallbackIceServers, turnAvailable: false, fallback: true });
+    try {
+      const response = await fetch("https://turnix.io/api/v1/credentials/ice", {
+        method: "POST",
+        headers: {
+          "authorization": `Bearer ${env.TURNIX_API_TOKEN}`,
+          "content-type": "application/json",
+          ...(request.headers.get("cf-connecting-ip") ? { "x-turn-client-ip": request.headers.get("cf-connecting-ip") } : {}),
+        },
+        body: JSON.stringify({ ttl: 3600 }),
+      });
+      if (!response.ok) {
+        console.warn("[ONTORS call] TURN credentials unavailable:", response.status);
+        return json({ iceServers: fallbackIceServers, turnAvailable: false, fallback: true });
+      }
+      const data = await response.json();
+      const turnServers = Array.isArray(data.iceServers) ? data.iceServers : [];
+      const iceServers = [...turnServers, ...fallbackIceServers].filter((server, index, list) =>
+        server && server.urls && list.findIndex(item => JSON.stringify(item.urls) === JSON.stringify(server.urls)) === index
+      );
+      const hasTurn = iceServers.some(server => (Array.isArray(server.urls) ? server.urls : [server.urls]).some(value => String(value).startsWith("turn")));
+      return json({ iceServers: hasTurn ? iceServers : fallbackIceServers, turnAvailable: hasTurn, expiresAt: data.expiresAt || null, fallback: !hasTurn });
+    } catch (error) {
+      console.warn("[ONTORS call] TURN credential request failed:", error?.message || "unknown error");
+      return json({ iceServers: fallbackIceServers, turnAvailable: false, fallback: true });
+    }
+  }
   if (url.pathname === "/api/presence/live" && request.method === "GET" && request.headers.get("Upgrade")?.toLowerCase() === "websocket") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
