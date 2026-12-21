@@ -67,6 +67,25 @@ function messageAvatarUrl(value) {
   return `/api/media/${encodeURIComponent(stored)}`
 }
 
+function callMediaErrorMessage(error, action) {
+  if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
+    return `Allow microphone/camera permission to ${action} the call.`
+  }
+  if (error?.name === 'NotFoundError') {
+    return 'No microphone or camera was found on this device.'
+  }
+  if (error?.name === 'NotReadableError') {
+    return 'The microphone or camera is already in use by another application.'
+  }
+  if (error?.name === 'OverconstrainedError') {
+    return 'The requested microphone or camera is unavailable.'
+  }
+  if (error?.name === 'AbortError') {
+    return 'Camera or microphone access was interrupted. Please try again.'
+  }
+  return `Could not ${action} call: ${error?.message || 'Media access is unavailable.'}`
+}
+
 function Avatar({ person, size = 'normal' }) {
   const apiBase = (import.meta.env.PROD ? window.location.origin : (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787')).replace(/\/$/, '')
   const photo = person?.avatarUrl ? (person.avatarUrl.startsWith('http') ? person.avatarUrl : apiBase + person.avatarUrl) : null
@@ -185,7 +204,17 @@ function AuthenticatedApp() {
   const [remoteStreams, setRemoteStreams] = useState([])
   const [callMuted, setCallMuted] = useState(false)
   const [cameraEnabled, setCameraEnabled] = useState(true)
-  const callRef = useRef({ callId: null, mode: null, stream: null, peers: new Map(), participants: new Map() })
+  const callRef = useRef({
+    callId: null,
+    mode: null,
+    stream: null,
+    peers: new Map(),
+    participants: new Map(),
+    pendingCandidates: new Map(),
+    drainingCandidates: new Set(),
+    remoteStreams: new Map(),
+    recoveryTimers: new Map(),
+  })
   const callIceServersRef = useRef([
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
@@ -375,10 +404,62 @@ function AuthenticatedApp() {
     if (notify && current.callId) sendCallEvent({ type: 'call-leave', callId: current.callId })
     current.peers.forEach(pc => { try { pc.close() } catch {} })
     current.peers.clear()
+    current.pendingCandidates.clear()
+    current.drainingCandidates.clear()
+    current.remoteStreams.clear()
+    current.recoveryTimers.forEach(timer => clearTimeout(timer))
+    current.recoveryTimers.clear()
     if (current.stream) current.stream.getTracks().forEach(track => track.stop())
-    callRef.current = { callId: null, mode: null, stream: null, peers: new Map(), participants: new Map() }
+    callRef.current = {
+      callId: null,
+      mode: null,
+      stream: null,
+      peers: new Map(),
+      participants: new Map(),
+      pendingCandidates: new Map(),
+      drainingCandidates: new Set(),
+      remoteStreams: new Map(),
+      recoveryTimers: new Map(),
+    }
     setCallState(null); setIncomingCall(null); setRemoteStreams([])
     setCallMuted(false); setCameraEnabled(true)
+  }
+  const queueCallCandidate = (peerId, candidate) => {
+    const candidates = callRef.current.pendingCandidates.get(peerId) || []
+    candidates.push(candidate)
+    callRef.current.pendingCandidates.set(peerId, candidates)
+  }
+  const drainCallCandidates = async (peerId, pc) => {
+    const current = callRef.current
+    if (current.drainingCandidates.has(peerId)) return
+    current.drainingCandidates.add(peerId)
+    try {
+      while (current.pendingCandidates.has(peerId)) {
+        const candidates = current.pendingCandidates.get(peerId) || []
+        if (!candidates.length) {
+          current.pendingCandidates.delete(peerId)
+          break
+        }
+        const candidate = candidates.shift()
+        await pc.addIceCandidate(candidate)
+        if (!candidates.length) current.pendingCandidates.delete(peerId)
+      }
+    } finally {
+      current.drainingCandidates.delete(peerId)
+    }
+  }
+  const restartCallPeer = async (peerId, pc) => {
+    const current = callRef.current
+    if (!current.callId || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
+    if (user.id.localeCompare(peerId) >= 0) return
+    try {
+      pc.restartIce()
+      const offer = await pc.createOffer({ iceRestart: true })
+      await pc.setLocalDescription(offer)
+      sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { description: pc.localDescription } })
+    } catch (error) {
+      setChatError('Call recovery failed: ' + error.message)
+    }
   }
   const createCallPeer = async (peerId, initiator) => {
     const current = callRef.current
@@ -388,13 +469,38 @@ function AuthenticatedApp() {
     current.stream.getTracks().forEach(track => pc.addTrack(track, current.stream))
     pc.onicecandidate = event => { if (event.candidate) sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { candidate: event.candidate } }) }
     pc.ontrack = event => {
-      const stream = event.streams?.[0]
-      if (stream) setRemoteStreams(prev => prev.some(item => item.userId === peerId) ? prev.map(item => item.userId === peerId ? { ...item, stream } : item) : [...prev, { userId: peerId, name: current.participants.get(peerId)?.name || 'Participant', stream }])
+      let stream = event.streams?.[0]
+      if (!stream) {
+        stream = current.remoteStreams.get(peerId) || new MediaStream()
+        stream.addTrack(event.track)
+      }
+      current.remoteStreams.set(peerId, stream)
+      setRemoteStreams(prev => prev.some(item => item.userId === peerId) ? prev.map(item => item.userId === peerId ? { ...item, stream } : item) : [...prev, { userId: peerId, name: current.participants.get(peerId)?.name || 'Participant', stream }])
     }
     pc.onconnectionstatechange = () => {
-      if (['failed', 'closed', 'disconnected'].includes(pc.connectionState)) {
-        pc.close(); current.peers.delete(peerId)
+      if (pc.connectionState === 'closed') {
+        pc.close()
+        current.peers.delete(peerId)
+        current.remoteStreams.delete(peerId)
+        clearTimeout(current.recoveryTimers.get(peerId))
+        current.recoveryTimers.delete(peerId)
         setRemoteStreams(prev => prev.filter(item => item.userId !== peerId))
+        return
+      }
+      if (pc.connectionState === 'failed') {
+        restartCallPeer(peerId, pc)
+        return
+      }
+      if (pc.connectionState === 'disconnected') {
+        clearTimeout(current.recoveryTimers.get(peerId))
+        const timer = setTimeout(() => {
+          current.recoveryTimers.delete(peerId)
+          if (['disconnected', 'failed'].includes(pc.connectionState)) restartCallPeer(peerId, pc)
+        }, 4000)
+        current.recoveryTimers.set(peerId, timer)
+      } else if (pc.connectionState === 'connected') {
+        clearTimeout(current.recoveryTimers.get(peerId))
+        current.recoveryTimers.delete(peerId)
       }
     }
     if (initiator) {
@@ -441,20 +547,35 @@ function AuthenticatedApp() {
       try {
         if (payload.signal?.description) {
           await pc.setRemoteDescription(payload.signal.description)
+          await drainCallCandidates(payload.fromUserId, pc)
           if (payload.signal.description.type === 'offer') {
             const answer = await pc.createAnswer()
             await pc.setLocalDescription(answer)
             sendCallEvent({ type: 'call-signal', callId: payload.callId, toUserId: payload.fromUserId, signal: { description: pc.localDescription } })
           }
-        } else if (payload.signal?.candidate) await pc.addIceCandidate(payload.signal.candidate)
+        } else if (payload.signal?.candidate) {
+          queueCallCandidate(payload.fromUserId, payload.signal.candidate)
+          if (pc.remoteDescription) await drainCallCandidates(payload.fromUserId, pc)
+        }
       } catch (error) { setChatError('Call connection error: ' + error.message) }
     }
     if (payload.type === 'call-leave' && callRef.current.callId === payload.callId) {
       callRef.current.peers.get(payload.fromUserId)?.close()
       callRef.current.peers.delete(payload.fromUserId)
       callRef.current.participants.delete(payload.fromUserId)
+      callRef.current.pendingCandidates.delete(payload.fromUserId)
+      callRef.current.drainingCandidates.delete(payload.fromUserId)
+      callRef.current.remoteStreams.delete(payload.fromUserId)
+      clearTimeout(callRef.current.recoveryTimers.get(payload.fromUserId))
+      callRef.current.recoveryTimers.delete(payload.fromUserId)
       setRemoteStreams(prev => prev.filter(item => item.userId !== payload.fromUserId))
       setCallState(prev => prev ? { ...prev, participants: [...callRef.current.participants.values()] } : prev)
+      sendCallEvent({
+        type: 'call-join',
+        callId: payload.callId,
+        mode: callRef.current.mode,
+        displayName: user.displayName,
+      })
     }
   }
   const startConversationCall = async mode => {
@@ -465,26 +586,50 @@ function AuthenticatedApp() {
     }
     const maximum = mode === 'video' ? 8 : 12
     try {
+      if (typeof RTCPeerConnection !== 'function') throw new Error('WebRTC is not supported by this browser.')
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera/microphone access requires a secure browser connection.')
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' })
       const callId = crypto.randomUUID()
-      callRef.current = { callId, mode, stream, peers: new Map(), participants: new Map() }
+      callRef.current = {
+        callId,
+        mode,
+        stream,
+        peers: new Map(),
+        participants: new Map(),
+        pendingCandidates: new Map(),
+        drainingCandidates: new Set(),
+        remoteStreams: new Map(),
+        recoveryTimers: new Map(),
+      }
       setCallState({ callId, mode, participants: [] })
       sendCallEvent({ type: 'call-invite', callId, mode, displayName: user.displayName })
       sendCallEvent({ type: 'call-join', callId, mode, displayName: user.displayName })
       setCallState({ callId, mode, participants: [], maximum })
-    } catch (error) { setChatError(error.name === 'NotAllowedError' ? 'Allow microphone/camera permission to start a call.' : 'Could not start call: ' + error.message) }
+    } catch (error) { setChatError(callMediaErrorMessage(error, 'start')) }
   }
   const joinIncomingCall = async () => {
     if (!incomingCall || !active?.id) return
     const invite = incomingCall
     const maximum = invite.mode === 'video' ? 8 : 12
     try {
+      if (typeof RTCPeerConnection !== 'function') throw new Error('WebRTC is not supported by this browser.')
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera/microphone access requires a secure browser connection.')
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: invite.mode === 'video' })
-      callRef.current = { callId: invite.callId, mode: invite.mode, stream, peers: new Map(), participants: new Map() }
+      callRef.current = {
+        callId: invite.callId,
+        mode: invite.mode,
+        stream,
+        peers: new Map(),
+        participants: new Map(),
+        pendingCandidates: new Map(),
+        drainingCandidates: new Set(),
+        remoteStreams: new Map(),
+        recoveryTimers: new Map(),
+      }
       setCallState({ callId: invite.callId, mode: invite.mode, participants: [], maximum })
       setIncomingCall(null)
       sendCallEvent({ type: 'call-join', callId: invite.callId, mode: invite.mode, displayName: user.displayName })
-    } catch (error) { setChatError('Could not join call: ' + error.message); setIncomingCall(null) }
+    } catch (error) { setChatError(callMediaErrorMessage(error, 'join')); setIncomingCall(null) }
   }
 
   useEffect(() => {
@@ -535,6 +680,14 @@ function AuthenticatedApp() {
       currentSocket.onopen = () => {
         reconnectAttempt = 0
         syncMessages()
+        if (callRef.current.callId) {
+          sendCallEvent({
+            type: 'call-join',
+            callId: callRef.current.callId,
+            mode: callRef.current.mode,
+            displayName: user.displayName,
+          })
+        }
         clearHeartbeat()
         heartbeatTimer = setInterval(() => {
           if (currentSocket.readyState !== WebSocket.OPEN) return
@@ -1190,7 +1343,13 @@ function AuthenticatedApp() {
       </section></>}
       {chatToast && <div className="chat-action-toast"><CheckCircle2 size={17}/>{chatToast}</div>}
       {incomingCall && <div className="call-incoming-card"><div><strong>{incomingCall.callerName}</strong><span>Incoming {active?.group ? 'group' : 'personal'} {incomingCall.mode} call</span></div><button onClick={joinIncomingCall}>Join</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); setIncomingCall(null) }}>Decline</button></div>}
-      {callState && <div className="call-overlay"><div className="call-window"><div className="call-topline"><span className="call-live-dot"/> LIVE {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p>{active?.group ? `${callState.participants.length + 1} joined · limit ${callState.maximum}` : 'One-to-one secure call'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} /> : <audio autoPlay ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this conversation open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
+      {callState && <div className="call-overlay" onClick={() => {
+        document.querySelectorAll('.call-remote-tile audio, .call-remote-tile video').forEach(media => {
+          if (media.paused) media.play().catch(error => {
+            if (error.name !== 'NotAllowedError') setChatError('Call playback could not start: ' + error.message)
+          })
+        })
+      }}><div className="call-window"><div className="call-topline"><span className="call-live-dot"/> LIVE {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p>{active?.group ? `${callState.participants.length + 1} joined · limit ${callState.maximum}` : 'One-to-one secure call'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} /> : <audio autoPlay playsInline ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this conversation open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
       {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS & SETTINGS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div>
         {groupMembers.some(member => member.id === user.id && member.role === 'admin') && <button className="group-rename-button" onClick={renameGroup} disabled={groupActionLoading}><Settings size={15}/> Rename group</button>}
