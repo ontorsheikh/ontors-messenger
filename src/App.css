@@ -600,3 +600,23 @@
   .voice-recording-panel>button{flex-basis:28px;width:28px;height:28px}
   .voice-player-speed{min-width:30px}
 }
+
+/* Keep voice playback controls readable inside the sender's accent-colored bubble. */
+.message-row.outgoing .voice-message-player{
+  color:#fff;
+  background:rgba(255,255,255,.16);
+}
+.message-row.outgoing .voice-player-times{
+  color:rgba(255,255,255,.92);
+}
+.message-row.outgoing .voice-player-track input{
+  accent-color:#fff;
+}
+.message-row.outgoing .voice-player-speed{
+  color:#fff;
+  background:rgba(255,255,255,.2);
+}
+.message-row.outgoing .voice-player-toggle{
+  background:rgba(255,255,255,.95);
+  color:var(--accent);
+}
