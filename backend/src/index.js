@@ -1098,7 +1098,7 @@ export class ChatRoom {
       if (!userId && !guestId) return new Response("Unauthorized", { status: 401 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ userId, guestId, guestName, displayName, hidePresence });
+      pair[1].serializeAttachment({ userId, guestId, guestName, displayName, avatarUrl: request.headers.get("x-chat-avatar-url") || null, hidePresence });
       if (!hidePresence) {
         if (userId) { try { await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run(); } catch { /* Last-seen migration may not be applied yet. */ } }
         for (const existing of this.ctx.getWebSockets()) {
@@ -1122,7 +1122,7 @@ export class ChatRoom {
       const attachment = socket.deserializeAttachment();
       if (!attachment?.userId) return; // Guests cannot start or join calls.
       if (payload.type === "typing" && typeof payload.isTyping === "boolean") {
-        this.broadcast({ type: "typing", userId: attachment.userId, displayName: attachment.displayName || "Someone", isTyping: payload.isTyping }, socket);
+        this.broadcast({ type: "typing", userId: attachment.userId, displayName: attachment.displayName || "Someone", avatarUrl: attachment.avatarUrl || null, isTyping: payload.isTyping }, socket);
         return;
       }
       const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
