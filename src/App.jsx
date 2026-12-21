@@ -78,6 +78,36 @@ function Avatar({ person, size = 'normal' }) {
   </div>
 }
 
+
+function VoiceMessagePlayer({ src }) {
+  const audioRef = useRef(null)
+  const [playing, setPlaying] = useState(false)
+  const [current, setCurrent] = useState(0)
+  const [duration, setDuration] = useState(0)
+  const [rate, setRate] = useState(1)
+  const format = value => `${Math.floor((value || 0) / 60).toString().padStart(2, '0')}:${Math.floor((value || 0) % 60).toString().padStart(2, '0')}`
+  const toggle = async () => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (audio.paused) { try { await audio.play() } catch {} }
+    else audio.pause()
+  }
+  const changeRate = () => {
+    const next = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1
+    setRate(next)
+    if (audioRef.current) audioRef.current.playbackRate = next
+  }
+  return <div className="voice-message-player">
+    <audio ref={audioRef} src={src} preload="metadata" onLoadedMetadata={event => setDuration(event.currentTarget.duration || 0)} onTimeUpdate={event => setCurrent(event.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); setCurrent(0) }} />
+    <button type="button" className="voice-player-toggle" onClick={toggle} aria-label={playing ? 'Pause voice message' : 'Play voice message'}>{playing ? <Pause size={16}/> : <Play size={16}/>}</button>
+    <div className="voice-player-track">
+      <input aria-label="Seek voice message" type="range" min="0" max={duration || 0} step="0.1" value={Math.min(current, duration || 0)} onChange={event => { const value = Number(event.target.value); if (audioRef.current) audioRef.current.currentTime = value; setCurrent(value) }} />
+      <div className="voice-player-times"><span>{format(current)}</span><span>{format(duration)}</span></div>
+    </div>
+    <button type="button" className="voice-player-speed" onClick={changeRate} title="Playback speed">{rate}x</button>
+  </div>
+}
+
 function AuthenticatedApp() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -104,7 +134,6 @@ function AuthenticatedApp() {
   const [voicePaused, setVoicePaused] = useState(false)
   const [voiceDuration, setVoiceDuration] = useState(0)
   const [voicePreview, setVoicePreview] = useState(null)
-  const voicePreviewRef = useRef(null)
   const [showChatActions, setShowChatActions] = useState(false)
   const [chatActionBusy, setChatActionBusy] = useState(false)
   const [chatToast, setChatToast] = useState('')
@@ -983,7 +1012,7 @@ function AuthenticatedApp() {
           {remoteTypers.length > 0 && <div className="typing-indicator"><strong>{remoteTypers.length === 1 ? remoteTypers[0].displayName : remoteTypers.length === 2 ? remoteTypers.map(person => person.displayName).join(' and ') : `${remoteTypers[0].displayName} and ${remoteTypers.length - 1} others`}</strong> {remoteTypers.length === 1 ? 'is' : 'are'} typing <span>•••</span></div>}
           <div className="message-stack">
             {(active?.messages || []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > clockNow).map((m, i) => <div key={m.id || i} id={'message-' + m.id} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'} ${highlightedMessageId === m.id ? 'message-highlighted' : ''}`} onContextMenu={e => { e.preventDefault(); setDeleteMenuId(m.id) }} onTouchStart={() => { window.clearTimeout(window.__ontorsLongPress); window.__ontorsLongPress = window.setTimeout(() => setDeleteMenuId(m.id), 550) }} onTouchEnd={() => window.clearTimeout(window.__ontorsLongPress)} onTouchMove={() => window.clearTimeout(window.__ontorsLongPress)}>
-              {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}<div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}{m.replyToId && <button type="button" className="message-reply-quote" onClick={() => jumpToMessage(m.replyToId)}><strong>{m.replySender || 'Reply'}</strong><span>{m.replyText || 'Original message unavailable'}</span></button>}{editingMessageId === m.id ? <div className="message-edit-box"><textarea value={editingMessageText} maxLength={5000} onChange={e => setEditingMessageText(e.target.value)} aria-label="Edit message" /><div><button type="button" onClick={() => { setEditingMessageId(null); setEditingMessageText('') }}>Cancel</button><button type="button" disabled={!editingMessageText.trim()} onClick={() => saveEditedMessage(m)}>Save</button></div></div> : <div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (m.deleted) return 'This message was deleted'; if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <audio className="chat-media-audio" src={media.url} controls preload="metadata" /> } catch { return 'Media unavailable'; } })()}</div>}
+              {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}<div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}{m.replyToId && <button type="button" className="message-reply-quote" onClick={() => jumpToMessage(m.replyToId)}><strong>{m.replySender || 'Reply'}</strong><span>{m.replyText || 'Original message unavailable'}</span></button>}{editingMessageId === m.id ? <div className="message-edit-box"><textarea value={editingMessageText} maxLength={5000} onChange={e => setEditingMessageText(e.target.value)} aria-label="Edit message" /><div><button type="button" onClick={() => { setEditingMessageId(null); setEditingMessageText('') }}>Cancel</button><button type="button" disabled={!editingMessageText.trim()} onClick={() => saveEditedMessage(m)}>Save</button></div></div> : <div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (m.deleted) return 'This message was deleted'; if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <VoiceMessagePlayer src={media.url} /> } catch { return 'Media unavailable'; } })()}</div>}
                 {m.edited && <span className="message-edited-label">Edited</span>}
                 {!!m.reactions?.length && <div className="message-reactions">{m.reactions.map(reaction => <button type="button" key={reaction.emoji} className={reaction.reacted ? 'message-reaction active' : 'message-reaction'} onClick={() => reactToMessage(m, reaction.emoji)} title={reaction.users?.map(person => person.display_name).join(', ')}>{reaction.emoji} <span>{reaction.count}</span></button>)}</div>}
                 {reactionPickerId === m.id && <div className="message-reaction-picker">{['❤️','😂','👍','😮','😢','😡'].map(emoji => <button type="button" key={emoji} onClick={() => reactToMessage(m, emoji)}>{emoji}</button>)}</div>}<div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}{m.from === 'me' && m.id === lastOutgoingMessageId && m.seen && m.seenByAvatarUrl && <img className="seen-avatar" src={m.seenByAvatarUrl} alt="Seen" title="Seen" />}{!m.deleted && <div className="message-menu-wrap">
@@ -1015,10 +1044,10 @@ function AuthenticatedApp() {
               <button type="button" title="Finish recording" onClick={finishVoiceRecording}><Check size={17}/></button>
               <button type="button" title="Discard recording" onClick={cancelVoiceRecording}><Trash2 size={16}/></button>
             </> : <>
-              <button type="button" title="Play preview" onClick={() => voicePreviewRef.current?.play()}><Play size={16}/></button>
+              
               <button type="button" title="Discard voice message" onClick={clearVoicePreview}><Trash2 size={16}/></button>
               <button type="button" className="voice-send-button" title="Send voice message" disabled={sending} onClick={sendVoicePreview}><Send size={16}/></button>
-              <audio ref={voicePreviewRef} src={voicePreview?.url || ''} />
+              <VoiceMessagePlayer src={voicePreview?.url || ''} />
             </>}
           </div>}
           <div className="composer-tools"><button type="button" title="Send video" disabled={!active || sending} onClick={() => videoFileRef.current?.click()}><Paperclip/></button><button type="button" title="Send image" disabled={!active || sending} onClick={() => imageFileRef.current?.click()}><Image/></button></div>
