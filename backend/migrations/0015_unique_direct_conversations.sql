@@ -58,6 +58,7 @@ SELECT ac.canonical_id, s.user_id, MAX(s.archived_at), MAX(s.restricted_at),
        MAX(s.deleted_at), MAX(s.secret_enabled), MAX(s.cleared_at)
 FROM all_conversations ac
 JOIN conversation_user_settings s ON s.conversation_id = ac.source_id
+WHERE 1
 GROUP BY ac.canonical_id, s.user_id
 ON CONFLICT(conversation_id, user_id) DO UPDATE SET
   archived_at = MAX(COALESCE(conversation_user_settings.archived_at, ''), COALESCE(excluded.archived_at, '')),
