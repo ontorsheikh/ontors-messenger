@@ -526,7 +526,7 @@ function AuthenticatedApp() {
   }
   useEffect(() => {
     if (incomingCall && !callState) startCallTone(true)
-    else if (callState && callStatus !== 'connected' && callRef.current.direction === 'outgoing') startCallTone(false)
+    else if (callState && callStatus === 'ringing' && callRef.current.direction === 'outgoing') startCallTone(false)
     else stopCallTone()
     return () => stopCallTone()
   }, [incomingCall?.callId, callState?.callId, callStatus])
@@ -599,6 +599,10 @@ function AuthenticatedApp() {
     if (!current.callId || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
     if (user.id.localeCompare(peerId) >= 0) return
     try {
+      const freshIce = await api.callIceServers().catch(() => null)
+      if (Array.isArray(freshIce?.iceServers) && freshIce.iceServers.length) {
+        pc.setConfiguration({ ...pc.getConfiguration(), iceServers: freshIce.iceServers })
+      }
       pc.restartIce()
       const offer = await pc.createOffer({ iceRestart: true })
       await pc.setLocalDescription(offer)
@@ -610,7 +614,7 @@ function AuthenticatedApp() {
   const createCallPeer = async (peerId, initiator) => {
     const current = callRef.current
     if (!current.stream || current.peers.has(peerId)) return
-    const pc = new RTCPeerConnection({ iceServers: callIceServersRef.current, iceCandidatePoolSize: 10 })
+    const pc = new RTCPeerConnection({ iceServers: current.iceServers || callIceServersRef.current, iceCandidatePoolSize: 10 })
     current.peers.set(peerId, pc)
     current.stream.getTracks().forEach(track => pc.addTrack(track, current.stream))
     pc.onicecandidate = event => { if (event.candidate) sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { candidate: event.candidate } }) }
@@ -638,7 +642,9 @@ function AuthenticatedApp() {
         if (!current.startedAt) current.startedAt = Date.now()
         setCallState(prev => prev?.callId === current.callId && !prev.startedAt ? { ...prev, startedAt: current.startedAt } : prev)
       } else if (pc.connectionState === 'connecting') {
-        setCallStatus('connecting')
+        setCallStatus(current.answered ? 'answered' : 'connecting')
+      } else if (pc.connectionState === 'failed') {
+        setCallStatus('failed')
       }
       if (pc.connectionState === 'failed') {
         restartCallPeer(peerId, pc)
@@ -690,6 +696,7 @@ function AuthenticatedApp() {
       clearCallRingTimeout()
       setCallStatus('connecting')
       const peerId = payload.fromUserId
+      callRef.current.answered = true
       callRef.current.participants.set(peerId, { id: peerId, name: payload.displayName || 'Participant' })
       sendCallEvent({ type: 'call-peer', callId: payload.callId, toUserId: peerId, displayName: user.displayName })
       if (user.id.localeCompare(peerId) < 0) await createCallPeer(peerId, true)
@@ -754,11 +761,14 @@ function AuthenticatedApp() {
       if (typeof RTCPeerConnection !== 'function') throw new Error('WebRTC is not supported by this browser.')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera/microphone access requires a secure browser connection.')
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' })
+      const iceConfig = await api.callIceServers().catch(() => ({ iceServers: callIceServersRef.current, turnAvailable: false }))
       const callId = crypto.randomUUID()
       callRef.current = {
         callId,
         mode,
         stream,
+        iceServers: Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length ? iceConfig.iceServers : callIceServersRef.current,
+        answered: false,
         direction: 'outgoing',
         conversationId: active.id,
         startedAt: null,
@@ -791,10 +801,13 @@ function AuthenticatedApp() {
       if (typeof RTCPeerConnection !== 'function') throw new Error('WebRTC is not supported by this browser.')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera/microphone access requires a secure browser connection.')
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: invite.mode === 'video' })
+      const iceConfig = await api.callIceServers().catch(() => ({ iceServers: callIceServersRef.current, turnAvailable: false }))
       callRef.current = {
         callId: invite.callId,
         mode: invite.mode,
         stream,
+        iceServers: Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length ? iceConfig.iceServers : callIceServersRef.current,
+        answered: true,
         direction: 'incoming',
         conversationId: active.id,
         startedAt: null,
@@ -1553,7 +1566,7 @@ function AuthenticatedApp() {
             if (error.name !== 'NotAllowedError') setChatError('Call playback could not start: ' + error.message)
           })
         })
-      }}><div className="call-window"><div className="call-topline"><span className={callStatus === 'connected' ? 'call-live-dot' : 'call-pending-dot'}/>{callStatus === 'connected' ? 'CONNECTED' : callStatus === 'connecting' ? 'CONNECTING' : 'CALLING'} · {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p className="call-duration">{callStatus === 'connected' ? formatCallDuration(callState.startedAt) : callStatus === 'connecting' ? 'Establishing secure connection…' : 'Ringing · waiting for answer'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} /> : <audio autoPlay playsInline ref={node => { if (node && node.srcObject !== item.stream) node.srcObject = item.stream }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this conversation open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
+      }}><div className="call-window"><div className="call-topline"><span className={callStatus === 'connected' ? 'call-live-dot' : 'call-pending-dot'}/>{callStatus === 'connected' ? 'CONNECTED' : callStatus === 'answered' ? 'ANSWERED · CONNECTING' : callStatus === 'failed' ? 'CONNECTION FAILED' : callStatus === 'connecting' ? 'CONNECTING' : 'CALLING'} · {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p className="call-duration">{callStatus === 'connected' ? formatCallDuration(callState.startedAt) : callStatus === 'answered' ? 'They answered. Connecting audio and video…' : callStatus === 'failed' ? 'Could not establish media connection. Try again or change network.' : callStatus === 'connecting' ? 'Establishing secure connection…' : 'Ringing · waiting for answer'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} /> : <audio autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this conversation open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
       {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS & SETTINGS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div>
         {groupMembers.some(member => member.id === user.id && member.role === 'admin') && <button className="group-rename-button" onClick={renameGroup} disabled={groupActionLoading}><Settings size={15}/> Rename group</button>}
