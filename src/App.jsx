@@ -255,7 +255,7 @@ function AuthenticatedApp() {
         avatarUrl: c.is_group ? null : messageAvatarUrl(c.peer_avatar_url),
         color: ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
         online: false, lastSeenAt: c.peer_last_seen_at || null, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-        unread: Number(c.unread_count || 0), group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: conversationPreview(c.last_message), messages: [],
+        unread: c.id === conversations[0]?.id ? 0 : Number(c.unread_count || 0), group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: conversationPreview(c.last_message), messages: [],
       }))
       setChats(mapped)
       setActiveId(mapped[0]?.id || null)
@@ -1035,7 +1035,7 @@ function AuthenticatedApp() {
       const body = 'ONTORS_MEDIA:' + JSON.stringify(media)
       const { message: saved } = await api.sendMessage(conversationId, body)
       const next = { id: saved.id, from: 'me', text: saved.body, time: new Date(saved.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), seen: false }
-      setChats(prev => prev.map(chat => chat.id === conversationId ? { ...chat, preview: media.kind === 'image' ? '📷 Photo' : media.kind === 'video' ? '🎬 Video' : '🎤 Voice message', time: 'Now', messages: chat.messages.map(item => item.id === pendingId ? next : item).some(item => item.id === next.id) ? chat.messages.map(item => item.id === pendingId ? next : item) : [...chat.messages, next] } : chat))
+      setChats(prev => prev.map(chat => { if (chat.id !== conversationId) return chat; const messages = chat.messages.filter(item => item.id !== pendingId); const alreadyReceived = messages.some(item => item.id === next.id); return { ...chat, preview: media.kind === 'image' ? '📷 Photo' : media.kind === 'video' ? '🎬 Video' : '🎤 Voice message', time: 'Now', messages: alreadyReceived ? messages : [...messages, next] }; }))
       return true
     } catch (error) {
       setChats(prev => prev.map(chat => chat.id === conversationId ? { ...chat, messages: chat.messages.filter(item => item.id !== pendingId) } : chat))
@@ -1334,7 +1334,7 @@ function AuthenticatedApp() {
           avatar: (name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
           color: existing?.color || ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
           online: existing?.online || false, lastSeenAt: c.peer_last_seen_at || existing?.lastSeenAt || null, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
-          unread: existing?.unread || 0, group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: conversationPreview(c.last_message),
+          unread: Number(c.unread_count || 0), group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: conversationPreview(c.last_message),
           messages: existing?.messages || [],
         };
       }));
