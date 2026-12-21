@@ -65,7 +65,7 @@ function pickerEmojiContent(emoji) {
   const isCountryFlag = points.length === 2 && points.every(point => point >= 0x1F1E6 && point <= 0x1F1FF)
   if (!isCountryFlag) return emoji
   const code = points.map(point => point.toString(16)).join('-')
-  return <img className="emoji-choice-flag" src={`https://cdn.jsdelivr.net/gh/jdecked/twemoji@latest/assets/72x72/${code}.png`} alt={emoji} draggable="false" />
+  return <img className="emoji-choice-flag" src={`https://cdn.jsdelivr.net/gh/jdecked/twemoji@17.0.2/assets/72x72/${code}.png`} alt={emoji} draggable="false" />
 }
 
 function emojiOnlyClass(value) {
