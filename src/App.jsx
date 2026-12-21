@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AuthScreen from './AuthScreen.jsx'
+import ProfilePhotoCropper from './components/ProfilePhotoCropper.jsx'
 import appLogo from './assets/ontors-messenger-logo.png'
 import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
@@ -142,6 +143,7 @@ function AuthenticatedApp() {
   const [supportOpen, setSupportOpen] = useState(false)
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
+  const [profileCropFile, setProfileCropFile] = useState(null)
   const profileFileRef = useRef(null)
   const imageFileRef = useRef(null)
   const videoFileRef = useRef(null)
@@ -1368,7 +1370,8 @@ function AuthenticatedApp() {
     setShowThemes(false)
   }
   const currentTheme = themes.find(t => t[0] === theme) || themes[0]
-  const changeProfilePhoto = async (file) => { if (!file) return; setProfileBusy(true); setProfileError(''); try { const result = await api.uploadProfilePhoto(file); setUser(prev => ({ ...prev, avatarUrl: result.avatarUrl })); } catch (error) { setProfileError(error.message); } finally { setProfileBusy(false); } }
+  const changeProfilePhoto = (file) => { if (!file) return; setProfileError(''); setProfileCropFile(file); if (profileFileRef.current) profileFileRef.current.value = ''; }
+  const saveCroppedProfilePhoto = async (file) => { setProfileBusy(true); setProfileError(''); try { const result = await api.uploadProfilePhoto(file); setUser(prev => ({ ...prev, avatarUrl: result.avatarUrl })); setProfileCropFile(null); } catch (error) { setProfileError(error.message); } finally { setProfileBusy(false); } }
   const logout = async () => { try { await api.logout() } finally { setUser(null); setShowProfile(false) } }
 
   if (authLoading) return <div className="auth-loading"><div className="auth-loading-card"><img className="auth-loading-logo" src={appLogo} alt="ONTORS Messenger" /><span className="auth-spinner"/><strong>ONTORS MESSENGER</strong><small>Loading your secure space…</small></div></div>
@@ -1550,6 +1553,7 @@ function AuthenticatedApp() {
       </section></div>}
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
       {supportOpen && <SupportCenter user={user} onClose={() => setSupportOpen(false)} />}
+      {profileCropFile && <ProfilePhotoCropper file={profileCropFile} onCancel={() => setProfileCropFile(null)} onSave={saveCroppedProfilePhoto} busy={profileBusy} />}
       {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><button className="profile-photo-button" onClick={() => profileFileRef.current?.click()} disabled={profileBusy}>{user.avatarUrl ? <img src={(user.avatarUrl.startsWith('http') ? user.avatarUrl : (import.meta.env.PROD ? window.location.origin : (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787')).replace(/\/$/, '') + user.avatarUrl)} alt="Your profile"/> : <div className="my-avatar big">OS</div>}<span>{profileBusy ? 'Uploading…' : 'Change photo'}</span></button><input ref={profileFileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => changeProfilePhoto(e.target.files?.[0])}/><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div>{profileError && <div className="chat-error">{profileError}</div>}<button className="settings-row" onClick={() => profileFileRef.current?.click()}><UserRound/> Edit profile photo <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><MessageCircle/> Help & Support <ChevronDown/></button>{user.email?.toLowerCase() === 'skontorsheikh1613@gmail.com' && <button className="settings-row support-admin-entry" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><ShieldCheck/> Support Dashboard <ChevronDown/></button>}<button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
     </div>
   )
