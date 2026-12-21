@@ -174,6 +174,7 @@ function AuthenticatedApp() {
   const [inviteLoading, setInviteLoading] = useState(false)
   const [inviteError, setInviteError] = useState('')
   const [deleteMenuId, setDeleteMenuId] = useState(null)
+  const [deletingChatId, setDeletingChatId] = useState(null)
   const [deletingMessageId, setDeletingMessageId] = useState(null)
   const [editingMessageId, setEditingMessageId] = useState(null)
   const [editingMessageText, setEditingMessageText] = useState('')
@@ -908,6 +909,26 @@ function AuthenticatedApp() {
 
   const openChatActions = () => setShowChatActions(value => !value)
 
+  const deleteChatFromList = async (chat) => {
+    if (!chat?.id || deletingChatId) return
+    if (!window.confirm(`Delete the chat with ${chat.name} from your inbox? This will only delete it for you.`)) return
+    setDeletingChatId(chat.id)
+    try {
+      await api.deleteChat(chat.id)
+      setChats(prev => prev.filter(item => item.id !== chat.id))
+      if (activeId === chat.id) {
+        setActiveId(null)
+        setMobileChat(false)
+      }
+      setChatToast('Chat deleted from your inbox.')
+      window.setTimeout(() => setChatToast(''), 3000)
+    } catch (error) {
+      setChatError(error.message)
+    } finally {
+      setDeletingChatId(null)
+    }
+  }
+
   const runChatAction = async (action) => {
     if (!active || chatActionBusy) return
     const chatId = active.id
@@ -1062,7 +1083,7 @@ function AuthenticatedApp() {
         <div className="conversation-list">
           <div className="section-label">YOUR CONVERSATIONS <MessageCircle size={12}/></div>
           {chatLoading && <div className="empty-search">Loading your conversations…</div>}
-          {!chatLoading && filtered.map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} onClick={() => setActive(c.id)} />)}
+          {!chatLoading && filtered.map(c => <Conversation key={c.id} chat={c} active={activeId === c.id} deleting={deletingChatId === c.id} onClick={() => setActive(c.id)} onDelete={() => deleteChatFromList(c)} />)}
           {!chatLoading && filtered.length === 0 && <div className="empty-search">{chatError || 'No conversations yet. Start a new chat to begin.'}</div>}
         </div>
         <footer className="inbox-footer"><div className="sync-indicator"><span/> All messages synced</div><div className="inbox-footer-actions"><button onClick={refreshConversations}><RefreshCw size={13}/> Refresh</button><button onClick={() => setShowThemes(true)}><Sparkles size={14}/> Personalize</button></div></footer>
@@ -1368,11 +1389,16 @@ function formatLastSeen(value) {
   return `Last seen ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Dhaka' })} at ${time}`
 }
 
-function Conversation({ chat, active, onClick }) {
-  return <button className={`conversation-item ${active ? 'active' : ''}`} onClick={onClick}>
-    <Avatar person={{ ...chat, showPresenceDot: !chat.group }}/>
-    <span className="conversation-copy"><span className="conversation-top"><strong>{chat.name}</strong><time>{chat.time}</time></span><span className="conversation-bottom"><span>{chat.preview}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</span>{!chat.group && <span className={`conversation-presence ${chat.online ? 'online' : ''}`}>{chat.online ? 'Active now' : formatLastSeen(chat.lastSeenAt)}</span>}</span>
-  </button>
+function Conversation({ chat, active, onClick, onDelete, deleting }) {
+  return <div className={`conversation-item-wrap ${active ? 'active' : ''}`}>
+    <button className={`conversation-item ${active ? 'active' : ''}`} onClick={onClick}>
+      <Avatar person={{ ...chat, showPresenceDot: !chat.group }}/>
+      <span className="conversation-copy"><span className="conversation-top"><strong>{chat.name}</strong><time>{chat.time}</time></span><span className="conversation-bottom"><span>{chat.preview}</span>{chat.unread > 0 && <i>{chat.unread}</i>}</span>{!chat.group && <span className={`conversation-presence ${chat.online ? 'online' : ''}`}>{chat.online ? 'Active now' : formatLastSeen(chat.lastSeenAt)}</span>}</span>
+    </button>
+    <button type="button" className="conversation-delete-button" title="Delete chat" aria-label={`Delete chat with ${chat.name}`} disabled={deleting} onClick={event => { event.stopPropagation(); onDelete?.() }}>
+      {deleting ? <span className="conversation-delete-spinner"/> : <Trash2 size={16}/>}
+    </button>
+  </div>
 }
 
 function App() {
