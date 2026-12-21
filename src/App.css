@@ -905,3 +905,12 @@
 
 /* Render country-flag images consistently in both emoji pickers. */
 .message-reaction-all .emoji-choice-flag{display:block;width:24px;height:18px;max-width:100%;object-fit:contain;margin:auto;image-rendering:auto}
+
+
+/* Keep the expanded reaction emoji card inside the phone viewport. */
+@media(max-width:560px){
+  .message-row.incoming .message-reaction-picker{left:0;right:auto;transform:none}
+  .message-row.outgoing .message-reaction-picker{left:auto;right:0;transform:none}
+  .message-reaction-picker.expanded{width:min(360px,calc(100vw - 76px));max-width:calc(100vw - 76px)}
+  .message-reaction-all{grid-template-columns:repeat(7,minmax(0,1fr));max-height:min(220px,32vh)}
+}
