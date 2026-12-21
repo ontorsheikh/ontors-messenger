@@ -158,6 +158,7 @@ function AuthenticatedApp() {
   const [profileCropFile, setProfileCropFile] = useState(null)
   const profileFileRef = useRef(null)
   const imageFileRef = useRef(null)
+  const composerInputRef = useRef(null)
   const videoFileRef = useRef(null)
   const voiceRecorderRef = useRef(null)
   const voiceChunksRef = useRef([])
@@ -1527,7 +1528,7 @@ function AuthenticatedApp() {
             </>}
           </div>}
           <div className="composer-tools"><button type="button" title="Send video" disabled={!active || sending} onClick={() => videoFileRef.current?.click()}><Paperclip/></button><button type="button" title="Send image" disabled={!active || sending} onClick={() => imageFileRef.current?.click()}><Image/></button></div>
-          <input value={message} onChange={e => {
+          <input ref={composerInputRef} value={message} onChange={e => {
             const value = e.target.value
             setMessage(value)
             if (socketRef.current?.readyState === WebSocket.OPEN) {
@@ -1562,7 +1563,7 @@ function AuthenticatedApp() {
                 : emojiCategory === 'Favorites' ? favoriteEmojis
                 : (emojiCategories[emojiCategory] || '').split(' ')
               ).filter((emoji, index, all) => emoji && all.indexOf(emoji) === index).map(emoji => <div className="emoji-cell" key={emoji}>
-                <button type="button" className="emoji-choice" title={emoji} onClick={() => {setMessage(value => value + emoji); setRecentEmojis(previous => {const next = [emoji, ...previous.filter(item => item !== emoji)].slice(0, 32); localStorage.setItem('ontors-recent-emojis', JSON.stringify(next)); return next})}}>{emoji}</button>
+                <button type="button" className="emoji-choice" title={emoji} onClick={() => {setMessage(value => { const nextMessage = value + emoji; requestAnimationFrame(() => { const input = composerInputRef.current; if (input) input.scrollLeft = input.scrollWidth; }); return nextMessage }); setRecentEmojis(previous => {const next = [emoji, ...previous.filter(item => item !== emoji)].slice(0, 32); localStorage.setItem('ontors-recent-emojis', JSON.stringify(next)); return next})}}>{emoji}</button>
                 <button type="button" className={favoriteEmojis.includes(emoji) ? 'emoji-favorite saved' : 'emoji-favorite'} title={favoriteEmojis.includes(emoji) ? 'Remove favorite' : 'Add favorite'} onClick={() => setFavoriteEmojis(previous => {const next = previous.includes(emoji) ? previous.filter(item => item !== emoji) : [...previous, emoji]; localStorage.setItem('ontors-favorite-emojis', JSON.stringify(next)); return next})}>★</button>
               </div>)}
               {emojiCategory === 'Favorites' && !favoriteEmojis.length && !emojiSearch && <p className="emoji-empty">Tap ★ on any emoji to save it here.</p>}
