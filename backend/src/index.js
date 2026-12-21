@@ -762,6 +762,27 @@ async function handle(request, env) {
     ).bind(...participantIds).all();
     if ((found.results || []).length !== participantIds.length) return json({ error: "One or more users were not found." }, 404);
     if (!isGroup && participantIds.length !== 2) return json({ error: "Direct conversations must have exactly two participants." }, 400);
+    // A direct chat is a single shared room for the same two users.
+    // Reuse it even if the current user previously hid it with Delete chat.
+    if (!isGroup) {
+      const existing = await env.DB.prepare(
+        `SELECT c.id
+         FROM conversations c
+         JOIN conversation_members mine ON mine.conversation_id = c.id AND mine.user_id = ?
+         JOIN conversation_members peer ON peer.conversation_id = c.id AND peer.user_id = ?
+         WHERE c.is_group = 0
+           AND (SELECT COUNT(*) FROM conversation_members all_members WHERE all_members.conversation_id = c.id) = 2
+         ORDER BY c.created_at ASC
+         LIMIT 1`,
+      ).bind(user.id, participantIds.find((id) => id !== user.id)).first();
+      if (existing) {
+        await env.DB.prepare(
+          "UPDATE conversation_user_settings SET deleted_at = NULL WHERE conversation_id = ? AND user_id = ?",
+        ).bind(existing.id, user.id).run();
+        return json({ conversation: { id: existing.id, title: null, isGroup: false, participantIds } });
+      }
+    }
+
     const conversationId = randomId();
     const statements = [
       env.DB.prepare("INSERT INTO conversations (id, title, is_group, created_by) VALUES (?, ?, ?, ?)")
