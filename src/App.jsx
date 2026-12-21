@@ -207,6 +207,8 @@ function AuthenticatedApp() {
   const [callStatus, setCallStatus] = useState('ringing')
   const [callClockNow, setCallClockNow] = useState(Date.now())
   const callToneRef = useRef({ context: null, timer: null })
+  const callRingTimeoutRef = useRef(null)
+  const savedCallLogsRef = useRef(new Set())
   const callRef = useRef({
     callId: null,
     mode: null,
@@ -402,6 +404,30 @@ function AuthenticatedApp() {
   const sendCallEvent = (payload) => {
     if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify(payload))
   }
+  const saveCallSummary = async (current, status) => {
+    if (!current?.callId || current.direction !== 'outgoing' || savedCallLogsRef.current.has(current.callId)) return
+    savedCallLogsRef.current.add(current.callId)
+    const duration = current.startedAt ? Math.max(0, Math.floor((Date.now() - current.startedAt) / 1000)) : 0
+    const details = { mode: current.mode, status, duration }
+    const body = 'ONTORS_CALL:' + JSON.stringify(details)
+    try {
+      const result = await api.sendMessage(current.conversationId || active?.id, body)
+      const message = result.message
+      if (message) setChats(previous => previous.map(chat => chat.id === (current.conversationId || active?.id) ? {
+        ...chat, preview: body, messages: [...chat.messages, {
+          id: message.id, from: 'me', text: body,
+          time: new Date(message.created_at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        }]
+      } : chat))
+    } catch (error) {
+      savedCallLogsRef.current.delete(current.callId)
+      setChatError('Could not save call history: ' + error.message)
+    }
+  }
+  const clearCallRingTimeout = () => {
+    if (callRingTimeoutRef.current) clearTimeout(callRingTimeoutRef.current)
+    callRingTimeoutRef.current = null
+  }
   const stopCallTone = () => {
     const tone = callToneRef.current
     if (tone.timer) clearInterval(tone.timer)
@@ -457,7 +483,11 @@ function AuthenticatedApp() {
   const closeCall = (notify = true) => {
     const current = callRef.current
     stopCallTone()
-    if (notify && current.callId) sendCallEvent({ type: 'call-leave', callId: current.callId })
+    clearCallRingTimeout()
+    if (notify && current.callId) {
+      sendCallEvent({ type: 'call-leave', callId: current.callId })
+      if (current.direction === 'outgoing') void saveCallSummary(current, current.startedAt ? 'completed' : 'cancelled')
+    }
     current.peers.forEach(pc => { try { pc.close() } catch {} })
     current.peers.clear()
     current.pendingCandidates.clear()
@@ -579,15 +609,25 @@ function AuthenticatedApp() {
       startCallTone(true)
       return
     }
-    if (payload.type === 'call-end') { if (callRef.current.callId === payload.callId) closeCall(false); return }
-    if (payload.type === 'call-reject') {
+    if (payload.type === 'call-end') {
       if (callRef.current.callId === payload.callId) closeCall(false)
+      if (incomingCall?.callId === payload.callId) { stopCallTone(); setIncomingCall(null) }
+      return
+    }
+    if (payload.type === 'call-reject') {
+      if (callRef.current.callId === payload.callId) {
+        void saveCallSummary(callRef.current, 'declined')
+        closeCall(false)
+      }
       stopCallTone()
+      clearCallRingTimeout()
       setChatError(payload.reason || 'The call was declined or could not be joined.')
       return
     }
     if (payload.type === 'call-join') {
       if (callRef.current.callId !== payload.callId) return
+      clearCallRingTimeout()
+      setCallStatus('connecting')
       const peerId = payload.fromUserId
       callRef.current.participants.set(peerId, { id: peerId, name: payload.displayName || 'Participant' })
       sendCallEvent({ type: 'call-peer', callId: payload.callId, toUserId: peerId, displayName: user.displayName })
@@ -658,6 +698,9 @@ function AuthenticatedApp() {
         callId,
         mode,
         stream,
+        direction: 'outgoing',
+        conversationId: active.id,
+        startedAt: null,
         peers: new Map(),
         participants: new Map(),
         pendingCandidates: new Map(),
@@ -671,6 +714,12 @@ function AuthenticatedApp() {
       sendCallEvent({ type: 'call-join', callId, mode, displayName: user.displayName })
       setCallState({ callId, mode, participants: [], maximum, startedAt: null })
       startCallTone(false)
+      callRingTimeoutRef.current = window.setTimeout(() => {
+        if (callRef.current.callId !== callId || callRef.current.startedAt) return
+        void saveCallSummary(callRef.current, 'missed')
+        sendCallEvent({ type: 'call-end', callId })
+        closeCall(false)
+      }, 45000)
     } catch (error) { setChatError(callMediaErrorMessage(error, 'start')) }
   }
   const joinIncomingCall = async () => {
@@ -685,6 +734,9 @@ function AuthenticatedApp() {
         callId: invite.callId,
         mode: invite.mode,
         stream,
+        direction: 'incoming',
+        conversationId: active.id,
+        startedAt: null,
         peers: new Map(),
         participants: new Map(),
         pendingCandidates: new Map(),
@@ -695,6 +747,7 @@ function AuthenticatedApp() {
       setCallStatus('connecting')
       setCallState({ callId: invite.callId, mode: invite.mode, participants: [], maximum, startedAt: null })
       setIncomingCall(null)
+      clearCallRingTimeout()
       stopCallTone()
       sendCallEvent({ type: 'call-join', callId: invite.callId, mode: invite.mode, displayName: user.displayName })
     } catch (error) { setChatError(callMediaErrorMessage(error, 'join')); setIncomingCall(null) }
@@ -1321,7 +1374,7 @@ function AuthenticatedApp() {
           {remoteTypers.length > 0 && <div className="typing-indicator"><strong>{remoteTypers.length === 1 ? remoteTypers[0].displayName : remoteTypers.length === 2 ? remoteTypers.map(person => person.displayName).join(' and ') : `${remoteTypers[0].displayName} and ${remoteTypers.length - 1} others`}</strong> {remoteTypers.length === 1 ? 'is' : 'are'} typing <span>•••</span></div>}
           <div className="message-stack">
             {(active?.messages || []).filter(m => !m.expiresAt || Date.parse(m.expiresAt) > clockNow).map((m, i) => <div key={m.id || i} id={'message-' + m.id} className={`message-row ${m.from === 'me' ? 'outgoing' : 'incoming'} ${highlightedMessageId === m.id ? 'message-highlighted' : ''}`} onContextMenu={e => { e.preventDefault(); setDeleteMenuId(m.id) }} onTouchStart={() => { window.clearTimeout(window.__ontorsLongPress); window.__ontorsLongPress = window.setTimeout(() => setDeleteMenuId(m.id), 550) }} onTouchEnd={() => window.clearTimeout(window.__ontorsLongPress)} onTouchMove={() => window.clearTimeout(window.__ontorsLongPress)}>
-              {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}<div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}{m.replyToId && <button type="button" className="message-reply-quote" onClick={() => jumpToMessage(m.replyToId)}><strong>{m.replySender || 'Reply'}</strong><span>{m.replyText || 'Original message unavailable'}</span></button>}{editingMessageId === m.id ? <div className="message-edit-box"><textarea value={editingMessageText} maxLength={5000} onChange={e => setEditingMessageText(e.target.value)} aria-label="Edit message" /><div><button type="button" onClick={() => { setEditingMessageId(null); setEditingMessageText('') }}>Cancel</button><button type="button" disabled={!editingMessageText.trim()} onClick={() => saveEditedMessage(m)}>Save</button></div></div> : <div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (m.deleted) return 'This message was deleted'; if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <VoiceMessagePlayer src={media.url} /> } catch { return 'Media unavailable'; } })()}</div>}
+              {m.from !== 'me' && <div className="message-avatar">{m.avatarUrl ? <img src={m.avatarUrl} alt={m.name || 'Profile'} /> : (m.name || active.avatar)[0]}</div>}<div className="message-content">{m.name && <span className="sender-name">{m.name}</span>}{m.replyToId && <button type="button" className="message-reply-quote" onClick={() => jumpToMessage(m.replyToId)}><strong>{m.replySender || 'Reply'}</strong><span>{m.replyText || 'Original message unavailable'}</span></button>}{editingMessageId === m.id ? <div className="message-edit-box"><textarea value={editingMessageText} maxLength={5000} onChange={e => setEditingMessageText(e.target.value)} aria-label="Edit message" /><div><button type="button" onClick={() => { setEditingMessageId(null); setEditingMessageText('') }}>Cancel</button><button type="button" disabled={!editingMessageText.trim()} onClick={() => saveEditedMessage(m)}>Save</button></div></div> : <div className={`bubble ${String(m.text || '').startsWith('ONTORS_MEDIA:') ? 'media-bubble' : ''}`}>{(() => { if (m.deleted) return 'This message was deleted'; if (String(m.text || '').startsWith('ONTORS_CALL:')) { try { const call = JSON.parse(String(m.text).slice(12)); const statusLabels = { completed: 'Call ended', declined: 'Call declined', missed: 'Missed call', cancelled: 'Call cancelled' }; const label = statusLabels[call.status] || 'Call'; const duration = `${Math.floor((call.duration || 0) / 60)}:${String((call.duration || 0) % 60).padStart(2, '0')}`; return <div className="call-history-card"><span className="call-history-icon">{call.mode === 'video' ? <Video size={18}/> : <PhoneCall size={18}/>}</span><span><strong>{label}</strong><small>{call.mode === 'video' ? 'Video call' : 'Audio call'}{call.status === 'completed' ? ` · ${duration}` : ''}</small></span></div> } catch { return 'Call history unavailable' } } if (!String(m.text || '').startsWith('ONTORS_MEDIA:')) return m.text; try { const media = JSON.parse(String(m.text).slice(13)); return media.kind === 'image' ? <a href={media.url} target="_blank" rel="noreferrer"><img className="chat-media-image" src={media.url} alt={media.name || 'Shared photo'} loading="lazy" /></a> : media.kind === 'video' ? <video className="chat-media-video" src={media.url} controls preload="metadata" /> : <VoiceMessagePlayer src={media.url} /> } catch { return 'Media unavailable'; } })()}</div>}
                 {m.edited && <span className="message-edited-label">Edited</span>}
                  {!!m.reactions?.length && <div className="message-reactions-wrap"><div className="message-reactions" aria-label="Message reactions">{m.reactions.map(reaction => <button type="button" key={reaction.emoji} className={reaction.reacted ? 'message-reaction active' : 'message-reaction'} onClick={() => setReactionDetails(current => current?.messageId === m.id && current?.emoji === reaction.emoji ? null : { messageId: m.id, emoji: reaction.emoji })} aria-label={reaction.emoji + ', ' + reaction.count + ' reactions. Tap to see who reacted'}><span className="reaction-count-line">{reaction.emoji} <b>{reaction.count}</b></span></button>)}</div>{reactionDetails?.messageId === m.id && (() => { const selected = m.reactions.find(item => item.emoji === reactionDetails.emoji); const people = selected?.users || []; return <div className="reaction-details" role="dialog" aria-label="People who reacted"><strong>{selected?.emoji} Reactions</strong>{people.length ? people.map((person, index) => <span key={person.user_id || person.id || index}>{person.display_name || person.username || 'Unknown user'}</span>) : <span>No reaction details available</span>}</div> })()}</div>}
                 {reactionPickerId === m.id && <div className="message-reaction-picker">{['❤️','😂','👍','😮','😢','😡'].map(emoji => <button type="button" key={emoji} onClick={() => reactToMessage(m, emoji)}>{emoji}</button>)}</div>}<div className="message-meta">{m.expiresAt && <span className="secret-countdown">Secret · {Math.max(0,Math.ceil((Date.parse(m.expiresAt)-clockNow)/1000))}s</span>}{m.time}<div className="message-hover-actions">{!m.deleted && <button type="button" className="message-react-shortcut" title="React to message" aria-label="React to message" onClick={() => { setReactionPickerId(current => current === m.id ? null : m.id); setDeleteMenuId(null) }}><Smile size={16}/></button>}{m.from === 'me' && m.id === lastOutgoingMessageId && m.seen && m.seenByAvatarUrl && <img className="seen-avatar" src={m.seenByAvatarUrl} alt="Seen" title="Seen" />}{!m.deleted && <div className="message-menu-wrap">
