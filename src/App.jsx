@@ -425,6 +425,14 @@ function AuthenticatedApp() {
       resizeObserver?.disconnect()
     }
   }, [activeId, active?.messages?.length, lastActiveMessageId, chatLoading, mobileChat])
+  useEffect(() => {
+    if (!remoteTypers.length) return
+    const frame = requestAnimationFrame(() => {
+      const viewport = chatScrollRef.current
+      if (viewport) viewport.scrollTo({ top: viewport.scrollHeight, behavior: 'smooth' })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [remoteTypers.length, activeId])
   const filtered = useMemo(() => chats.filter(c => (tab === 'archive' ? c.archived : !c.archived) && (tab === 'restricted' ? c.restricted : !c.restricted) && (tab === 'groups' ? c.group : true) && (c.name.toLowerCase().includes(query.toLowerCase()) || c.preview.toLowerCase().includes(query.toLowerCase()))), [chats, query, tab])
   const setActive = async (id) => {
     setActiveId(id)
