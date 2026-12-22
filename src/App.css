@@ -1975,3 +1975,39 @@
 .call-controls .call-equal-view-button svg{width:19px;height:19px}
 @media(max-width:560px){.call-remote-grid.call-focused-grid{grid-template-columns:minmax(0,1fr) 104px;grid-template-rows:minmax(190px,1fr);gap:7px}.call-focused-grid .call-focused-tile,.call-focused-grid .call-focused-tile>video{min-height:clamp(210px,42dvh,390px)}.call-focused-grid .call-secondary-tile,.call-focused-grid .call-secondary-tile>video{min-height:104px}.call-controls .call-equal-view-button{width:42px;min-width:42px;min-height:42px;padding:8px}}
 @media(prefers-reduced-motion:reduce){.call-remote-tile[role="button"]{transition:none}}
+
+
+/* Keep the inbox chrome fixed and let only the conversation list scroll. */
+.inbox-panel{
+  min-height:0;
+  overflow:hidden;
+}
+.inbox-header,
+.inbox-panel>.search-box,
+.inbox-panel>.inbox-tabs,
+.inbox-footer{
+  flex:0 0 auto;
+}
+.conversation-list{
+  flex:1 1 0;
+  min-height:0;
+  max-height:100%;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:color-mix(in srgb,var(--muted) 42%,transparent) transparent;
+  scrollbar-gutter:stable;
+}
+.conversation-list::-webkit-scrollbar{width:6px}
+.conversation-list::-webkit-scrollbar-track{background:transparent}
+.conversation-list::-webkit-scrollbar-thumb{
+  background:color-mix(in srgb,var(--muted) 34%,transparent);
+  border-radius:999px;
+  border:1px solid transparent;
+  background-clip:padding-box;
+}
+.conversation-list::-webkit-scrollbar-thumb:hover{
+  background:color-mix(in srgb,var(--accent) 68%,var(--muted));
+  background-clip:padding-box;
+}
