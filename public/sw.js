@@ -11,9 +11,11 @@ self.addEventListener("push", (event) => {
       image: payload.image || undefined,
       tag: payload.tag || "ontors-message",
       renotify: true,
+      requireInteraction: Boolean(payload.requireInteraction),
+      silent: Boolean(payload.silent),
       timestamp: payload.timestamp ? new Date(payload.timestamp).getTime() : Date.now(),
       data: { url: payload.data?.url || payload.url || "/", conversationId: payload.data?.conversationId || payload.conversationId || null, messageId: payload.data?.messageId || null },
-      vibrate: [120, 60, 120],
+      vibrate: payload.silent ? [] : [120, 60, 120],
       actions: [{ action: "open", title: "Open chat" }]
     };
     await self.registration.showNotification(title, options);
