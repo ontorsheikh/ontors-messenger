@@ -2244,14 +2244,14 @@
 }
 
 
-/* Force every in-call camera and screen-share surface to render without mirroring or rotation. */
+/* Force every in-call camera and screen-share surface to use natural, non-mirrored X scaling. */
 .call-overlay .call-remote-tile video,
 .call-overlay .call-screen-preview video,
 .call-overlay .call-self-tile video {
-  transform: none !important;
-  -webkit-transform: none !important;
-  scale: none !important;
-  rotate: none !important;
+  transform: scaleX(1) !important;
+  -webkit-transform: scaleX(1) !important;
+  scale: 1 !important;
+  rotate: 0deg !important;
   object-position: center center !important;
 }
 
