@@ -1230,3 +1230,10 @@
   .call-controls{display:flex;gap:7px}
   .call-controls button{min-width:78px;min-height:40px;padding:8px 10px}
 }
+
+
+.call-quality-badge{display:inline-flex;align-items:center;gap:6px;margin-left:5px;padding:5px 9px;border:1px solid #ffffff24;border-radius:999px;background:#ffffff0d;color:#dce6f7;font-size:9px;font-weight:800;letter-spacing:.35px;vertical-align:middle;white-space:nowrap}
+.call-quality-badge i{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#e4b34e;box-shadow:0 0 0 3px #e4b34e22}
+.call-quality-badge.is-good i{background:#43d9a1;box-shadow:0 0 0 3px #43d9a122}
+.call-quality-badge.is-recovering i,.call-quality-badge.is-poor i{background:#ef6876;box-shadow:0 0 0 3px #ef687622}
+@media(max-width:560px){.call-quality-badge{font-size:8px;padding:4px 7px;margin-left:0}.call-topline{flex-wrap:wrap;line-height:1.6;letter-spacing:1px}}
