@@ -1181,7 +1181,30 @@
 .group-add-heading small{display:block;margin-top:4px;color:var(--muted);font-size:10px;line-height:1.45}
 .group-add-heading>svg{color:var(--accent);flex:none}
 .group-add-policy{display:grid;gap:7px;margin-top:13px;color:var(--muted);font-size:11px;font-weight:700}
-.group-add-policy select{width:100%;height:38px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);font:inherit}
+.group-add-policy select{
+  appearance:none;
+  -webkit-appearance:none;
+  width:100%;
+  min-width:0;
+  height:44px;
+  padding:0 42px 0 14px;
+  border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));
+  border-radius:13px;
+  outline:none;
+  color:var(--text);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%2396a0b5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 13px center,
+    linear-gradient(135deg,color-mix(in srgb,var(--accent) 9%,var(--panel)),var(--panel));
+  box-shadow:0 5px 16px #0000000b,inset 0 1px #ffffff0a;
+  font:700 12px Manrope,system-ui,sans-serif;
+  cursor:pointer;
+  transition:border-color .18s,box-shadow .18s,background-color .18s,transform .18s;
+}
+.group-add-policy select:hover{border-color:var(--accent);box-shadow:0 5px 18px color-mix(in srgb,var(--accent) 12%,transparent)}
+.group-add-policy select:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent),0 7px 20px #00000012}
+.group-add-policy select:active{transform:translateY(1px)}
+.group-add-policy select:disabled{opacity:.55;cursor:not-allowed}
+.group-add-policy select option{background:var(--panel);color:var(--text);font-weight:600}
 .group-add-search{display:flex;align-items:center;gap:9px;margin-top:13px;padding:0 11px;height:42px;border:1px solid var(--line);border-radius:11px;background:var(--panel);color:var(--muted)}
 .group-add-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:var(--text);font:inherit;font-size:12px}
 .group-add-selected{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
@@ -1205,3 +1228,70 @@
 .group-add-request button{min-height:30px;padding:0 9px;border:0;border-radius:8px;background:var(--accent);color:white;font-size:9px;font-weight:800;cursor:pointer;white-space:nowrap}
 .group-add-request button.reject{background:color-mix(in srgb,#e05252 14%,var(--panel));color:#e05252}
 @media(max-width:560px){.group-add-panel,.group-add-requests{padding:12px;margin:12px 0}.group-add-request{flex-wrap:wrap}.group-add-request>div{flex-basis:100%}.group-add-request button{flex:1}}
+
+
+/* Mobile-first layout for group member add + approval controls */
+.group-members-modal .group-add-panel,
+.group-members-modal .group-add-requests {
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  overflow:hidden;
+}
+.group-members-modal .group-add-heading > div { min-width:0; flex:1; }
+.group-members-modal .group-add-heading small { overflow-wrap:anywhere; }
+.group-members-modal .group-add-policy,
+.group-members-modal .group-add-search { min-width:0; width:100%; }
+.group-members-modal .group-add-search input { flex:1; min-width:0; }
+.group-members-modal .group-add-selected { min-width:0; max-width:100%; }
+.group-members-modal .group-add-selected button {
+  max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.group-members-modal .group-add-results { width:100%; min-width:0; }
+.group-members-modal .group-add-results > button { min-width:0; }
+.group-members-modal .group-add-results > button .avatar { flex:0 0 38px; width:38px; height:38px; }
+.group-members-modal .group-add-results > button > span { min-width:0; flex:1; }
+.group-members-modal .group-add-results > button > i { flex:0 0 auto; }
+.group-members-modal .group-add-request { min-width:0; }
+.group-members-modal .group-add-request > div { min-width:0; flex:1 1 100%; }
+.group-members-modal .group-add-request button { flex:1 1 0; min-width:0; min-height:36px; }
+.group-members-modal .group-add-submit { min-width:0; white-space:normal; line-height:1.35; padding:10px 12px; }
+@media (max-width:600px) {
+  .group-members-modal { display:flex; flex-direction:column; }
+  .group-members-modal .group-add-panel,
+  .group-members-modal .group-add-requests { padding:11px; margin:10px 0; border-radius:13px; }
+  .group-members-modal .group-add-heading { align-items:flex-start; gap:8px; }
+  .group-members-modal .group-add-heading strong { font-size:12px; }
+  .group-members-modal .group-add-heading small { font-size:10px; }
+  .group-members-modal .group-add-policy { font-size:10px; }
+  .group-members-modal .group-add-policy select { min-width:0; max-width:100%; font-size:11px; }
+  .group-members-modal .group-add-search { height:40px; padding:0 9px; gap:7px; }
+  .group-members-modal .group-add-search input { font-size:11px; }
+  .group-members-modal .group-add-results { max-height: min(32dvh,220px); }
+  .group-members-modal .group-add-results > button { padding:7px 6px; gap:7px; }
+  .group-members-modal .group-add-results > button .avatar { flex-basis:34px; width:34px; height:34px; border-radius:10px; }
+  .group-members-modal .group-add-results strong { font-size:10px; }
+  .group-members-modal .group-add-results small { font-size:9px; }
+  .group-members-modal .group-add-results > button > i { font-size:9px; }
+  .group-members-modal .group-add-request { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:7px; padding:10px 0; }
+  .group-members-modal .group-add-request > div { grid-column:1 / -1; }
+  .group-members-modal .group-add-request button { width:100%; min-height:36px; }
+  .group-members-modal .group-add-request strong { white-space:normal; overflow-wrap:anywhere; }
+  .group-members-modal .group-add-request small { white-space:normal; overflow-wrap:anywhere; }
+  .group-members-modal .group-add-requests > .group-add-heading { margin-bottom:4px; }
+  .group-members-modal .group-add-submit { min-height:42px; font-size:11px; }
+}
+@media (max-width:360px) {
+  .group-members-modal { padding-left:10px; padding-right:10px; }
+  .group-members-modal .group-add-panel,
+  .group-members-modal .group-add-requests { padding:9px; }
+  .group-members-modal .group-add-results > button { gap:5px; }
+  .group-members-modal .group-add-results > button > i { font-size:8px; }
+}
+
+
+@media(max-width:600px){
+  .group-members-modal .group-add-policy{gap:8px}
+  .group-members-modal .group-add-policy>span{font-size:10px;letter-spacing:.2px}
+  .group-members-modal .group-add-policy select{height:43px;padding-left:12px;padding-right:38px;font-size:11px;border-radius:12px;background-position:right 11px center}
+}
