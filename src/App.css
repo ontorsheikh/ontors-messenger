@@ -2169,3 +2169,76 @@
   .call-incoming-card{padding:12px;gap:10px}
   .call-incoming-card .call-incoming-actions{gap:8px}
 }
+
+
+/* Final mobile incoming-call card override: slim single-row layout with side-by-side actions. */
+@media(max-width:600px){
+  .call-incoming-card{
+    position:fixed;
+    top:auto!important;
+    right:10px!important;
+    bottom:max(10px,env(safe-area-inset-bottom))!important;
+    left:10px!important;
+    width:auto!important;
+    min-width:0!important;
+    min-height:0!important;
+    display:grid!important;
+    grid-template-columns:44px minmax(0,1fr) auto!important;
+    align-items:center!important;
+    justify-content:stretch!important;
+    gap:8px!important;
+    padding:8px 9px!important;
+    border-radius:14px!important;
+    flex-wrap:nowrap!important;
+    box-sizing:border-box;
+  }
+  .call-incoming-card .call-incoming-avatar{
+    grid-column:1!important;grid-row:1!important;
+    width:42px!important;height:42px!important;min-width:42px!important;
+    align-self:center!important;
+  }
+  .call-incoming-card .call-incoming-avatar .avatar{
+    width:42px!important;height:42px!important;
+    border-radius:50%!important;font-size:14px!important;
+  }
+  .call-incoming-card .call-incoming-profile{
+    grid-column:2!important;grid-row:1!important;
+    min-width:0!important;flex:initial!important;
+    gap:3px!important;align-items:flex-start!important;
+  }
+  .call-incoming-card .call-incoming-profile strong{
+    max-width:100%;font-size:12px!important;line-height:1.2;
+  }
+  .call-incoming-card .call-incoming-profile .call-ringing-label{
+    margin:0!important;font-size:9px!important;line-height:1.15;
+  }
+  .call-incoming-card .call-incoming-actions{
+    grid-column:3!important;grid-row:1!important;
+    width:auto!important;display:flex!important;
+    flex-direction:row!important;flex-wrap:nowrap!important;
+    justify-content:flex-end!important;align-items:center!important;
+    gap:5px!important;padding:0!important;margin:0!important;
+  }
+  .call-incoming-card .call-incoming-actions button{
+    flex:0 0 auto!important;width:auto!important;
+    min-width:58px!important;max-width:none!important;
+    min-height:34px!important;height:34px!important;
+    padding:0 8px!important;font-size:10px!important;
+    line-height:1!important;border-radius:9px!important;
+  }
+}
+@media(max-width:380px){
+  .call-incoming-card{
+    grid-template-columns:38px minmax(0,1fr) auto!important;
+    gap:6px!important;padding:7px!important;
+  }
+  .call-incoming-card .call-incoming-avatar,
+  .call-incoming-card .call-incoming-avatar .avatar{
+    width:36px!important;height:36px!important;min-width:36px!important;
+  }
+  .call-incoming-card .call-incoming-actions{gap:4px!important}
+  .call-incoming-card .call-incoming-actions button{
+    min-width:53px!important;min-height:32px!important;height:32px!important;
+    padding:0 6px!important;font-size:9px!important;
+  }
+}
