@@ -1953,16 +1953,7 @@
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
 
-/* Correct left-right orientation for both camera views.
-   Apply the same display-only mirror to the local selfie preview and remote
-   participant camera tiles. Never mirror shared screens. */
-.call-self-tile > video,
-.call-remote-tile:not(.call-screen-preview) > video {
-  transform: scaleX(-1) !important;
-}
-.call-screen-preview > video {
-  transform: none !important;
-}
+/* Keep all camera and screen-share video in natural, unmirrored orientation. */
 
 /* Click-to-focus video layout and icon-only equal-view control */
 .call-remote-tile[role="button"]{cursor:pointer;transition:grid-column .22s ease,grid-row .22s ease,transform .22s ease,box-shadow .22s ease;}
