@@ -985,14 +985,14 @@ function AuthenticatedApp() {
       if (callRef.current.callId && callRef.current.direction === 'outgoing') closeCall(false)
       stopCallTone()
       clearCallRingTimeout()
-      const winningInvite = { callId: payload.callId, mode: payload.mode === 'video' ? 'video' : 'audio', callerId: payload.fromUserId, callerName: payload.displayName || 'Participant', avatarUrl: payload.avatarUrl || null }
+      const winningInvite = { callId: payload.callId, mode: payload.mode === 'video' ? 'video' : 'audio', callerId: payload.fromUserId, callerName: payload.displayName || 'Participant', avatarUrl: payload.avatarUrl || null, callerEmail: payload.callerEmail || null, callerPhone: payload.callerPhone || null }
       setIncomingCall(winningInvite)
       startCallTone(true)
       return
     }
     if (payload.type === 'call-invite') {
       if (callRef.current.callId || incomingCall) return
-      setIncomingCall({ callId: payload.callId, mode: payload.mode, callerId: payload.fromUserId, callerName: payload.displayName || 'Group member', avatarUrl: payload.avatarUrl || null })
+      setIncomingCall({ callId: payload.callId, mode: payload.mode, callerId: payload.fromUserId, callerName: payload.displayName || 'Group member', avatarUrl: payload.avatarUrl || null, callerEmail: payload.callerEmail || null, callerPhone: payload.callerPhone || null })
       startCallTone(true)
       return
     }
@@ -2275,7 +2275,7 @@ function AuthenticatedApp() {
       </section></>}
       {pendingChatAction && <div className="safety-confirm-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingChatAction(null) }}><section className="safety-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="safety-confirm-title"><div className="safety-confirm-icon">⚠️</div><span className="safety-confirm-eyebrow">ONTORS MESSENGER · SAFETY CHECK</span><h2 id="safety-confirm-title">{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'Delete conversation?' : pendingChatAction.action === 'block' ? 'Block this person?' : pendingChatAction.action === 'archive' ? 'Archive this conversation?' : 'Restrict this conversation?'}</h2><p>{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'This conversation will be removed from your inbox. Make sure you selected the right person.' : pendingChatAction.action === 'block' ? 'This person will no longer be able to contact you. Continue only if you are sure.' : pendingChatAction.action === 'archive' ? 'The conversation will move out of your main inbox. You can find it in Archive.' : 'This conversation will be moved to Restricted. You can undo this later.'}</p><strong className="safety-confirm-name">{pendingChatAction.name}</strong><div className="safety-confirm-actions"><button onClick={() => setPendingChatAction(null)}>Cancel</button><button className="safety-confirm-proceed" onClick={confirmPendingChatAction}>Yes, continue</button></div></section></div>}
       {chatToast && <div className="chat-action-toast"><CheckCircle2 size={17}/>{chatToast}</div>}
-      {incomingCall && <div className="call-incoming-card"><div className="call-incoming-avatar"><Avatar person={{ displayName: incomingCall.callerName, avatarUrl: incomingCall.avatarUrl }} size="large"/></div><div><strong>{incomingCall.callerName}</strong><span>Incoming {incomingCall.mode === 'video' ? 'video' : 'audio'} call</span><small className="call-ringing-label">Ringing…</small></div><button className="call-answer" onClick={joinIncomingCall}>Answer</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); stopCallTone(); setIncomingCall(null) }}>Decline</button></div>}
+      {incomingCall && <section className="call-incoming-card" role="dialog" aria-label={`Incoming call from ${incomingCall.callerName}`}><div className="call-incoming-avatar"><Avatar person={{ displayName: incomingCall.callerName, avatarUrl: incomingCall.avatarUrl }} size="large"/></div><div className="call-incoming-profile"><span className="call-profile-eyebrow">INCOMING CALL</span><strong>{incomingCall.callerName}</strong>{incomingCall.callerEmail && <span className="call-profile-detail">{incomingCall.callerEmail}</span>}{incomingCall.callerPhone && <span className="call-profile-detail">{incomingCall.callerPhone}</span>}<small className="call-ringing-label">{incomingCall.mode === 'video' ? 'Video call · Ringing…' : 'Audio call · Ringing…'}</small></div><div className="call-incoming-actions"><button className="call-answer" onClick={joinIncomingCall}>Answer</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); stopCallTone(); setIncomingCall(null) }}>Decline</button></div></section>}
       {callState && <div className="call-overlay" onClick={() => {
         document.querySelectorAll('.call-remote-tile audio, .call-remote-tile video').forEach(media => {
           if (media.paused) media.play().catch(error => {
