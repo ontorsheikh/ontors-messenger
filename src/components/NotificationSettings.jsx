@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Bell, BellOff, MessageCircle, Users, PhoneCall, Volume2, Monitor, X, ShieldCheck, Smartphone } from 'lucide-react'
 import './NotificationSettings.css'
+import { api } from '../lib/api'
 
 const STORAGE_KEY = 'ontors-notification-preferences'
 const DEFAULTS = {
@@ -19,14 +20,32 @@ function readPreferences() {
 
 export default function NotificationSettings({ onClose }) {
   const [preferences, setPreferences] = useState(readPreferences)
+  const [hydrated, setHydrated] = useState(false)
+  const [syncState, setSyncState] = useState('')
   const [permission, setPermission] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
   const [busy, setBusy] = useState(false)
   const [feedback, setFeedback] = useState('')
 
   useEffect(() => {
+    let active = true
+    api.notificationPreferences()
+      .then(data => { if (active && data.preferences) setPreferences({ ...DEFAULTS, ...data.preferences }) })
+      .catch(() => { /* Keep device-local preferences if the account endpoint is temporarily unavailable. */ })
+      .finally(() => { if (active) setHydrated(true) })
+    return () => { active = false }
+  }, [])
+
+  useEffect(() => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences))
     window.dispatchEvent(new CustomEvent('ontors-notification-preferences-changed', { detail: preferences }))
-  }, [preferences])
+    if (!hydrated) return
+    let active = true
+    setSyncState('Saving…')
+    api.saveNotificationPreferences(preferences)
+      .then(() => { if (active) setSyncState('Synced to your account') })
+      .catch(() => { if (active) setSyncState('Saved on this device · account sync unavailable') })
+    return () => { active = false }
+  }, [preferences, hydrated])
 
   const update = (key, value) => {
     setPreferences(current => ({ ...current, [key]: value }))
@@ -98,7 +117,7 @@ export default function NotificationSettings({ onClose }) {
         <div className="notification-setting-copy"><strong>Browser & desktop alerts</strong><span>{permission === 'granted' ? 'Permission granted on this device' : permission === 'denied' ? 'Blocked by browser settings' : permission === 'unsupported' ? 'Not supported by this browser' : 'Allow alerts when you are using another app'}</span></div>
         <button type="button" className={`notification-permission-button ${preferences.desktop && permission === 'granted' ? 'enabled' : ''}`} disabled={busy || !preferences.enabled || permission === 'unsupported'} onClick={() => preferences.desktop && permission === 'granted' ? update('desktop', false) : enableDesktop()}>{busy ? 'Enabling…' : preferences.desktop && permission === 'granted' ? 'Enabled' : permission === 'denied' ? 'Blocked' : 'Enable'}</button>
       </div>
-      <div className="notification-settings-note"><ShieldCheck size={15}/><span>Your choices are saved on this device. Browser permission is controlled by your browser.</span></div>
+      <div className="notification-settings-note"><ShieldCheck size={15}/><span>{syncState || "Your choices are saved on this device. Browser permission is controlled by your browser."}</span></div>
       {feedback && <div className="notification-settings-feedback" role="status">{feedback}</div>}
       <footer className="notification-settings-footer"><span><Smartphone size={14}/> ONTORS Messenger · Notification controls</span><button type="button" onClick={onClose}>Done</button></footer>
     </section>
