@@ -1036,7 +1036,14 @@ async function handle(request, env, ctx) {
   if (liveMatch && request.method === "GET") {
     const conversationId = liveMatch[1];
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "WebSocket upgrade required." }, 426);
+    // Never forward client-supplied identity headers to the Durable Object.
+    // These headers are an internal Worker-to-DO trust boundary.
     const headers = new Headers(request.headers);
+    for (const name of [
+      "x-chat-user-id", "x-chat-guest-id", "x-chat-guest-name",
+      "x-chat-user-name", "x-chat-avatar-url", "x-chat-conversation-id",
+      "x-chat-hide-presence",
+    ]) headers.delete(name);
     const guestToken = url.searchParams.get("guestToken") || "";
     if (guestToken) {
       const guestRequest = new Request(request.url, { headers: { authorization: "Bearer " + guestToken } });
@@ -1044,6 +1051,7 @@ async function handle(request, env, ctx) {
       if (!guest) return json({ error: "Guest session expired or invite revoked." }, 401);
       headers.set("x-chat-guest-id", guest.id);
       headers.set("x-chat-guest-name", guest.display_name);
+      headers.set("x-chat-conversation-id", conversationId);
     } else {
       const user = await currentUser(request, env);
       if (!user || !await requireMembership(env, conversationId, user.id) || await isConversationDeletedForUser(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
