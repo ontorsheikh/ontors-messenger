@@ -263,6 +263,44 @@ function AuthenticatedApp() {
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
   ])
+  useEffect(() => {
+    if (!user) return
+    const requestedConversation = new URLSearchParams(window.location.search).get('conversation')
+    if (requestedConversation && chats.some(chat => chat.id === requestedConversation)) {
+      setActiveId(requestedConversation)
+      setMobileChat(true)
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [user, chats])
+  useEffect(() => {
+    const handleNotificationClick = (event) => {
+      if (event.data?.type !== 'ONTORS_NOTIFICATION_CLICK' || !event.data.conversationId) return
+      const conversationId = event.data.conversationId
+      if (chats.some(chat => chat.id === conversationId)) {
+        setActiveId(conversationId)
+        setMobileChat(true)
+      } else if (user) {
+        api.conversations().then(({ conversations = [] }) => {
+          const exists = conversations.some(chat => chat.id === conversationId)
+          if (!exists) return
+          setChats(current => {
+            const known = new Set(current.map(chat => chat.id))
+            const added = conversations.filter(item => item.id === conversationId && !known.has(item.id)).map(c => ({
+              id: c.id, name: c.title || c.peer_name || 'Direct conversation',
+              handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
+              avatar: (c.title || c.peer_name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+              avatarUrl: c.profile_photo_key || null, messages: [],
+            }))
+            return [...added, ...current]
+          })
+          setActiveId(conversationId)
+          setMobileChat(true)
+        }).catch(() => {})
+      }
+    }
+    navigator.serviceWorker?.addEventListener('message', handleNotificationClick)
+    return () => navigator.serviceWorker?.removeEventListener('message', handleNotificationClick)
+  }, [chats, user])
   useEffect(() => { const timer = setInterval(() => setClockNow(Date.now()), 1000); return () => clearInterval(timer) }, [])
   useEffect(() => {
     let alive = true
