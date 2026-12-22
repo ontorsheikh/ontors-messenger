@@ -271,8 +271,16 @@ function AuthenticatedApp() {
     recoveryTimers: new Map(),
   })
   const callPipWindowRef = useRef(null)
-  useEffect(() => { callMutedRef.current = callMuted }, [callMuted])
-  useEffect(() => { cameraEnabledRef.current = cameraEnabled }, [cameraEnabled])
+  useEffect(() => {
+    callMutedRef.current = callMuted
+    const pipButton = callPipWindowRef.current?.document?.querySelector('.mute')
+    if (pipButton) pipButton.textContent = callMuted ? 'Unmute' : 'Mute'
+  }, [callMuted])
+  useEffect(() => {
+    cameraEnabledRef.current = cameraEnabled
+    const pipButton = callPipWindowRef.current?.document?.querySelector('.camera')
+    if (pipButton) pipButton.textContent = cameraEnabled ? 'Camera off' : 'Camera on'
+  }, [cameraEnabled])
   const callIceServersRef = useRef([
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
