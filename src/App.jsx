@@ -705,7 +705,7 @@ function AuthenticatedApp() {
       if (avatar) avatar.hidden = !avatar.src
       if (initials) initials.hidden = Boolean(avatar?.src)
     }
-  }, [callClockNow, callState, callStatus, remoteStreams, screenSharing])
+  }, [active, callClockNow, callState, callStatus, remoteStreams, screenSharing])
   const closeCall = (notify = true) => {
     const current = callRef.current
     if (callPipWindowRef.current && !callPipWindowRef.current.closed) callPipWindowRef.current.close()
