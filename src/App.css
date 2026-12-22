@@ -1295,3 +1295,33 @@
   .group-members-modal .group-add-policy>span{font-size:10px;letter-spacing:.2px}
   .group-members-modal .group-add-policy select{height:43px;padding-left:12px;padding-right:38px;font-size:11px;border-radius:12px;background-position:right 11px center}
 }
+
+
+/* Prevent mobile flex shrinking from collapsing the pending-approval card.
+   The modal itself is the scroll container, so keep each section in normal flow. */
+@media (max-width:600px) {
+  .group-members-modal {
+    display:block;
+    overflow-x:hidden;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior:contain;
+  }
+  .group-members-modal .group-add-panel,
+  .group-members-modal .group-add-requests,
+  .group-members-modal .group-members-list,
+  .group-members-modal .group-members-foot {
+    flex:none;
+    min-height:max-content;
+  }
+  .group-members-modal .group-add-requests {
+    display:block;
+    overflow:visible;
+    position:relative;
+    z-index:1;
+    scroll-margin-block:16px;
+  }
+  .group-members-modal .group-add-request {
+    min-height:58px;
+  }
+}
