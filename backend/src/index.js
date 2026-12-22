@@ -332,7 +332,7 @@ async function handleSupportRoutes(request, env, url) {
 
 async function sendMessagePushes(env, conversationId, senderId, senderName, messageBody, messageId) {
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return;
-  const conversation = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
+  const conversation = await env.DB.prepare("SELECT is_group, member_add_policy FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
   if (!conversation) return;
   const recipients = await env.DB.prepare(
     "SELECT cm.user_id, ns.preferences_json FROM conversation_members cm LEFT JOIN conversation_user_settings cus ON cus.conversation_id = cm.conversation_id AND cus.user_id = cm.user_id LEFT JOIN notification_preferences ns ON ns.user_id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND cus.deleted_at IS NULL",
@@ -961,7 +961,7 @@ async function handle(request, env, ctx) {
     if (!conversation?.is_group) return json({ error: "This is not a group conversation." }, 400);
     const result = await env.DB.prepare("SELECT u.id, u.display_name AS displayName, u.email, u.profile_photo_key AS profilePhotoKey, cm.joined_at AS joinedAt, cm.role FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? ORDER BY CASE WHEN cm.role = 'admin' THEN 0 ELSE 1 END, u.display_name COLLATE NOCASE").bind(conversationId).all();
     const groupPhoto = await env.DB.prepare("SELECT profile_photo_key FROM conversations WHERE id = ?").bind(conversationId).first();
-    return json({ avatarUrl: groupPhoto?.profile_photo_key || null, members: (result.results || []).map(member => ({ ...member, avatarUrl: member.profilePhotoKey ? (member.profilePhotoKey.startsWith("http://") || member.profilePhotoKey.startsWith("https://") ? member.profilePhotoKey : member.profilePhotoKey.startsWith("//") ? `https:${member.profilePhotoKey}` : `/api/media/${encodeURIComponent(member.profilePhotoKey)}`) : null })) });
+    return json({ avatarUrl: groupPhoto?.profile_photo_key || null, memberAddPolicy: conversation.member_add_policy || "admin_approval", members: (result.results || []).map(member => ({ ...member, avatarUrl: member.profilePhotoKey ? (member.profilePhotoKey.startsWith("http://") || member.profilePhotoKey.startsWith("https://") ? member.profilePhotoKey : member.profilePhotoKey.startsWith("//") ? `https:${member.profilePhotoKey}` : `/api/media/${encodeURIComponent(member.profilePhotoKey)}`) : null })) });
   }
 
   const addMembersMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/members\/add$/i);
