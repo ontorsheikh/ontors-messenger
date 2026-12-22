@@ -648,7 +648,7 @@ function AuthenticatedApp() {
     current.remoteStreams.clear()
     current.recoveryTimers.forEach(timer => clearTimeout(timer))
     current.recoveryTimers.clear()
-    if (current.screenStream) current.screenStream.getTracks().forEach(track => track.stop())
+    if (current.screenStream) current.screenStream.getTracks().forEach(track => { track.onended = null; track.stop() })
     if (current.stream) current.stream.getTracks().forEach(track => track.stop())
     callRef.current = {
       callId: null,
@@ -856,7 +856,24 @@ function AuthenticatedApp() {
     }
   }
   const renegotiateCallPeer = async (peerId, pc) => {
-    if (!pc || pc.signalingState !== 'stable') return
+    if (!pc || pc.signalingState === 'closed') return
+    if (pc.signalingState !== 'stable') {
+      if (!pc.__screenShareNegotiationPending) {
+        pc.__screenShareNegotiationPending = true
+        const retry = () => {
+          if (pc.signalingState === 'closed') {
+            pc.removeEventListener('signalingstatechange', retry)
+            pc.__screenShareNegotiationPending = false
+          } else if (pc.signalingState === 'stable') {
+            pc.removeEventListener('signalingstatechange', retry)
+            pc.__screenShareNegotiationPending = false
+            void renegotiateCallPeer(peerId, pc)
+          }
+        }
+        pc.addEventListener('signalingstatechange', retry)
+      }
+      return
+    }
     try {
       const offer = await pc.createOffer()
       await pc.setLocalDescription(offer)
