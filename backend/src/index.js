@@ -1373,8 +1373,9 @@ export class ChatRoom {
           let encoded; try { encoded = JSON.stringify(payload.elements); } catch { return; }
           if (encoded.length > 18000) return;
           for (const item of payload.elements) {
-            if (!item || typeof item !== "object" || !["stroke", "text"].includes(item.type)) return;
-            if (item.type === "text" && (typeof item.text !== "string" || item.text.length > 180)) return;
+            if (!item || typeof item !== "object" || !["stroke", "text", "board"].includes(item.type)) return;
+            if (item.type === "text" && (typeof item.text !== "string" || item.text.length > 300)) return;
+            if (item.type === "board" && !["glass", "mint", "blue", "smoke", "dark"].includes(item.color)) return;
             if (item.type === "stroke" && (!Array.isArray(item.points) || item.points.length > 250)) return;
           }
         }
