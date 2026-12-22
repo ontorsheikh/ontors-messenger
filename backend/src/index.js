@@ -354,7 +354,7 @@ async function sendMessagePushes(env, conversationId, senderId, senderName, mess
       badge: "/ontors-messenger-logo.png",
       tag: "ontors-message-" + conversationId,
       data: { conversationId, messageId, url: "/?conversation=" + encodeURIComponent(conversationId) },
-      silent: preferences.sound === false,
+      silent: preferences.sound === false || (group ? preferences.groupMessageSound === false : preferences.privateMessageSound === false),
       timestamp: Date.now(),
     });
     await Promise.allSettled((subscriptions.results || []).map(async (row) => {
@@ -385,7 +385,7 @@ async function handle(request, env, ctx) {
   if (url.pathname === "/api/notifications/preferences" && (request.method === "GET" || request.method === "PATCH")) {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
-    const defaults = { enabled: true, privateMessages: true, groupMessages: true, calls: true, sound: true, desktop: true };
+    const defaults = { enabled: true, privateMessages: true, groupMessages: true, calls: true, sound: true, desktop: true, privateMessageSound: true, groupMessageSound: true, privateSoundStyle: 'chime', groupSoundStyle: 'sparkle' };
     if (request.method === "GET") {
       const row = await env.DB.prepare("SELECT preferences_json FROM notification_preferences WHERE user_id = ? LIMIT 1").bind(user.id).first();
       let saved = {};
@@ -399,7 +399,8 @@ async function handle(request, env, ctx) {
     const preferences = { ...defaults };
     for (const key of Object.keys(defaults)) {
       if (Object.hasOwn(supplied, key)) {
-        if (typeof supplied[key] !== "boolean") return json({ error: "Notification preferences must be boolean values." }, 400);
+        if (typeof defaults[key] === "boolean" && typeof supplied[key] !== "boolean") return json({ error: "Notification preferences must be boolean values." }, 400);
+        if (typeof defaults[key] === "string" && !["chime", "pop", "soft", "sparkle"].includes(supplied[key])) return json({ error: "Unsupported notification sound." }, 400);
         preferences[key] = supplied[key];
       }
     }
