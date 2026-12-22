@@ -379,7 +379,7 @@ async function sendMessagePushes(env, conversationId, senderId, senderName, mess
 
 const AUTH_RATE_LIMITS = {
   "/api/auth/login": { limit: 20, windowMs: 15 * 60 * 1000 },
-  "/api/auth/register": { limit: 10, windowMs: 60 * 60 * 1000 },
+  "/api/auth/register": { limit: 20, windowMs: 60 * 60 * 1000 },
   "/api/auth/password-salt": { limit: 30, windowMs: 15 * 60 * 1000 },
   "/api/auth/password-reset/request": { limit: 5, windowMs: 60 * 60 * 1000 },
   "/api/auth/password-reset/confirm": { limit: 15, windowMs: 60 * 60 * 1000 },
