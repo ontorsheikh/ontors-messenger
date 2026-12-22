@@ -1530,6 +1530,16 @@ export default {
     const cors = origin ? corsHeaders(origin) : {};
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Method not allowed." }, 405, cors);
+
+    // Cookie-authenticated state changes must come from a trusted browser origin.
+    // This blocks cross-site form/fetch CSRF while leaving bearer-token guest
+    // flows and non-browser API clients unaffected when they do not use cookies.
+    const hasSessionCookie = Boolean(cookieValue(request, SESSION_COOKIE));
+    const isStateChangingMethod = ["POST", "PATCH", "DELETE"].includes(request.method);
+    if (hasSessionCookie && isStateChangingMethod &&
+        (!origin || (!origins.includes(origin) && !isOntorsPagesPreview))) {
+      return json({ error: "A trusted origin is required for this request." }, 403, cors);
+    }
     try {
       const rateLimitResponse = await enforceAuthRateLimit(request, env);
       if (rateLimitResponse) {
