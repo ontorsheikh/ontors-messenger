@@ -217,6 +217,11 @@ function AuthenticatedApp() {
   const [groupMembers, setGroupMembers] = useState([])
   const [groupMembersLoading, setGroupMembersLoading] = useState(false)
   const [groupActionLoading, setGroupActionLoading] = useState(false)
+  const [memberAddPolicy, setMemberAddPolicy] = useState("admin_approval")
+  const [groupAddQuery, setGroupAddQuery] = useState("")
+  const [groupAddResults, setGroupAddResults] = useState([])
+  const [groupAddSelection, setGroupAddSelection] = useState([])
+  const [groupAddRequests, setGroupAddRequests] = useState([])
   const [groupPhotoBusy, setGroupPhotoBusy] = useState(false)
   const [groupPhotoError, setGroupPhotoError] = useState("")
   const [groupPhotoCropFile, setGroupPhotoCropFile] = useState(null)
@@ -1370,8 +1375,16 @@ function AuthenticatedApp() {
     setGroupMembersOpen(true)
     setGroupMembersLoading(true)
     try {
-      const { members = [], avatarUrl } = await api.groupMembers(active.id)
+      const { members = [], avatarUrl, memberAddPolicy = "admin_approval" } = await api.groupMembers(active.id)
       setGroupMembers(members)
+      setMemberAddPolicy(memberAddPolicy)
+      setGroupAddQuery("")
+      setGroupAddSelection([])
+      const isAdmin = members.some(member => member.id === user.id && member.role === "admin")
+      if (isAdmin) {
+        const { requests = [] } = await api.groupMemberRequests(active.id)
+        setGroupAddRequests(requests)
+      } else setGroupAddRequests([])
       if (avatarUrl) setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, avatarUrl } : chat))
     } catch (error) {
       setChatError(error.message)
@@ -1379,6 +1392,58 @@ function AuthenticatedApp() {
     } finally {
       setGroupMembersLoading(false)
     }
+  }
+
+  useEffect(() => {
+    if (!groupMembersOpen || groupAddQuery.trim().length < 2) { setGroupAddResults([]); return }
+    let alive = true
+    const timer = setTimeout(() => api.searchUsers(groupAddQuery.trim())
+      .then(({ users = [] }) => { if (alive) setGroupAddResults(users.filter(person => !groupMembers.some(member => member.id === person.id))) })
+      .catch(error => { if (alive) setChatError(error.message) }), 250)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [groupMembersOpen, groupAddQuery, groupMembers])
+
+  const addSelectedGroupMembers = async () => {
+    if (!active?.group || !groupAddSelection.length) return
+    setGroupActionLoading(true)
+    try {
+      const result = await api.addGroupMembers(active.id, groupAddSelection.map(person => person.id))
+      if (result.added?.length) {
+        const { members = [] } = await api.groupMembers(active.id)
+        setGroupMembers(members)
+      }
+      if (result.requested?.length) setChatError("Member request sent to group admins for approval.")
+      setGroupAddSelection([])
+      setGroupAddQuery("")
+      setGroupAddResults([])
+      if (groupMembers.some(member => member.id === user.id && member.role === "admin")) {
+        const { requests = [] } = await api.groupMemberRequests(active.id)
+        setGroupAddRequests(requests)
+      }
+    } catch (error) { setChatError(error.message) }
+    finally { setGroupActionLoading(false) }
+  }
+
+  const reviewGroupMemberRequest = async (requestId, action) => {
+    if (!active?.group || !groupMembers.some(member => member.id === user.id && member.role === "admin")) return
+    setGroupActionLoading(true)
+    try {
+      await api.reviewGroupMemberRequest(active.id, requestId, action)
+      const [{ members = [] }, { requests = [] }] = await Promise.all([api.groupMembers(active.id), api.groupMemberRequests(active.id)])
+      setGroupMembers(members)
+      setGroupAddRequests(requests)
+    } catch (error) { setChatError(error.message) }
+    finally { setGroupActionLoading(false) }
+  }
+
+  const changeGroupMemberAddPolicy = async (policy) => {
+    if (!active?.group || !groupMembers.some(member => member.id === user.id && member.role === "admin")) return
+    setGroupActionLoading(true)
+    try {
+      await api.updateGroupMemberAddPolicy(active.id, policy)
+      setMemberAddPolicy(policy)
+    } catch (error) { setChatError(error.message) }
+    finally { setGroupActionLoading(false) }
   }
 
   const changeGroupPhoto = (file) => { if (!file) return; setGroupPhotoError(""); if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 5 * 1024 * 1024) { setGroupPhotoError("Choose JPG, PNG or WebP up to 5 MB."); return; } setGroupPhotoCropFile(file); if (groupPhotoInputRef.current) groupPhotoInputRef.current.value = ""; }
@@ -1758,6 +1823,16 @@ function AuthenticatedApp() {
         <div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS & SETTINGS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div>
         {groupMembers.some(member => member.id === user.id && member.role === 'admin') && <div className="group-photo-editor"><button type="button" className={groupPhotoDragOver ? "group-photo-dropzone is-dragging" : "group-photo-dropzone"} onClick={() => groupPhotoInputRef.current?.click()} onDragOver={event => { event.preventDefault(); setGroupPhotoDragOver(true) }} onDragLeave={() => setGroupPhotoDragOver(false)} onDrop={event => { event.preventDefault(); setGroupPhotoDragOver(false); changeGroupPhoto(event.dataTransfer.files?.[0]) }} disabled={groupPhotoBusy}><Avatar person={{ displayName: active?.name, avatarUrl: active?.avatarUrl }} size="large"/><span><strong>{groupPhotoBusy ? "Uploading photo…" : "Change group photo"}</strong><small>Click or drag an image here · JPG, PNG, WebP · 5 MB max</small></span><Upload size={18}/></button><input ref={groupPhotoInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={event => changeGroupPhoto(event.target.files?.[0])}/>{groupPhotoError && <div className="chat-error">{groupPhotoError}</div>}</div>}
         {groupMembers.some(member => member.id === user.id && member.role === 'admin') && <button className="group-rename-button" onClick={renameGroup} disabled={groupActionLoading}><Settings size={15}/> Rename group</button>}
+        <section className="group-add-panel">
+          <div className="group-add-heading"><div><strong>Add people</strong><small>{memberAddPolicy === "anyone" ? "All members can add people instantly." : "New member requests need admin approval."}</small></div><Users size={18}/></div>
+          {groupMembers.some(member => member.id === user.id && member.role === "admin") && <label className="group-add-policy"><span>Who can add members?</span><select value={memberAddPolicy} disabled={groupActionLoading} onChange={event => changeGroupMemberAddPolicy(event.target.value)}><option value="admin_approval">Admin approval required</option><option value="anyone">Anyone can add instantly</option></select></label>}
+          <div className="group-add-search"><Search size={16}/><input value={groupAddQuery} onChange={event => setGroupAddQuery(event.target.value)} placeholder="Search people by name or email…" /></div>
+          {groupAddSelection.length > 0 && <div className="group-add-selected">{groupAddSelection.map(person => <button key={person.id} onClick={() => setGroupAddSelection(prev => prev.filter(item => item.id !== person.id))}>{person.displayName} <X size={12}/></button>)}</div>}
+          {groupAddResults.length > 0 && <div className="group-add-results">{groupAddResults.map(person => <button key={person.id} onClick={() => setGroupAddSelection(prev => prev.some(item => item.id === person.id) ? prev.filter(item => item.id !== person.id) : [...prev, person])}><Avatar person={{displayName:person.displayName,avatarUrl:person.avatarUrl}}/><span><strong>{person.displayName}</strong><small>{person.email}</small></span><i>{groupAddSelection.some(item => item.id === person.id) ? "Selected" : "Add"}</i></button>)}</div>}
+          {groupAddQuery.trim().length >= 2 && !groupAddResults.length && <small className="group-add-hint">No new people found.</small>}
+          <button className="group-add-submit" disabled={!groupAddSelection.length || groupActionLoading} onClick={addSelectedGroupMembers}>{groupActionLoading ? "Working…" : memberAddPolicy === "anyone" || groupMembers.some(member => member.id === user.id && member.role === "admin") ? "Add to group" : "Request admin approval"}</button>
+        </section>
+        {groupMembers.some(member => member.id === user.id && member.role === "admin") && groupAddRequests.length > 0 && <section className="group-add-requests"><div className="group-add-heading"><div><strong>Pending approvals</strong><small>{groupAddRequests.length} request(s) waiting for an admin</small></div><span>{groupAddRequests.length}</span></div>{groupAddRequests.map(request => <div className="group-add-request" key={request.id}><div><strong>{request.targetName}</strong><small>Added by {request.requesterName}</small></div><button disabled={groupActionLoading} onClick={() => reviewGroupMemberRequest(request.id, "approve")}>Approve</button><button className="reject" disabled={groupActionLoading} onClick={() => reviewGroupMemberRequest(request.id, "reject")}>Decline</button></div>)}</section>}
         <div className="group-members-list">{groupMembersLoading ? <div className="empty-search">Loading members…</div> : groupMembers.map(member => <div className="group-member-row" key={member.id}><Avatar person={{ displayName: member.displayName, avatarUrl: member.avatarUrl, color: 'blue' }} /><span><strong>{member.displayName}</strong><small>{member.email}</small></span><i className={member.role === 'admin' ? 'group-role-admin' : 'group-role-member'}>{member.id === user.id ? 'You · ' : ''}{member.role === 'admin' ? 'Admin' : 'Member'}</i>{groupMembers.some(item => item.id === user.id && item.role === 'admin') && member.id !== user.id && <div className="group-member-actions">{member.role === 'admin' ? <button className="group-role-button" disabled={groupActionLoading} onClick={() => changeGroupMemberRole(member, 'member')}>Remove admin</button> : <button className="group-role-button" disabled={groupActionLoading} onClick={() => changeGroupMemberRole(member, 'admin')}>Make admin</button>}<button className="group-remove-button" disabled={groupActionLoading} onClick={() => removeGroupMember(member)}>Remove</button></div>}</div>)}</div>
         <div className="group-members-foot">Admins can rename the group, manage admin roles, and remove members. The group creator always remains an admin.</div>
       </section></div>}
