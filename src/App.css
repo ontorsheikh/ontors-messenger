@@ -1193,3 +1193,40 @@
 .call-controls .call-share-button.is-sharing{background:#d28b32;color:#fff;border-color:transparent}
 .call-screen-preview video{object-fit:contain;background:#080b12}
 @media(max-width:560px){.call-audio-participants{gap:13px}.call-audio-person .avatar{width:64px;height:64px}.call-controls{flex-wrap:wrap}.call-controls button{min-height:42px}}
+
+
+/* Calling layout polish: compact controls and safe-area-aware mobile sizing. */
+.call-overlay{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));}
+.call-window{min-width:0;overscroll-behavior:contain;scrollbar-gutter:stable}
+.call-window h2,.call-window>p{overflow-wrap:anywhere}
+.call-controls button{min-height:44px;min-width:92px;padding:11px 15px;touch-action:manipulation}
+.call-controls button:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.call-remote-grid>*{min-width:0}
+.call-remote-tile video{display:block;max-width:100%;object-fit:cover}
+@media(max-width:560px){
+  .call-overlay{place-items:center;padding:max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom))}
+  .call-window{width:100%;max-width:520px;max-height:calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:16px 13px;border-radius:20px}
+  .call-window h2{font-size:clamp(18px,5vw,22px);margin:10px 0 4px}
+  .call-window>p{font-size:11px;line-height:1.45}
+  .call-remote-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:9px;margin:15px 0}
+  .call-remote-tile{min-height:clamp(125px,28dvh,210px);border-radius:13px}
+  .call-remote-tile video{min-height:clamp(125px,28dvh,210px)}
+  .call-audio-note{min-height:clamp(150px,27dvh,220px);padding:12px}
+  .call-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+  .call-controls button{width:100%;min-width:0;min-height:46px;padding:10px 8px;border-radius:13px;font-size:11px;white-space:normal}
+  .call-controls .call-hangup{grid-column:1/-1}
+}
+@media(max-width:360px){
+  .call-window{padding:13px 10px}
+  .call-controls{gap:7px}
+  .call-controls button{font-size:10px;padding:9px 5px}
+}
+@media(max-height:520px) and (orientation:landscape){
+  .call-overlay{place-items:start center;overflow-y:auto}
+  .call-window{max-height:none;margin:auto}
+  .call-remote-grid{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:12px 0}
+  .call-remote-tile,.call-remote-tile video{min-height:120px}
+  .call-audio-note{min-height:120px}
+  .call-controls{display:flex;gap:7px}
+  .call-controls button{min-width:78px;min-height:40px;padding:8px 10px}
+}
