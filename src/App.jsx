@@ -855,10 +855,16 @@ function AuthenticatedApp() {
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'closed') {
         pc.close()
+        // Ignore late events from a replaced peer; never remove its successor.
+        if (current.peers.get(peerId) !== pc) return
         current.peers.delete(peerId)
         current.remoteStreams.delete(peerId)
+        current.screenSenders?.delete(peerId)
+        current.screenAudioSenders?.delete(peerId)
         clearTimeout(current.recoveryTimers.get(peerId))
         current.recoveryTimers.delete(peerId)
+        current.recoveryAttempts?.delete(peerId)
+        current.recoveryInFlight?.delete(peerId)
         setRemoteStreams(prev => prev.filter(item => item.userId !== peerId))
         return
       }
