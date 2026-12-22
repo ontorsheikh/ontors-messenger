@@ -1955,6 +1955,10 @@
 
 /* Keep all camera and screen-share video in natural, unmirrored orientation. */
 
+/* Make video surfaces pass taps to their tile click handler so the same tile can be tapped again to restore equal view. */
+.call-remote-tile>video{pointer-events:none}
+.call-remote-tile[role="button"]{touch-action:manipulation}
+
 /* Click-to-focus video layout and icon-only equal-view control */
 .call-remote-tile[role="button"]{cursor:pointer;transition:grid-column .22s ease,grid-row .22s ease,transform .22s ease,box-shadow .22s ease;}
 .call-remote-tile[role="button"]:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
