@@ -1024,7 +1024,7 @@ async function handle(request, env, ctx) {
       headers.set("x-chat-user-id", user.id);
       headers.set("x-chat-conversation-id", conversationId);
       headers.set("x-chat-user-name", user.display_name || "Someone");
-      headers.set("x-chat-avatar-url", user.profile_photo_key || "");
+      headers.set("x-chat-avatar-url", publicUser(user).avatarUrl || "");
       const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
       if (privacy?.restricted_at) headers.set("x-chat-hide-presence", "1");
     }
