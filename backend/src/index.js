@@ -975,7 +975,6 @@ async function handle(request, env, ctx) {
     const ids = [...new Set((Array.isArray(body.userIds) ? body.userIds : []).map(String))].filter(id => id && id !== user.id);
     if (!ids.length || ids.length > 50) return json({ error: "Select 1–50 people to add." }, 400);
     const currentCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_members WHERE conversation_id = ?").bind(conversationId).first();
-    if (Number(currentCount?.count || 0) + ids.length > 500) { /* Rechecked against actual candidates below. */ }
     const placeholders = ids.map(() => "?").join(",");
     const found = await env.DB.prepare(`SELECT id FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
     if ((found.results || []).length !== ids.length) return json({ error: "One or more selected accounts were not found." }, 404);
