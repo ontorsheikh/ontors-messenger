@@ -1364,7 +1364,7 @@ export class ChatRoom {
         this.broadcast({ type: "typing", userId: attachment.userId, displayName: attachment.displayName || "Someone", avatarUrl: attachment.avatarUrl || null, isTyping: payload.isTyping }, socket);
         return;
       }
-      const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject", "call-whiteboard"]);
+      const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject", "call-whiteboard", "call-camera-state"]);
       if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
       if (payload.type === "call-whiteboard") {
         if (attachment.activeCallId !== payload.callId || !["open", "update", "close"].includes(payload.action)) return;
@@ -1390,6 +1390,23 @@ export class ChatRoom {
         if (attachment.conversationId && this.ctx.waitUntil) {
           this.ctx.waitUntil(sendCallPushes(this.env, attachment.conversationId, attachment.userId, attachment.displayName, payload.mode === "video" ? "video" : "audio", onlineUserIds));
         }
+      }
+      if (payload.type === "call-camera-state") {
+        if (typeof payload.enabled !== "boolean" || attachment.activeCallId !== payload.callId) return;
+        for (const candidate of this.ctx.getWebSockets()) {
+          if (candidate === socket) continue;
+          try {
+            if (candidate.deserializeAttachment()?.activeCallId === payload.callId) {
+              candidate.send(JSON.stringify({
+                type: "call-camera-state",
+                callId: payload.callId,
+                fromUserId: attachment.userId,
+                enabled: payload.enabled,
+              }));
+            }
+          } catch {}
+        }
+        return;
       }
       if (payload.type === "call-join") {
         const activeSockets = this.ctx.getWebSockets().filter((candidate) => {
