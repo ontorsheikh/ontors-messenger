@@ -281,6 +281,19 @@ function AuthenticatedApp() {
     const pipButton = callPipWindowRef.current?.document?.querySelector('.camera')
     if (pipButton) pipButton.textContent = cameraEnabled ? 'Camera off' : 'Camera on'
   }, [cameraEnabled])
+  useEffect(() => {
+    const pipWindow = callPipWindowRef.current
+    if (!pipWindow || pipWindow.closed) return
+    try {
+      const appTheme = getComputedStyle(document.querySelector('.app-shell') || document.documentElement)
+      const root = pipWindow.document.documentElement
+      root.style.setProperty('--pip-bg', appTheme.getPropertyValue('--bg').trim() || '#111827')
+      root.style.setProperty('--pip-panel', appTheme.getPropertyValue('--panel2').trim() || '#202b43')
+      root.style.setProperty('--pip-control', appTheme.getPropertyValue('--panel').trim() || '#34415e')
+      root.style.setProperty('--pip-text', appTheme.getPropertyValue('--text').trim() || '#ffffff')
+      root.style.setProperty('--pip-accent', appTheme.getPropertyValue('--accent').trim() || '#8296ff')
+    } catch {}
+  }, [theme])
   const callIceServersRef = useRef([
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
