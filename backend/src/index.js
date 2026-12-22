@@ -1539,6 +1539,8 @@ export class ChatRoom {
               : storedPhoto.startsWith("//")
                 ? "https:" + storedPhoto
                 : "/api/media/" + encodeURIComponent(storedPhoto);
+          attachment.profileEmail = profile?.email || null;
+          attachment.profilePhone = profile?.phone || null;
           socket.serializeAttachment(attachment);
         } catch {
           attachment.avatarUrl = attachment.avatarUrl || null;
@@ -1589,8 +1591,8 @@ export class ChatRoom {
           fromUserId: attachment.userId,
           displayName: attachment.displayName || "Someone",
           avatarUrl: attachment.avatarUrl || null,
-          callerEmail: profile?.email || null,
-          callerPhone: profile?.phone || null,
+          callerEmail: attachment.profileEmail || null,
+          callerPhone: attachment.profilePhone || null,
           mode: attachment.activeCallMode,
         }, socket);
         const onlineUserIds = callSockets.map((candidate) => {
