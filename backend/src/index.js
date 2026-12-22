@@ -377,6 +377,32 @@ async function sendMessagePushes(env, conversationId, senderId, senderName, mess
   }
 }
 
+const AUTH_RATE_LIMITS = {
+  "/api/auth/login": { limit: 20, windowMs: 15 * 60 * 1000 },
+  "/api/auth/register": { limit: 10, windowMs: 60 * 60 * 1000 },
+  "/api/auth/password-salt": { limit: 30, windowMs: 15 * 60 * 1000 },
+  "/api/auth/password-reset/request": { limit: 5, windowMs: 60 * 60 * 1000 },
+  "/api/auth/password-reset/confirm": { limit: 15, windowMs: 60 * 60 * 1000 },
+  "/api/auth/verify-email": { limit: 15, windowMs: 15 * 60 * 1000 },
+  "/api/auth/resend-verification": { limit: 5, windowMs: 60 * 60 * 1000 },
+};
+
+async function enforceAuthRateLimit(request, env) {
+  const policy = AUTH_RATE_LIMITS[new URL(request.url).pathname];
+  if (!policy || request.method !== "POST") return null;
+  // Cloudflare supplies this header at the edge; never trust X-Forwarded-For.
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const rateKey = await sha256("auth-rate-v1:" + new URL(request.url).pathname + ":" + ip);
+  const now = Date.now();
+  const windowStart = now - policy.windowMs;
+  const row = await env.DB.prepare(
+    "INSERT INTO security_rate_limits (rate_key, request_count, window_started_at) VALUES (?, 1, ?) ON CONFLICT(rate_key) DO UPDATE SET request_count = CASE WHEN security_rate_limits.window_started_at <= ? THEN 1 ELSE security_rate_limits.request_count + 1 END, window_started_at = CASE WHEN security_rate_limits.window_started_at <= ? THEN excluded.window_started_at ELSE security_rate_limits.window_started_at END RETURNING request_count",
+  ).bind(rateKey, now, windowStart, windowStart).first();
+  if ((row?.request_count || 0) <= policy.limit) return null;
+  const retryAfter = Math.max(1, Math.ceil((policy.windowMs - (now - (now - (now - windowStart)))) / 1000));
+  return json({ error: "Too many attempts. Please wait and try again." }, 429, { "retry-after": String(retryAfter) });
+}
+
 async function handle(request, env, ctx) {
   const url = new URL(request.url);
 
@@ -1489,6 +1515,7 @@ export class PresenceRoom {
 export default {
   async scheduled(controller, env, ctx) {
     await env.DB.prepare("DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?").bind(new Date().toISOString()).run();
+    await env.DB.prepare("DELETE FROM security_rate_limits WHERE window_started_at < ?").bind(Date.now() - 48 * 60 * 60 * 1000).run();
   },
   async fetch(request, env, ctx) {
     const origin = request.headers.get("origin");
@@ -1503,6 +1530,12 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Method not allowed." }, 405, cors);
     try {
+      const rateLimitResponse = await enforceAuthRateLimit(request, env);
+      if (rateLimitResponse) {
+        const headers = new Headers(rateLimitResponse.headers);
+        for (const [key, value] of Object.entries(cors)) headers.set(key, value);
+        return new Response(rateLimitResponse.body, { status: rateLimitResponse.status, headers });
+      }
       const response = await handle(request, env, ctx);
       if (response.webSocket) return response;
       const headers = new Headers(response.headers);
