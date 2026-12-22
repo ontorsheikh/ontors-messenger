@@ -68,9 +68,18 @@ export default function NotificationSettings({ onClose }) {
       if (result === 'default') result = await Notification.requestPermission()
       setPermission(result)
       if (result === 'granted') {
-        if ('serviceWorker' in navigator) await navigator.serviceWorker.register('/sw.js')
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+          setFeedback('Push notifications are not supported by this browser.')
+          return
+        }
+        const registration = await navigator.serviceWorker.register('/sw.js')
+        const { publicKey } = await api.pushPublicKey()
+        const applicationServerKey = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(publicKey.length / 4) * 4, '=')), char => char.charCodeAt(0))
+        let subscription = await registration.pushManager.getSubscription()
+        if (!subscription) subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey })
+        await api.savePushSubscription(subscription.toJSON())
         update('desktop', true)
-        setFeedback('Browser permission enabled on this device.')
+        setFeedback('Browser push notifications are enabled on this device.')
       } else {
         update('desktop', false)
         setFeedback(result === 'denied' ? 'Notifications are blocked in browser settings. Allow them for this site, then try again.' : 'Notification permission was not granted.')
@@ -115,7 +124,16 @@ export default function NotificationSettings({ onClose }) {
       <div className="notification-browser-card">
         <div className="notification-browser-icon"><Monitor size={19}/></div>
         <div className="notification-setting-copy"><strong>Browser & desktop alerts</strong><span>{permission === 'granted' ? 'Permission granted on this device' : permission === 'denied' ? 'Blocked by browser settings' : permission === 'unsupported' ? 'Not supported by this browser' : 'Allow alerts when you are using another app'}</span></div>
-        <button type="button" className={`notification-permission-button ${preferences.desktop && permission === 'granted' ? 'enabled' : ''}`} disabled={busy || !preferences.enabled || permission === 'unsupported'} onClick={() => preferences.desktop && permission === 'granted' ? update('desktop', false) : enableDesktop()}>{busy ? 'Enabling…' : preferences.desktop && permission === 'granted' ? 'Enabled' : permission === 'denied' ? 'Blocked' : 'Enable'}</button>
+        <button type="button" className={`notification-permission-button ${preferences.desktop && permission === 'granted' ? 'enabled' : ''}`} disabled={busy || !preferences.enabled || permission === 'unsupported'} onClick={async () => {
+        if (preferences.desktop && permission === 'granted') {
+          try {
+            const registration = await navigator.serviceWorker.getRegistration('/')
+            const subscription = await registration?.pushManager.getSubscription()
+            if (subscription) await api.removePushSubscription(subscription.endpoint)
+          } catch { /* Local preference still disables notifications on this account. */ }
+          update('desktop', false)
+        } else enableDesktop()
+      }}>{busy ? 'Enabling…' : preferences.desktop && permission === 'granted' ? 'Enabled' : permission === 'denied' ? 'Blocked' : 'Enable'}</button>
       </div>
       <div className="notification-settings-note"><ShieldCheck size={15}/><span>{syncState || "Your choices are saved on this device. Browser permission is controlled by your browser."}</span></div>
       {feedback && <div className="notification-settings-feedback" role="status">{feedback}</div>}
