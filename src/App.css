@@ -1953,14 +1953,12 @@
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
 
-/* Mirror only the local self-preview, like a front-facing mirror.
-   The transmitted camera stream and all remote/screen-share videos remain unmirrored. */
-.call-self-tile > video {
-  transform: scaleX(-1);
-}
+/* Keep every camera feed in its natural, non-mirrored orientation.
+   Only the camera owner should see the same orientation sent to other participants. */
+.call-self-tile > video,
 .call-remote-tile > video,
 .call-screen-preview > video {
-  transform: none;
+  transform: none !important;
 }
 
 /* Click-to-focus video layout and icon-only equal-view control */
