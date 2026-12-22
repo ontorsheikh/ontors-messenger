@@ -338,7 +338,27 @@ async function sendMessagePushes(env, conversationId, senderId, senderName, mess
     "SELECT cm.user_id, ns.preferences_json FROM conversation_members cm LEFT JOIN conversation_user_settings cus ON cus.conversation_id = cm.conversation_id AND cus.user_id = cm.user_id LEFT JOIN notification_preferences ns ON ns.user_id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND cus.deleted_at IS NULL",
   ).bind(conversationId, senderId).all();
   const group = Boolean(conversation.is_group);
-  const body = String(messageBody || "").replace(/\s+/g, " ").trim().slice(0, 140) || "You received a new message.";
+  let body = String(messageBody || "").replace(/\\s+/g, " ").trim().slice(0, 140) || "You received a new message.";
+  let notificationTitle = group ? senderName + " · Group message" : senderName;
+  // Call summaries are stored as internal JSON messages; never expose that
+  // implementation payload in push notifications.
+  if (body.startsWith("ONTORS_CALL:")) {
+    try {
+      const call = JSON.parse(body.slice("ONTORS_CALL:".length));
+      const mode = call.mode === "video" ? "Video call" : "Audio call";
+      const labels = { completed: "Call ended", declined: "Call declined", missed: "Missed call", cancelled: "Call cancelled" };
+      const status = labels[call.status] || "Call update";
+      const seconds = Math.max(0, Number(call.duration) || 0);
+      const duration = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+      body = call.status === "completed" && seconds > 0
+        ? "📞 " + mode + " · " + status + " · " + duration
+        : "📞 " + mode + " · " + status;
+      notificationTitle = group ? senderName + " · Group call" : senderName + " · Call update";
+    } catch {
+      body = "📞 Call update";
+      notificationTitle = group ? senderName + " · Group call" : senderName + " · Call update";
+    }
+  }
   for (const recipient of recipients.results || []) {
     let preferences = {};
     try { preferences = recipient.preferences_json ? JSON.parse(recipient.preferences_json) : {}; } catch {}
@@ -348,7 +368,7 @@ async function sendMessagePushes(env, conversationId, senderId, senderName, mess
       "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
     ).bind(recipient.user_id).all();
     const payload = JSON.stringify({
-      title: group ? senderName + " · Group message" : senderName,
+      title: notificationTitle,
       body,
       icon: "/ontors-messenger-logo.png",
       badge: "/ontors-messenger-logo.png",
