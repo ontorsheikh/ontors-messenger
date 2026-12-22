@@ -827,6 +827,11 @@ function AuthenticatedApp() {
       if (videoSender) await sender.replaceTrack(activeScreenTrack)
       current.screenSenders.set(peerId, sender)
     }
+    const activeScreenAudioTrack = current.screenStream?.getAudioTracks().find(track => track.readyState === 'live')
+    if (activeScreenAudioTrack) {
+      current.screenAudioSenders = current.screenAudioSenders || new Map()
+      current.screenAudioSenders.set(peerId, pc.addTrack(activeScreenAudioTrack, current.screenStream))
+    }
     pc.onicecandidate = event => { if (event.candidate) sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { candidate: event.candidate } }) }
     pc.ontrack = event => {
       let stream = event.streams?.[0]
