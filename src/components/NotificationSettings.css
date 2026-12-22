@@ -37,3 +37,34 @@
 @keyframes notificationFadeIn{from{opacity:0}to{opacity:1}}
 @keyframes notificationPopIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
 @media(max-width:560px){.notification-settings-backdrop{padding:10px;align-items:center}.notification-settings-modal{padding:17px;border-radius:20px;max-height:calc(100dvh - 20px)}.notification-settings-header{gap:10px;margin-bottom:17px}.notification-settings-heading-icon{width:42px;height:42px;border-radius:13px}.notification-settings-header h2{font-size:21px}.notification-settings-header p{font-size:10px}.notification-master-card{padding:11px;gap:9px}.notification-setting-row{gap:9px;padding:10px 1px}.notification-setting-copy strong{font-size:11px}.notification-setting-copy span{font-size:9px}.notification-browser-card{padding:10px;gap:8px}.notification-permission-button{min-width:60px;padding:0 9px}.notification-settings-footer span{font-size:8px}}
+
+/* Small-screen and short-height refinements */
+.notification-settings-modal{overscroll-behavior:contain;scrollbar-width:thin}
+.notification-settings-backdrop{padding-bottom:max(10px,env(safe-area-inset-bottom));padding-top:max(10px,env(safe-area-inset-top))}
+.notification-setting-row,.notification-master-card,.notification-browser-card{min-width:0}
+.notification-settings-header,.notification-master-card,.notification-setting-row,.notification-browser-card{box-sizing:border-box}
+.notification-settings-modal *{box-sizing:border-box}
+@media(max-width:380px){
+  .notification-settings-backdrop{padding:7px}
+  .notification-settings-modal{padding:13px;border-radius:17px;max-height:calc(100dvh - 14px)}
+  .notification-settings-heading-icon{width:38px;height:38px}
+  .notification-settings-header h2{font-size:19px}
+  .notification-settings-header p{max-width:220px}
+  .notification-master-card{gap:8px;padding:10px}
+  .notification-setting-icon,.notification-browser-icon{width:32px;height:32px;border-radius:10px}
+  .notification-setting-row{gap:8px}
+  .notification-setting-copy{overflow-wrap:anywhere}
+  .notification-setting-copy strong{font-size:10px}
+  .notification-setting-copy span{font-size:8px}
+  .notification-switch{width:38px;height:22px}
+  .notification-switch i{width:16px;height:16px}
+  .notification-switch.is-on i{transform:translateX(16px)}
+  .notification-browser-card{flex-wrap:wrap}
+  .notification-browser-card .notification-setting-copy{flex:1 1 calc(100% - 52px)}
+  .notification-permission-button{margin-left:40px}
+  .notification-settings-footer{align-items:flex-start;flex-wrap:wrap}
+}
+@media(max-height:620px){
+  .notification-settings-backdrop{align-items:start}
+  .notification-settings-modal{max-height:calc(100dvh - 20px);margin:auto 0}
+}
