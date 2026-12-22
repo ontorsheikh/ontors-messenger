@@ -713,6 +713,13 @@ function AuthenticatedApp() {
     const pc = new RTCPeerConnection({ iceServers: current.iceServers || callIceServersRef.current, iceCandidatePoolSize: 10 })
     current.peers.set(peerId, pc)
     current.stream.getTracks().forEach(track => pc.addTrack(track, current.stream))
+    const activeScreenTrack = current.screenStream?.getVideoTracks()[0]
+    if (activeScreenTrack) {
+      const videoSender = pc.getSenders().find(sender => sender.track?.kind === 'video')
+      const sender = videoSender || pc.addTrack(activeScreenTrack, current.screenStream)
+      if (videoSender) await sender.replaceTrack(activeScreenTrack)
+      current.screenSenders.set(peerId, sender)
+    }
     pc.onicecandidate = event => { if (event.candidate) sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { candidate: event.candidate } }) }
     pc.ontrack = event => {
       let stream = event.streams?.[0]
