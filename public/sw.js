@@ -12,7 +12,7 @@ self.addEventListener("push", (event) => {
       tag: payload.tag || "ontors-message",
       renotify: true,
       timestamp: payload.timestamp ? new Date(payload.timestamp).getTime() : Date.now(),
-      data: { url: payload.url || "/", conversationId: payload.conversationId || null },
+      data: { url: payload.data?.url || payload.url || "/", conversationId: payload.data?.conversationId || payload.conversationId || null, messageId: payload.data?.messageId || null },
       vibrate: [120, 60, 120],
       actions: [{ action: "open", title: "Open chat" }]
     };
