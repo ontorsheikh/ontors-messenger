@@ -1021,6 +1021,7 @@ async function handle(request, env, ctx) {
       const user = await currentUser(request, env);
       if (!user || !await requireMembership(env, conversationId, user.id) || await isConversationDeletedForUser(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
       headers.set("x-chat-user-id", user.id);
+      headers.set("x-chat-conversation-id", conversationId);
       headers.set("x-chat-user-name", user.display_name || "Someone");
       headers.set("x-chat-avatar-url", user.profile_photo_key || "");
       const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
@@ -1263,6 +1264,47 @@ async function handle(request, env, ctx) {
 }
 
 
+
+async function sendCallPushes(env, conversationId, senderId, callerName, mode, onlineUserIds = []) {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return;
+  const recipients = await env.DB.prepare(
+    "SELECT cm.user_id, ns.preferences_json FROM conversation_members cm LEFT JOIN conversation_user_settings cus ON cus.conversation_id = cm.conversation_id AND cus.user_id = cm.user_id LEFT JOIN notification_preferences ns ON ns.user_id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND cus.deleted_at IS NULL",
+  ).bind(conversationId, senderId).all();
+  const online = new Set(onlineUserIds);
+  for (const recipient of recipients.results || []) {
+    if (online.has(recipient.user_id)) continue;
+    let preferences = {};
+    try { preferences = recipient.preferences_json ? JSON.parse(recipient.preferences_json) : {}; } catch {}
+    if (preferences.enabled === false || preferences.desktop === false || preferences.calls === false) continue;
+    const subscriptions = await env.DB.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?").bind(recipient.user_id).all();
+    const payload = JSON.stringify({
+      title: String(callerName || "Someone") + " is calling",
+      body: mode === "video" ? "Incoming video call" : "Incoming audio call",
+      icon: "/ontors-messenger-logo.png",
+      badge: "/ontors-messenger-logo.png",
+      tag: "ontors-call-" + conversationId,
+      data: { conversationId, url: "/?conversation=" + encodeURIComponent(conversationId), call: true },
+      requireInteraction: true,
+      silent: preferences.sound === false,
+      timestamp: Date.now(),
+    });
+    await Promise.allSettled((subscriptions.results || []).map(async (row) => {
+      try {
+        const result = await WebPush.send({
+          subscription: { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
+          payload,
+          vapid: { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY },
+          ttl: 45, urgency: "high",
+        });
+        if (result.kind === "gone") await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run();
+      } catch (error) {
+        if (error?.status === 404 || error?.status === 410) await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run();
+        else console.warn("[ONTORS push] call delivery failed:", error?.status || error?.message || "unknown error");
+      }
+    }));
+  }
+}
+
 export class ChatRoom {
   constructor(ctx, env) { this.ctx = ctx; this.env = env; }
   broadcast(payload, except) {
@@ -1294,7 +1336,7 @@ export class ChatRoom {
       if (!userId && !guestId) return new Response("Unauthorized", { status: 401 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ userId, guestId, guestName, displayName, avatarUrl: request.headers.get("x-chat-avatar-url") || null, hidePresence });
+      pair[1].serializeAttachment({ userId, guestId, guestName, displayName, avatarUrl: request.headers.get("x-chat-avatar-url") || null, conversationId: request.headers.get("x-chat-conversation-id") || null, hidePresence });
       if (!hidePresence) {
         if (userId) { try { await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run(); } catch { /* Last-seen migration may not be applied yet. */ } }
         for (const existing of this.ctx.getWebSockets()) {
@@ -1323,6 +1365,14 @@ export class ChatRoom {
       }
       const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
       if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
+      if (payload.type === "call-invite") {
+        const onlineUserIds = this.ctx.getWebSockets().map((candidate) => {
+          try { return candidate.deserializeAttachment()?.userId; } catch { return null; }
+        }).filter(Boolean);
+        if (attachment.conversationId && this.ctx.waitUntil) {
+          this.ctx.waitUntil(sendCallPushes(this.env, attachment.conversationId, attachment.userId, attachment.displayName, payload.mode === "video" ? "video" : "audio", onlineUserIds));
+        }
+      }
       if (payload.type === "call-join") {
         const activeSockets = this.ctx.getWebSockets().filter((candidate) => {
           try { return candidate !== socket && candidate.deserializeAttachment()?.activeCallId === payload.callId; } catch { return false; }
