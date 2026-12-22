@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle, Users, Volume2, VolumeX, Play, X, ShieldCheck } from 'lucide-react'
 import { api } from '../lib/api'
-import './SoundSettings.css'
 
 const DEFAULTS = { enabled: true, sound: true, privateMessageSound: true, groupMessageSound: true, privateSoundStyle: 'chime', groupSoundStyle: 'sparkle' }
 const SOUND_OPTIONS = [
@@ -42,7 +41,15 @@ export default function SoundSettings({ onClose }) {
   useEffect(() => {
     let active = true
     api.notificationPreferences().then(({ preferences: saved }) => {
-      if (active) setPreferences({ ...DEFAULTS, ...saved })
+      if (active) {
+        const loaded = { ...DEFAULTS, ...saved }
+        setPreferences(loaded)
+        localStorage.setItem('ontors-notification-preferences', JSON.stringify(loaded))
+        localStorage.setItem('ontors-message-sound-settings', JSON.stringify({
+          privateEnabled: loaded.privateMessageSound, groupEnabled: loaded.groupMessageSound,
+          privateStyle: loaded.privateSoundStyle, groupStyle: loaded.groupSoundStyle,
+        }))
+      }
     }).catch(() => {
       try {
         const saved = JSON.parse(localStorage.getItem('ontors-notification-preferences') || '{}')
