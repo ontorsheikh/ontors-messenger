@@ -1,0 +1,106 @@
+import { useEffect, useState } from 'react'
+import { Bell, BellOff, MessageCircle, Users, PhoneCall, Volume2, Monitor, X, ShieldCheck, Smartphone } from 'lucide-react'
+import './NotificationSettings.css'
+
+const STORAGE_KEY = 'ontors-notification-preferences'
+const DEFAULTS = {
+  enabled: true,
+  privateMessages: true,
+  groupMessages: true,
+  calls: true,
+  sound: true,
+  desktop: false,
+}
+
+function readPreferences() {
+  try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') } }
+  catch { return DEFAULTS }
+}
+
+export default function NotificationSettings({ onClose }) {
+  const [preferences, setPreferences] = useState(readPreferences)
+  const [permission, setPermission] = useState(() => ('Notification' in window ? Notification.permission : 'unsupported'))
+  const [busy, setBusy] = useState(false)
+  const [feedback, setFeedback] = useState('')
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences))
+    window.dispatchEvent(new CustomEvent('ontors-notification-preferences-changed', { detail: preferences }))
+  }, [preferences])
+
+  const update = (key, value) => {
+    setPreferences(current => ({ ...current, [key]: value }))
+    setFeedback('')
+  }
+
+  const enableDesktop = async () => {
+    if (!('Notification' in window)) {
+      setFeedback('This browser does not support desktop notifications.')
+      return
+    }
+    if (!window.isSecureContext) {
+      setFeedback('Browser notifications require the secure HTTPS connection.')
+      return
+    }
+    setBusy(true)
+    setFeedback('')
+    try {
+      let result = Notification.permission
+      if (result === 'default') result = await Notification.requestPermission()
+      setPermission(result)
+      if (result === 'granted') {
+        if ('serviceWorker' in navigator) await navigator.serviceWorker.register('/sw.js')
+        update('desktop', true)
+        setFeedback('Browser permission enabled on this device.')
+      } else {
+        update('desktop', false)
+        setFeedback(result === 'denied' ? 'Notifications are blocked in browser settings. Allow them for this site, then try again.' : 'Notification permission was not granted.')
+      }
+    } catch (error) {
+      setFeedback(error?.message || 'Could not enable browser notifications.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const rows = [
+    { key: 'privateMessages', title: 'Private messages', detail: 'New messages from one-to-one chats', icon: MessageCircle, color: 'blue' },
+    { key: 'groupMessages', title: 'Group messages', detail: 'Messages and mentions in your groups', icon: Users, color: 'violet' },
+    { key: 'calls', title: 'Audio & video calls', detail: 'Incoming calls and missed call alerts', icon: PhoneCall, color: 'pink' },
+    { key: 'sound', title: 'Notification sound', detail: 'Play a sound for supported alerts', icon: Volume2, color: 'amber' },
+  ]
+
+  return <div className="notification-settings-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+    <section className="notification-settings-modal" role="dialog" aria-modal="true" aria-labelledby="notification-settings-title">
+      <header className="notification-settings-header">
+        <div className="notification-settings-heading-icon"><Bell size={22}/></div>
+        <div><span className="notification-settings-eyebrow">PERSONALIZE YOUR EXPERIENCE</span><h2 id="notification-settings-title">Notifications</h2><p>Choose what ONTORS Messenger can notify you about.</p></div>
+        <button type="button" className="notification-settings-close" onClick={onClose} aria-label="Close notification settings"><X size={19}/></button>
+      </header>
+
+      <div className="notification-master-card">
+        <div className="notification-master-icon">{preferences.enabled ? <Bell size={20}/> : <BellOff size={20}/>}</div>
+        <div className="notification-setting-copy"><strong>All notifications</strong><span>Master switch for your notification preferences</span></div>
+        <button type="button" role="switch" aria-checked={preferences.enabled} aria-label="All notifications" className={`notification-switch ${preferences.enabled ? 'is-on' : ''}`} onClick={() => update('enabled', !preferences.enabled)}><i/></button>
+      </div>
+
+      <div className={`notification-settings-list ${preferences.enabled ? '' : 'is-muted'}`}>
+        <div className="notification-section-label">NOTIFICATION TYPES</div>
+        {rows.map(({ key, title, detail, icon: Icon, color }) => <div className="notification-setting-row" key={key}>
+          <span className={`notification-setting-icon ${color}`}><Icon size={17}/></span>
+          <div className="notification-setting-copy"><strong>{title}</strong><span>{detail}</span></div>
+          <button type="button" role="switch" aria-checked={preferences[key]} aria-label={title} disabled={!preferences.enabled} className={`notification-switch ${preferences[key] ? 'is-on' : ''}`} onClick={() => update(key, !preferences[key])}><i/></button>
+        </div>)}
+      </div>
+
+      <div className="notification-browser-card">
+        <div className="notification-browser-icon"><Monitor size={19}/></div>
+        <div className="notification-setting-copy"><strong>Browser & desktop alerts</strong><span>{permission === 'granted' ? 'Permission granted on this device' : permission === 'denied' ? 'Blocked by browser settings' : permission === 'unsupported' ? 'Not supported by this browser' : 'Allow alerts when you are using another app'}</span></div>
+        <button type="button" className={`notification-permission-button ${preferences.desktop && permission === 'granted' ? 'enabled' : ''}`} disabled={busy || !preferences.enabled || permission === 'unsupported'} onClick={() => preferences.desktop && permission === 'granted' ? update('desktop', false) : enableDesktop()}>{busy ? 'Enabling…' : preferences.desktop && permission === 'granted' ? 'Enabled' : permission === 'denied' ? 'Blocked' : 'Enable'}</button>
+      </div>
+      <div className="notification-settings-note"><ShieldCheck size={15}/><span>Your choices are saved on this device. Browser permission is controlled by your browser.</span></div>
+      {feedback && <div className="notification-settings-feedback" role="status">{feedback}</div>}
+      <footer className="notification-settings-footer"><span><Smartphone size={14}/> ONTORS Messenger · Notification controls</span><button type="button" onClick={onClose}>Done</button></footer>
+    </section>
+  </div>
+}
