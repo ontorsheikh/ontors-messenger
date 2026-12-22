@@ -935,26 +935,46 @@ function AuthenticatedApp() {
   }
   const startScreenShare = async () => {
     const current = callRef.current
-    if (!current.callId || !navigator.mediaDevices?.getDisplayMedia) {
-      setChatError('Screen sharing is not supported by this browser or device.')
+    if (!current.callId) return
+    if (current.screenStream || screenSharing) return
+    if (!window.isSecureContext) {
+      setChatError('Screen sharing requires a secure HTTPS connection.')
       return
     }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setChatError('This browser/device does not support screen sharing. Try an updated desktop Chrome or Edge browser.')
+      return
+    }
+    let share = null
     try {
-      const share = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false })
+      share = await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 15, max: 30 } },
+        audio: false,
+      })
       const track = share.getVideoTracks()[0]
-      if (!track) { share.getTracks().forEach(item => item.stop()); return }
+      if (!track) {
+        share.getTracks().forEach(item => item.stop())
+        setChatError('The selected screen or window did not provide a video track.')
+        return
+      }
       current.screenStream = share
+      track.onended = () => { void stopScreenShare() }
       for (const [peerId, pc] of current.peers) {
+        if (pc.connectionState === 'closed') continue
         let sender = pc.getSenders().find(item => item.track?.kind === 'video')
         if (sender) await sender.replaceTrack(track)
         else sender = pc.addTrack(track, share)
         current.screenSenders.set(peerId, sender)
         await renegotiateCallPeer(peerId, pc)
       }
-      track.onended = () => { void stopScreenShare() }
       setScreenSharing(true)
     } catch (error) {
-      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') setChatError('Screen sharing failed: ' + error.message)
+      // Roll back any peers already switched to the display track.
+      if (current.screenStream) await stopScreenShare()
+      else if (share) share.getTracks().forEach(item => item.stop())
+      if (error.name === 'NotAllowedError') setChatError('Screen sharing permission was denied or cancelled.')
+      else if (error.name === 'AbortError') setChatError('Screen sharing was cancelled.')
+      else setChatError('Screen sharing failed: ' + (error.message || 'Unknown error'))
     }
   }
   const stopScreenShare = async () => {
