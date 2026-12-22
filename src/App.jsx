@@ -1461,25 +1461,31 @@ function AuthenticatedApp() {
     finally { setGroupActionLoading(false) }
   }
 
-  const removeGroupMember = async (member) => {
+  const [groupActionConfirm, setGroupActionConfirm] = useState(null)
+
+  const removeGroupMember = (member) => {
     if (!active?.group || !groupMembers.some(item => item.id === user.id && item.role === 'admin')) return
-    if (!window.confirm('Remove ' + member.displayName + ' from this group?')) return
-    setGroupActionLoading(true)
-    try {
-      await api.removeGroupMember(active.id, member.id)
-      setGroupMembers(prev => prev.filter(item => item.id !== member.id))
-    } catch (error) { setChatError(error.message) }
-    finally { setGroupActionLoading(false) }
+    setGroupActionConfirm({ type: 'remove', member })
   }
 
-  const changeGroupMemberRole = async (member, role) => {
+  const changeGroupMemberRole = (member, role) => {
     if (!active?.group || !groupMembers.some(item => item.id === user.id && item.role === 'admin') || member.id === active.createdBy) return
-    const action = role === 'admin' ? 'Make ' + member.displayName + ' an admin?' : 'Remove admin role from ' + member.displayName + '?'
-    if (!window.confirm(action)) return
+    setGroupActionConfirm({ type: role === 'admin' ? 'promote' : 'demote', member, role })
+  }
+
+  const confirmGroupMemberAction = async () => {
+    const pending = groupActionConfirm
+    if (!pending || groupActionLoading) return
     setGroupActionLoading(true)
     try {
-      await api.setGroupMemberRole(active.id, member.id, role)
-      setGroupMembers(prev => prev.map(item => item.id === member.id ? { ...item, role } : item))
+      if (pending.type === 'remove') {
+        await api.removeGroupMember(active.id, pending.member.id)
+        setGroupMembers(prev => prev.filter(item => item.id !== pending.member.id))
+      } else {
+        await api.setGroupMemberRole(active.id, pending.member.id, pending.role)
+        setGroupMembers(prev => prev.map(item => item.id === pending.member.id ? { ...item, role: pending.role } : item))
+      }
+      setGroupActionConfirm(null)
     } catch (error) { setChatError(error.message) }
     finally { setGroupActionLoading(false) }
   }
@@ -1819,6 +1825,7 @@ function AuthenticatedApp() {
           })
         })
       }}><div className="call-window"><div className="call-topline"><span className={callStatus === 'connected' ? 'call-live-dot' : 'call-pending-dot'}/>{callStatus === 'connected' ? 'CONNECTED' : callStatus === 'answered' ? 'ANSWERED · CONNECTING' : callStatus === 'failed' ? 'CONNECTION FAILED' : callStatus === 'connecting' ? 'CONNECTING' : 'CALLING'} · {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p className="call-duration">{callStatus === 'connected' ? formatCallDuration(callState.startedAt) : callStatus === 'answered' ? 'They answered. Connecting audio and video…' : callStatus === 'failed' ? 'Could not establish media connection. Try again or change network.' : callStatus === 'connecting' ? 'Establishing secure connection…' : 'Ringing · waiting for answer'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} /> : <audio autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this conversation open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
+      {groupActionConfirm && <div className="overlay group-action-overlay" onClick={() => !groupActionLoading && setGroupActionConfirm(null)}><section className={`group-action-card ${groupActionConfirm.type === 'remove' ? 'is-danger' : groupActionConfirm.type === 'promote' ? 'is-promote' : 'is-demote'}`} role="dialog" aria-modal="true" aria-labelledby="group-action-title" onClick={event => event.stopPropagation()}><div className="group-action-orb"><span>{groupActionConfirm.type === 'remove' ? <Trash2 size={27}/> : <ShieldCheck size={28}/>}</span><i/><i/></div><div className="group-action-kicker">{groupActionConfirm.type === 'remove' ? 'MEMBER ACCESS' : 'GROUP PERMISSIONS'}</div><h2 id="group-action-title">{groupActionConfirm.type === 'remove' ? 'Remove member?' : groupActionConfirm.type === 'promote' ? 'Make group admin?' : 'Remove admin role?'}</h2><p>{groupActionConfirm.type === 'remove' ? <><strong>{groupActionConfirm.member.displayName}</strong> will no longer be able to see or participate in this group.</> : groupActionConfirm.type === 'promote' ? <><strong>{groupActionConfirm.member.displayName}</strong> will be able to manage members and group settings.</> : <><strong>{groupActionConfirm.member.displayName}</strong> will return to the member role and lose admin permissions.</>}</p><div className="group-action-person"><Avatar person={{displayName:groupActionConfirm.member.displayName,avatarUrl:groupActionConfirm.member.avatarUrl,color:'blue'}}/><span><strong>{groupActionConfirm.member.displayName}</strong><small>{groupActionConfirm.type === 'promote' ? 'New administrator' : groupActionConfirm.type === 'demote' ? 'Change to member' : 'Remove from this group'}</small></span><span className="group-action-badge">{groupActionConfirm.type === 'remove' ? 'REMOVE' : groupActionConfirm.type === 'promote' ? 'ADMIN' : 'MEMBER'}</span></div><div className="group-action-buttons"><button type="button" className="group-action-cancel" disabled={groupActionLoading} onClick={() => setGroupActionConfirm(null)}>Cancel</button><button type="button" className="group-action-confirm" disabled={groupActionLoading} onClick={confirmGroupMemberAction}>{groupActionLoading ? 'Please wait…' : groupActionConfirm.type === 'remove' ? 'Remove member' : groupActionConfirm.type === 'promote' ? 'Make admin' : 'Remove admin'}</button></div></section></div>}
       {groupPhotoCropFile && <ProfilePhotoCropper file={groupPhotoCropFile} onCancel={() => setGroupPhotoCropFile(null)} onSave={saveCroppedGroupPhoto} busy={groupPhotoBusy} />}
       {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS & SETTINGS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div>
