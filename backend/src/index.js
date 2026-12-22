@@ -1534,7 +1534,7 @@ export class ChatRoom {
           const storedPhoto = profile?.profile_photo_key ? String(profile.profile_photo_key).trim() : "";
           attachment.avatarUrl = !storedPhoto
             ? null
-            : /^https?:\\/\\//i.test(storedPhoto)
+            : /^https?:\/\//i.test(storedPhoto)
               ? storedPhoto
               : storedPhoto.startsWith("//")
                 ? "https:" + storedPhoto
