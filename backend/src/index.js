@@ -338,7 +338,7 @@ async function sendMessagePushes(env, conversationId, senderId, senderName, mess
     "SELECT cm.user_id, ns.preferences_json FROM conversation_members cm LEFT JOIN conversation_user_settings cus ON cus.conversation_id = cm.conversation_id AND cus.user_id = cm.user_id LEFT JOIN notification_preferences ns ON ns.user_id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND cus.deleted_at IS NULL",
   ).bind(conversationId, senderId).all();
   const group = Boolean(conversation.is_group);
-  const body = String(messageBody || "").replace(/\\s+/g, " ").trim().slice(0, 140) || "You received a new message.";
+  const body = String(messageBody || "").replace(/\s+/g, " ").trim().slice(0, 140) || "You received a new message.";
   for (const recipient of recipients.results || []) {
     let preferences = {};
     try { preferences = recipient.preferences_json ? JSON.parse(recipient.preferences_json) : {}; } catch {}
