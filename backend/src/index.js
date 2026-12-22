@@ -1566,6 +1566,7 @@ export class ChatRoom {
           callId: payload.callId,
           fromUserId: attachment.userId,
           displayName: attachment.displayName || "Someone",
+          avatarUrl: attachment.avatarUrl || null,
           mode: attachment.activeCallMode,
         }, socket);
         const onlineUserIds = callSockets.map((candidate) => {
@@ -1617,7 +1618,7 @@ export class ChatRoom {
         attachment.activeCallMode = callMode;
         attachment.callInitiatorId = peerAttachments[0]?.callInitiatorId || attachment.callInitiatorId || attachment.userId;
         socket.serializeAttachment(attachment);
-        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), mode: callMode }, socket);
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), avatarUrl: attachment.avatarUrl || null, mode: callMode }, socket);
         return;
       }
       if (payload.type === "call-signal" || payload.type === "call-peer") {
@@ -1632,7 +1633,7 @@ export class ChatRoom {
         });
         const outgoing = payload.type === "call-signal"
           ? { type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, signal: payload.signal }
-          : { type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40) };
+          : { type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40), avatarUrl: attachment.avatarUrl || null };
         for (const candidate of target) { try { candidate.send(JSON.stringify(outgoing)); } catch {} }
         return;
       }
