@@ -1699,3 +1699,14 @@
 @media(max-width:700px){
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
+
+/* Video-call camera orientation: mirror only the local selfie preview.
+   Keep the outgoing MediaStream and remote participant videos untransformed
+   so other participants receive the camera's natural orientation. */
+.call-self-tile > video {
+  transform: scaleX(-1);
+  transform-origin: center;
+}
+.call-remote-tile:not(.call-self-tile) > video {
+  transform: none;
+}
