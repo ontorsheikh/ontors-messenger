@@ -1421,62 +1421,101 @@ export class ChatRoom {
       }
       const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
       if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
+      const callSockets = this.ctx.getWebSockets();
+      const matchingCallSockets = callSockets.filter((candidate) => {
+        try {
+          const item = candidate.deserializeAttachment();
+          return item?.conversationId === conversationId && item?.activeCallId === payload.callId;
+        } catch { return false; }
+      });
       if (payload.type === "call-invite") {
-        const onlineUserIds = this.ctx.getWebSockets().map((candidate) => {
+        if (attachment.activeCallId && attachment.activeCallId !== payload.callId) {
+          socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "You are already in another call." }));
+          return;
+        }
+        // The invite itself establishes the call owner; an arbitrary callId
+        // cannot be used to create a joinable room.
+        attachment.activeCallId = payload.callId;
+        attachment.activeCallMode = payload.mode === "video" ? "video" : "audio";
+        attachment.callInitiatorId = attachment.userId;
+        socket.serializeAttachment(attachment);
+        const onlineUserIds = callSockets.map((candidate) => {
           try { return candidate.deserializeAttachment()?.userId; } catch { return null; }
         }).filter(Boolean);
         if (attachment.conversationId && this.ctx.waitUntil) {
-          this.ctx.waitUntil(sendCallPushes(this.env, attachment.conversationId, attachment.userId, attachment.displayName, payload.mode === "video" ? "video" : "audio", onlineUserIds));
+          this.ctx.waitUntil(sendCallPushes(this.env, attachment.conversationId, attachment.userId, attachment.displayName, attachment.activeCallMode, onlineUserIds));
         }
       }
       if (payload.type === "call-join") {
-        const activeSockets = this.ctx.getWebSockets().filter((candidate) => {
-          try { return candidate !== socket && candidate.deserializeAttachment()?.activeCallId === payload.callId; } catch { return false; }
-        });
-        const existingCallMode = activeSockets.map(candidate => {
-          try { return candidate.deserializeAttachment()?.activeCallMode; } catch { return null; }
-        }).find(Boolean);
-        const callMode = existingCallMode || (payload.mode === "video" ? "video" : "audio");
+        const activePeers = matchingCallSockets.filter(candidate => candidate !== socket);
+        const ownCall = attachment.activeCallId === payload.callId;
+        if (!ownCall && activePeers.length === 0) {
+          socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "This call is no longer active or you were not invited." }));
+          return;
+        }
+        if (attachment.activeCallId && attachment.activeCallId !== payload.callId) {
+          socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "You are already in another call." }));
+          return;
+        }
+        const peerAttachments = activePeers.map(candidate => {
+          try { return candidate.deserializeAttachment(); } catch { return null; }
+        }).filter(Boolean);
+        const existingCallMode = peerAttachments.map(item => item.activeCallMode).find(Boolean);
+        const callMode = existingCallMode || attachment.activeCallMode || (payload.mode === "video" ? "video" : "audio");
         const maximum = callMode === "video" ? 8 : 12;
-        if (activeSockets.length >= maximum) {
+        if (!ownCall && matchingCallSockets.length >= maximum) {
           socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "This call has reached its participant limit." }));
           return;
         }
         attachment.activeCallId = payload.callId;
         attachment.activeCallMode = callMode;
+        attachment.callInitiatorId = peerAttachments[0]?.callInitiatorId || attachment.callInitiatorId || attachment.userId;
         socket.serializeAttachment(attachment);
-        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), mode: attachment.activeCallMode }, socket);
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), mode: callMode }, socket);
         return;
       }
-      if (payload.type === "call-signal") {
-        if (typeof payload.toUserId !== "string" || !payload.signal || typeof payload.signal !== "object") return;
-        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, signal: payload.signal }, socket);
+      if (payload.type === "call-signal" || payload.type === "call-peer") {
+        if (attachment.activeCallId !== payload.callId || typeof payload.toUserId !== "string") return;
+        if (payload.type === "call-signal" && (!payload.signal || typeof payload.signal !== "object")) return;
+        const target = callSockets.filter(candidate => {
+          if (candidate === socket) return false;
+          try {
+            const item = candidate.deserializeAttachment();
+            return item?.conversationId === conversationId && item?.userId === payload.toUserId && item?.activeCallId === payload.callId;
+          } catch { return false; }
+        });
+        const outgoing = payload.type === "call-signal"
+          ? { type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, signal: payload.signal }
+          : { type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40) };
+        for (const candidate of target) { try { candidate.send(JSON.stringify(outgoing)); } catch {} }
         return;
       }
-      if (payload.type === "call-peer" && typeof payload.toUserId !== "string") return;
-      if (payload.type === "call-peer") {
-        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40) }, socket);
+      if (payload.type === "call-reject") {
+        if (matchingCallSockets.length === 0) return;
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, reason: String(payload.reason || "Call declined").slice(0, 160) }, socket);
         return;
       }
       if (payload.type === "call-leave" || payload.type === "call-end") {
+        if (attachment.activeCallId !== payload.callId) return;
+        if (payload.type === "call-end" && attachment.callInitiatorId !== attachment.userId) return;
         if (payload.type === "call-end") {
-          for (const candidate of this.ctx.getWebSockets()) {
+          for (const candidate of callSockets) {
             try {
               const item = candidate.deserializeAttachment();
-              if (item?.activeCallId === payload.callId) { delete item.activeCallId; delete item.activeCallMode; candidate.serializeAttachment(item); }
+              if (item?.conversationId === conversationId && item?.activeCallId === payload.callId) {
+                delete item.activeCallId; delete item.activeCallMode; delete item.callInitiatorId;
+                candidate.serializeAttachment(item);
+              }
             } catch {}
           }
+          this.broadcast({ type: "call-end", callId: payload.callId, fromUserId: attachment.userId }, socket);
         } else {
-          delete attachment.activeCallId; delete attachment.activeCallMode; socket.serializeAttachment(attachment);
+          delete attachment.activeCallId; delete attachment.activeCallMode; delete attachment.callInitiatorId;
+          socket.serializeAttachment(attachment);
+          this.broadcast({ type: "call-leave", callId: payload.callId, fromUserId: attachment.userId }, socket);
         }
+        return;
       }
-      this.broadcast({
-        type: payload.type,
-        callId: payload.callId,
-        fromUserId: attachment.userId,
-        displayName: String(payload.displayName || "").slice(0, 40),
-        mode: payload.mode === "video" ? "video" : "audio",
-      }, socket);
     } catch {}
   }
   async webSocketClose(socket) {
