@@ -1960,3 +1960,16 @@
 .call-screen-preview > video {
   transform: none;
 }
+
+/* Click-to-focus video layout and icon-only equal-view control */
+.call-remote-tile[role="button"]{cursor:pointer;transition:grid-column .22s ease,grid-row .22s ease,transform .22s ease,box-shadow .22s ease;}
+.call-remote-tile[role="button"]:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.call-remote-grid.call-focused-grid{grid-template-columns:minmax(0,1fr) minmax(125px,26%);grid-template-rows:minmax(220px,1fr);align-items:stretch}
+.call-focused-grid .call-focused-tile{grid-column:1;grid-row:1;min-height:clamp(260px,48dvh,520px);}
+.call-focused-grid .call-focused-tile>video{height:100%;min-height:clamp(260px,48dvh,520px);object-fit:contain;background:#080b12}
+.call-focused-grid .call-secondary-tile{grid-column:2;grid-row:1;min-height:130px;align-self:start}
+.call-focused-grid .call-secondary-tile>video{min-height:130px;height:100%}
+.call-controls .call-equal-view-button{display:grid;place-items:center;min-width:44px;width:44px;padding:10px;border-radius:13px;color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,var(--line));}
+.call-controls .call-equal-view-button svg{width:19px;height:19px}
+@media(max-width:560px){.call-remote-grid.call-focused-grid{grid-template-columns:minmax(0,1fr) 104px;grid-template-rows:minmax(190px,1fr);gap:7px}.call-focused-grid .call-focused-tile,.call-focused-grid .call-focused-tile>video{min-height:clamp(210px,42dvh,390px)}.call-focused-grid .call-secondary-tile,.call-focused-grid .call-secondary-tile>video{min-height:104px}.call-controls .call-equal-view-button{width:42px;min-width:42px;min-height:42px;padding:8px}}
+@media(prefers-reduced-motion:reduce){.call-remote-tile[role="button"]{transition:none}}
