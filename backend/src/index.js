@@ -1521,6 +1521,16 @@ export class ChatRoom {
         attachment.activeCallMode = payload.mode === "video" ? "video" : "audio";
         attachment.callInitiatorId = attachment.userId;
         socket.serializeAttachment(attachment);
+        // Notify every other connected participant in this conversation immediately.
+        // Without this broadcast, recipients never receive the live invite and any
+        // later call-join is correctly rejected because no active peer is visible.
+        this.broadcast({
+          type: "call-invite",
+          callId: payload.callId,
+          fromUserId: attachment.userId,
+          displayName: attachment.displayName || "Someone",
+          mode: attachment.activeCallMode,
+        }, socket);
         const onlineUserIds = callSockets.map((candidate) => {
           try { return candidate.deserializeAttachment()?.userId; } catch { return null; }
         }).filter(Boolean);
