@@ -288,7 +288,7 @@ function AuthenticatedApp() {
             const added = conversations.filter(item => item.id === conversationId && !known.has(item.id)).map(c => ({
               id: c.id, name: c.title || c.peer_name || 'Direct conversation',
               handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
-              avatar: (c.title || c.peer_name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+              avatar: (c.title || c.peer_name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
               avatarUrl: c.profile_photo_key || null, messages: [],
             }))
             return [...added, ...current]
@@ -1507,7 +1507,7 @@ function AuthenticatedApp() {
         return {
           ...existing, id: c.id, name,
           handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
-          avatar: (name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+          avatar: (name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
           color: existing?.color || ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
           online: existing?.online || false, lastSeenAt: c.peer_last_seen_at || existing?.lastSeenAt || null, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
           unread: Number(c.unread_count || 0), group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: conversationPreview(c.last_message),
