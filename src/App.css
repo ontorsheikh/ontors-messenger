@@ -1353,3 +1353,10 @@
   .call-whiteboard.keyboard-open .call-whiteboard-canvas-scroll{min-height:0;flex:1 1 0}
   .call-whiteboard.keyboard-open .call-whiteboard-canvas-scroll svg{min-height:100%;}
 }
+
+
+/* Whiteboard stroke selection and touch move */
+.call-whiteboard-canvas-scroll svg.is-selectable{touch-action:none;cursor:grab}
+.call-whiteboard-canvas-scroll svg.is-selectable:active{cursor:grabbing}
+.call-whiteboard-tool-row button.active{outline:1px solid #4b91cf}
+@media(max-width:700px){.call-whiteboard-canvas-scroll svg.is-selectable{touch-action:none}.call-whiteboard-tool-row button{min-height:34px}}
