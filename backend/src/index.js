@@ -396,10 +396,10 @@ async function enforceAuthRateLimit(request, env) {
   const now = Date.now();
   const windowStart = now - policy.windowMs;
   const row = await env.DB.prepare(
-    "INSERT INTO security_rate_limits (rate_key, request_count, window_started_at) VALUES (?, 1, ?) ON CONFLICT(rate_key) DO UPDATE SET request_count = CASE WHEN security_rate_limits.window_started_at <= ? THEN 1 ELSE security_rate_limits.request_count + 1 END, window_started_at = CASE WHEN security_rate_limits.window_started_at <= ? THEN excluded.window_started_at ELSE security_rate_limits.window_started_at END RETURNING request_count",
+    "INSERT INTO security_rate_limits (rate_key, request_count, window_started_at) VALUES (?, 1, ?) ON CONFLICT(rate_key) DO UPDATE SET request_count = CASE WHEN security_rate_limits.window_started_at <= ? THEN 1 ELSE security_rate_limits.request_count + 1 END, window_started_at = CASE WHEN security_rate_limits.window_started_at <= ? THEN excluded.window_started_at ELSE security_rate_limits.window_started_at END RETURNING request_count, window_started_at",
   ).bind(rateKey, now, windowStart, windowStart).first();
   if ((row?.request_count || 0) <= policy.limit) return null;
-  const retryAfter = Math.max(1, Math.ceil((policy.windowMs - (now - (now - (now - windowStart)))) / 1000));
+  const retryAfter = Math.max(1, Math.ceil((Number(row.window_started_at) + policy.windowMs - now) / 1000));
   return json({ error: "Too many attempts. Please wait and try again." }, 429, { "retry-after": String(retryAfter) });
 }
 
