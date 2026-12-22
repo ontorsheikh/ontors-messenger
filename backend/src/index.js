@@ -1492,7 +1492,12 @@ export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get("origin");
     const origins = allowedOrigins(env);
-    if (origin && !origins.includes(origin)) return json({ error: "Origin not allowed." }, 403);
+    // Allow this project's Cloudflare Pages preview deployments while keeping
+    // the hostname boundary strict. Production/custom origins remain explicit.
+    const isOntorsPagesPreview = /^https:\/\/[a-z0-9-]+\.ontors-messenger\.pages\.dev$/i.test(origin || "");
+    if (origin && !origins.includes(origin) && !isOntorsPagesPreview) {
+      return json({ error: "Origin not allowed." }, 403);
+    }
     const cors = origin ? corsHeaders(origin) : {};
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Method not allowed." }, 405, cors);
