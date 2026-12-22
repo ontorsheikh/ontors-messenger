@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import AuthScreen from './AuthScreen.jsx'
 import ProfilePhotoCropper from './components/ProfilePhotoCropper.jsx'
+import NotificationSettings from './components/NotificationSettings.jsx'
+import SoundSettings from './components/SoundSettings.jsx'
 import appLogo from './assets/ontors-messenger-logo.png'
 import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
+import { playPremiumMessageSound } from './lib/messageSounds.js'
 import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2, Reply,
-  Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck, Play, Pause,
+  Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck, Play, Pause, Volume2,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
   LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2, Upload
 } from 'lucide-react'
@@ -107,6 +110,9 @@ function callMediaErrorMessage(error, action) {
   return `Could not ${action} call: ${error?.message || 'Media access is unavailable.'}`
 }
 
+function playMessageNotificationSound(style = 'chime') {
+  playPremiumMessageSound(style)
+}
 function Avatar({ person, size = 'normal' }) {
   const apiBase = (import.meta.env.PROD ? window.location.origin : (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787')).replace(/\/$/, '')
   const photo = person?.avatarUrl ? (person.avatarUrl.startsWith('http') ? person.avatarUrl : apiBase + person.avatarUrl) : null
@@ -160,6 +166,8 @@ function AuthenticatedApp() {
   const [theme, setTheme] = useState(() => localStorage.getItem('ontors-theme') || 'Midnight')
   const [showThemes, setShowThemes] = useState(false)
   const [showProfile, setShowProfile] = useState(false)
+  const [showNotificationSettings, setShowNotificationSettings] = useState(false)
+  const [showSoundSettings, setShowSoundSettings] = useState(false)
   const [supportOpen, setSupportOpen] = useState(false)
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
@@ -261,6 +269,44 @@ function AuthenticatedApp() {
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
   ])
+  useEffect(() => {
+    if (!user) return
+    const requestedConversation = new URLSearchParams(window.location.search).get('conversation')
+    if (requestedConversation && chats.some(chat => chat.id === requestedConversation)) {
+      setActiveId(requestedConversation)
+      setMobileChat(true)
+      window.history.replaceState({}, '', window.location.pathname)
+    }
+  }, [user, chats])
+  useEffect(() => {
+    const handleNotificationClick = (event) => {
+      if (event.data?.type !== 'ONTORS_NOTIFICATION_CLICK' || !event.data.conversationId) return
+      const conversationId = event.data.conversationId
+      if (chats.some(chat => chat.id === conversationId)) {
+        setActiveId(conversationId)
+        setMobileChat(true)
+      } else if (user) {
+        api.conversations().then(({ conversations = [] }) => {
+          const exists = conversations.some(chat => chat.id === conversationId)
+          if (!exists) return
+          setChats(current => {
+            const known = new Set(current.map(chat => chat.id))
+            const added = conversations.filter(item => item.id === conversationId && !known.has(item.id)).map(c => ({
+              id: c.id, name: c.title || c.peer_name || 'Direct conversation',
+              handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
+              avatar: (c.title || c.peer_name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+              avatarUrl: c.profile_photo_key || null, messages: [],
+            }))
+            return [...added, ...current]
+          })
+          setActiveId(conversationId)
+          setMobileChat(true)
+        }).catch(() => {})
+      }
+    }
+    navigator.serviceWorker?.addEventListener('message', handleNotificationClick)
+    return () => navigator.serviceWorker?.removeEventListener('message', handleNotificationClick)
+  }, [chats, user])
   useEffect(() => { const timer = setInterval(() => setClockNow(Date.now()), 1000); return () => clearInterval(timer) }, [])
   useEffect(() => {
     let alive = true
@@ -991,6 +1037,16 @@ function AuthenticatedApp() {
           if (payload.type !== 'message' || !payload.message) return
           const incoming = payload.message
           if (incoming.sender_id !== user.id) {
+            try {
+              const notificationPrefs = JSON.parse(localStorage.getItem('ontors-notification-preferences') || '{}')
+              const soundPrefs = JSON.parse(localStorage.getItem('ontors-message-sound-settings') || '{}')
+              const isGroupMessage = Boolean(active.group)
+              const soundEnabled = notificationPrefs.enabled !== false && notificationPrefs.sound !== false &&
+                (isGroupMessage ? soundPrefs.groupEnabled !== false : soundPrefs.privateEnabled !== false)
+              if (soundEnabled && document.visibilityState === 'visible') {
+                playMessageNotificationSound(isGroupMessage ? (soundPrefs.groupStyle || 'sparkle') : (soundPrefs.privateStyle || 'chime'))
+              }
+            } catch { /* Ignore local sound preference errors. */ }
             api.markMessageSeen(active.id, incoming.id).then(({ expiresAt }) => {
               if (expiresAt) setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === incoming.id ? { ...item, expiresAt } : item) } : chat));
             }).catch(() => {});
@@ -1467,7 +1523,7 @@ function AuthenticatedApp() {
         return {
           ...existing, id: c.id, name,
           handle: c.peer_email || (c.is_group ? 'Group conversation' : 'Conversation'),
-          avatar: (name || 'DM').split(/\\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
+          avatar: (name || 'DM').split(/\s+/).slice(0, 2).map(x => x[0]).join('').toUpperCase(),
           color: existing?.color || ['coral','blue','violet','mint','amber','pink'][Math.abs(String(c.id).charCodeAt(0)) % 6],
           online: existing?.online || false, lastSeenAt: c.peer_last_seen_at || existing?.lastSeenAt || null, time: c.last_message_at ? new Date(c.last_message_at).toLocaleDateString() : 'New',
           unread: Number(c.unread_count || 0), group: Boolean(c.is_group), role: c.my_role || 'member', peerId: c.peer_id, archived: Boolean(c.is_archived), restricted: Boolean(c.is_restricted), secretEnabled: Boolean(c.secret_enabled), blocked: Boolean(c.is_blocked), preview: conversationPreview(c.last_message),
@@ -1539,6 +1595,7 @@ function AuthenticatedApp() {
           <button className={tab === 'chats' ? 'rail-btn selected' : 'rail-btn'} onClick={() => setTab('chats')} title="Messages"><MessageCircle /><b /></button>
           <button className={tab === 'people' ? 'rail-btn selected' : 'rail-btn'} onClick={() => setTab('people')} title="People"><Users /></button>
           <button className={tab === 'calls' ? 'rail-btn selected' : 'rail-btn'} onClick={() => setTab('calls')} title="Calls"><Phone /></button>
+          <button className={showSoundSettings ? 'rail-btn selected' : 'rail-btn'} onClick={() => setShowSoundSettings(true)} title="Sound settings" aria-label="Open sound settings"><Volume2 /></button>
         </div>
         <div className="rail-bottom">
           <button className="rail-btn" onClick={() => setShowThemes(true)} title="Themes"><Palette /></button>
@@ -1733,7 +1790,9 @@ function AuthenticatedApp() {
       {showThemes && <div className="overlay" onClick={() => setShowThemes(false)}><section className="modal theme-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">MAKE IT YOURS</span><h2>Choose your theme</h2><p>Set the mood for every conversation.</p></div><button className="icon-button" onClick={() => setShowThemes(false)}><X/></button></div><div className="theme-grid">{themes.map(([name,bg,accent]) => <button key={name} className={`theme-option ${theme === name ? 'chosen' : ''}`} onClick={() => changeTheme(name)}><span className="theme-preview" style={{background:bg}}><i style={{background:accent}}/><i/><i/></span><span>{name}</span>{theme === name && <Check size={14}/>}</button>)}</div></section></div>}
       {supportOpen && <SupportCenter user={user} onClose={() => setSupportOpen(false)} />}
       {profileCropFile && <ProfilePhotoCropper file={profileCropFile} onCancel={() => setProfileCropFile(null)} onSave={saveCroppedProfilePhoto} busy={profileBusy} />}
-      {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><button className="profile-photo-button" onClick={() => profileFileRef.current?.click()} disabled={profileBusy}>{user.avatarUrl ? <img src={(user.avatarUrl.startsWith('http') ? user.avatarUrl : (import.meta.env.PROD ? window.location.origin : (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787')).replace(/\/$/, '') + user.avatarUrl)} alt="Your profile"/> : <div className="my-avatar big">OS</div>}<span>{profileBusy ? 'Uploading…' : 'Change photo'}</span></button><input ref={profileFileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => changeProfilePhoto(e.target.files?.[0])}/><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div>{profileError && <div className="chat-error">{profileError}</div>}<button className="settings-row" onClick={() => profileFileRef.current?.click()}><UserRound/> Edit profile photo <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><MessageCircle/> Help & Support <ChevronDown/></button>{user.email?.toLowerCase() === 'skontorsheikh1613@gmail.com' && <button className="settings-row support-admin-entry" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><ShieldCheck/> Support Dashboard <ChevronDown/></button>}<button className="settings-row"><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
+      {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><button className="profile-photo-button" onClick={() => profileFileRef.current?.click()} disabled={profileBusy}>{user.avatarUrl ? <img src={(user.avatarUrl.startsWith('http') ? user.avatarUrl : (import.meta.env.PROD ? window.location.origin : (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787')).replace(/\/$/, '') + user.avatarUrl)} alt="Your profile"/> : <div className="my-avatar big">OS</div>}<span>{profileBusy ? 'Uploading…' : 'Change photo'}</span></button><input ref={profileFileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => changeProfilePhoto(e.target.files?.[0])}/><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div>{profileError && <div className="chat-error">{profileError}</div>}<button className="settings-row" onClick={() => profileFileRef.current?.click()}><UserRound/> Edit profile photo <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><MessageCircle/> Help & Support <ChevronDown/></button>{user.email?.toLowerCase() === 'skontorsheikh1613@gmail.com' && <button className="settings-row support-admin-entry" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><ShieldCheck/> Support Dashboard <ChevronDown/></button>}<button type="button" className="settings-row" onClick={() => setShowNotificationSettings(true)}><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
+      {showNotificationSettings && <NotificationSettings onClose={() => setShowNotificationSettings(false)} user={user} />}
+      {showSoundSettings && <SoundSettings onClose={() => setShowSoundSettings(false)} />}
     </div>
   )
 }

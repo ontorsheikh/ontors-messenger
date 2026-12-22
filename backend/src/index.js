@@ -1,3 +1,5 @@
+import * as WebPush from "@portable/web-push";
+
 const SESSION_COOKIE = "ontors_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const PASSWORD_ITERATIONS = 310000;
@@ -327,8 +329,123 @@ async function handleSupportRoutes(request, env, url) {
   return null;
 }
 
-async function handle(request, env) {
+
+async function sendMessagePushes(env, conversationId, senderId, senderName, messageBody, messageId) {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return;
+  const conversation = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
+  if (!conversation) return;
+  const recipients = await env.DB.prepare(
+    "SELECT cm.user_id, ns.preferences_json FROM conversation_members cm LEFT JOIN conversation_user_settings cus ON cus.conversation_id = cm.conversation_id AND cus.user_id = cm.user_id LEFT JOIN notification_preferences ns ON ns.user_id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND cus.deleted_at IS NULL",
+  ).bind(conversationId, senderId).all();
+  const group = Boolean(conversation.is_group);
+  const body = String(messageBody || "").replace(/\s+/g, " ").trim().slice(0, 140) || "You received a new message.";
+  for (const recipient of recipients.results || []) {
+    let preferences = {};
+    try { preferences = recipient.preferences_json ? JSON.parse(recipient.preferences_json) : {}; } catch {}
+    if (preferences.enabled === false || preferences.desktop === false ||
+      (group && preferences.groupMessages === false) || (!group && preferences.privateMessages === false)) continue;
+    const subscriptions = await env.DB.prepare(
+      "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
+    ).bind(recipient.user_id).all();
+    const payload = JSON.stringify({
+      title: group ? senderName + " · Group message" : senderName,
+      body,
+      icon: "/ontors-messenger-logo.png",
+      badge: "/ontors-messenger-logo.png",
+      tag: "ontors-message-" + conversationId,
+      data: { conversationId, messageId, url: "/?conversation=" + encodeURIComponent(conversationId) },
+      silent: preferences.sound === false || (group ? preferences.groupMessageSound === false : preferences.privateMessageSound === false),
+      timestamp: Date.now(),
+    });
+    await Promise.allSettled((subscriptions.results || []).map(async (row) => {
+      const subscription = { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } };
+      try {
+        const result = await WebPush.send({
+          subscription, payload,
+          vapid: { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY },
+          ttl: 3600, urgency: "high",
+        });
+        if (result.kind === "gone") await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run();
+      } catch (error) {
+        if (error?.status === 404 || error?.status === 410) {
+          await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run();
+        } else {
+          console.warn("[ONTORS push] delivery failed:", error?.status || error?.message || "unknown error");
+        }
+      }
+    }));
+  }
+}
+
+async function handle(request, env, ctx) {
   const url = new URL(request.url);
+
+  // Notification preferences are stored per account so choices survive sign-in
+  // on another browser or device. Actual Web Push delivery is wired separately.
+  if (url.pathname === "/api/notifications/preferences" && (request.method === "GET" || request.method === "PATCH")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const defaults = { enabled: true, privateMessages: true, groupMessages: true, calls: true, sound: true, desktop: true, privateMessageSound: true, groupMessageSound: true, privateSoundStyle: 'chime', groupSoundStyle: 'sparkle' };
+    if (request.method === "GET") {
+      const row = await env.DB.prepare("SELECT preferences_json FROM notification_preferences WHERE user_id = ? LIMIT 1").bind(user.id).first();
+      let saved = {};
+      try { saved = row?.preferences_json ? JSON.parse(row.preferences_json) : {}; } catch {}
+      return json({ preferences: { ...defaults, ...saved } });
+    }
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const supplied = body.preferences;
+    if (!supplied || typeof supplied !== "object" || Array.isArray(supplied)) return json({ error: "Invalid notification preferences." }, 400);
+    const preferences = { ...defaults };
+    for (const key of Object.keys(defaults)) {
+      if (Object.hasOwn(supplied, key)) {
+        if (typeof defaults[key] === "boolean" && typeof supplied[key] !== "boolean") return json({ error: "Notification preferences must be boolean values." }, 400);
+        if (typeof defaults[key] === "string" && !["chime", "pop", "soft", "sparkle"].includes(supplied[key])) return json({ error: "Unsupported notification sound." }, 400);
+        preferences[key] = supplied[key];
+      }
+    }
+    await env.DB.prepare(
+      "INSERT INTO notification_preferences (user_id, preferences_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET preferences_json = excluded.preferences_json, updated_at = excluded.updated_at",
+    ).bind(user.id, JSON.stringify(preferences), new Date().toISOString()).run();
+    return json({ ok: true, preferences });
+  }
+  // Web Push registration is tied to the authenticated account and browser endpoint.
+  if (url.pathname === "/api/notifications/push-public-key" && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    if (!env.VAPID_PUBLIC_KEY) return json({ error: "Push notifications are not configured yet." }, 503);
+    return json({ publicKey: env.VAPID_PUBLIC_KEY });
+  }
+  if (url.pathname === "/api/notifications/subscriptions" && (request.method === "POST" || request.method === "DELETE")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const endpoint = String(body.endpoint || "").trim();
+    let endpointUrl;
+    try { endpointUrl = new URL(endpoint); } catch { return json({ error: "Invalid push endpoint." }, 400); }
+    const host = endpointUrl.hostname.toLowerCase();
+    const trustedPushHost = host === "fcm.googleapis.com" || host === "android.googleapis.com" ||
+      host === "web.push.apple.com" || host === "push.services.mozilla.com" ||
+      host.endsWith(".push.services.mozilla.com") || host.endsWith(".notify.windows.com");
+    if (endpointUrl.protocol !== "https:" || endpointUrl.username || endpointUrl.password || !trustedPushHost) {
+      return json({ error: "Unsupported push service endpoint." }, 400);
+    }
+    if (request.method === "DELETE") {
+      await env.DB.prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?").bind(user.id, endpoint).run();
+      return json({ ok: true });
+    }
+    const keys = body.keys || {};
+    const p256dh = String(keys.p256dh || "");
+    const auth = String(keys.auth || "");
+    if (endpoint.length > 2048 || !/^[A-Za-z0-9_-]{80,120}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,32}$/.test(auth)) {
+      return json({ error: "Invalid push subscription keys." }, 400);
+    }
+    await env.DB.prepare(
+      "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, updated_at = excluded.updated_at",
+    ).bind(randomId(), user.id, endpoint, p256dh, auth, new Date().toISOString()).run();
+    return json({ ok: true }, 201);
+  }
   if (request.method === "GET" && url.pathname === "/api/call/ice-servers") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
@@ -905,6 +1022,7 @@ async function handle(request, env) {
       const user = await currentUser(request, env);
       if (!user || !await requireMembership(env, conversationId, user.id) || await isConversationDeletedForUser(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
       headers.set("x-chat-user-id", user.id);
+      headers.set("x-chat-conversation-id", conversationId);
       headers.set("x-chat-user-name", user.display_name || "Someone");
       headers.set("x-chat-avatar-url", user.profile_photo_key || "");
       const privacy = await env.DB.prepare("SELECT restricted_at FROM conversation_user_settings WHERE conversation_id = ? AND user_id = ?").bind(conversationId,user.id).first();
@@ -1139,12 +1257,54 @@ async function handle(request, env) {
         body: JSON.stringify({ type: "message", message: created }),
       });
     } catch { /* Message remains stored in D1 if live delivery is temporarily unavailable. */ }
+    if (ctx?.waitUntil) ctx.waitUntil(sendMessagePushes(env, conversationId, user.id, created.sender_name, messageBody, messageId));
     return json({ message: created }, 201);
   }
 
   return json({ error: "Not found." }, 404);
 }
 
+
+
+async function sendCallPushes(env, conversationId, senderId, callerName, mode, onlineUserIds = []) {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return;
+  const recipients = await env.DB.prepare(
+    "SELECT cm.user_id, ns.preferences_json FROM conversation_members cm LEFT JOIN conversation_user_settings cus ON cus.conversation_id = cm.conversation_id AND cus.user_id = cm.user_id LEFT JOIN notification_preferences ns ON ns.user_id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND cus.deleted_at IS NULL",
+  ).bind(conversationId, senderId).all();
+  const online = new Set(onlineUserIds);
+  for (const recipient of recipients.results || []) {
+    if (online.has(recipient.user_id)) continue;
+    let preferences = {};
+    try { preferences = recipient.preferences_json ? JSON.parse(recipient.preferences_json) : {}; } catch {}
+    if (preferences.enabled === false || preferences.desktop === false || preferences.calls === false) continue;
+    const subscriptions = await env.DB.prepare("SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?").bind(recipient.user_id).all();
+    const payload = JSON.stringify({
+      title: String(callerName || "Someone") + " is calling",
+      body: mode === "video" ? "Incoming video call" : "Incoming audio call",
+      icon: "/ontors-messenger-logo.png",
+      badge: "/ontors-messenger-logo.png",
+      tag: "ontors-call-" + conversationId,
+      data: { conversationId, url: "/?conversation=" + encodeURIComponent(conversationId), call: true },
+      requireInteraction: true,
+      silent: preferences.sound === false,
+      timestamp: Date.now(),
+    });
+    await Promise.allSettled((subscriptions.results || []).map(async (row) => {
+      try {
+        const result = await WebPush.send({
+          subscription: { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
+          payload,
+          vapid: { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY },
+          ttl: 45, urgency: "high",
+        });
+        if (result.kind === "gone") await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run();
+      } catch (error) {
+        if (error?.status === 404 || error?.status === 410) await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run();
+        else console.warn("[ONTORS push] call delivery failed:", error?.status || error?.message || "unknown error");
+      }
+    }));
+  }
+}
 
 export class ChatRoom {
   constructor(ctx, env) { this.ctx = ctx; this.env = env; }
@@ -1177,7 +1337,7 @@ export class ChatRoom {
       if (!userId && !guestId) return new Response("Unauthorized", { status: 401 });
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1]);
-      pair[1].serializeAttachment({ userId, guestId, guestName, displayName, avatarUrl: request.headers.get("x-chat-avatar-url") || null, hidePresence });
+      pair[1].serializeAttachment({ userId, guestId, guestName, displayName, avatarUrl: request.headers.get("x-chat-avatar-url") || null, conversationId: request.headers.get("x-chat-conversation-id") || null, hidePresence });
       if (!hidePresence) {
         if (userId) { try { await this.env.DB.prepare("UPDATE users SET last_seen_at = NULL WHERE id = ?").bind(userId).run(); } catch { /* Last-seen migration may not be applied yet. */ } }
         for (const existing of this.ctx.getWebSockets()) {
@@ -1206,6 +1366,14 @@ export class ChatRoom {
       }
       const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
       if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
+      if (payload.type === "call-invite") {
+        const onlineUserIds = this.ctx.getWebSockets().map((candidate) => {
+          try { return candidate.deserializeAttachment()?.userId; } catch { return null; }
+        }).filter(Boolean);
+        if (attachment.conversationId && this.ctx.waitUntil) {
+          this.ctx.waitUntil(sendCallPushes(this.env, attachment.conversationId, attachment.userId, attachment.displayName, payload.mode === "video" ? "video" : "audio", onlineUserIds));
+        }
+      }
       if (payload.type === "call-join") {
         const activeSockets = this.ctx.getWebSockets().filter((candidate) => {
           try { return candidate !== socket && candidate.deserializeAttachment()?.activeCallId === payload.callId; } catch { return false; }
@@ -1322,15 +1490,20 @@ export default {
   async scheduled(controller, env, ctx) {
     await env.DB.prepare("DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?").bind(new Date().toISOString()).run();
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const origin = request.headers.get("origin");
     const origins = allowedOrigins(env);
-    if (origin && !origins.includes(origin)) return json({ error: "Origin not allowed." }, 403);
+    // Allow this project's Cloudflare Pages preview deployments while keeping
+    // the hostname boundary strict. Production/custom origins remain explicit.
+    const isOntorsPagesPreview = /^https:\/\/[a-z0-9-]+\.ontors-messenger\.pages\.dev$/i.test(origin || "");
+    if (origin && !origins.includes(origin) && !isOntorsPagesPreview) {
+      return json({ error: "Origin not allowed." }, 403);
+    }
     const cors = origin ? corsHeaders(origin) : {};
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Method not allowed." }, 405, cors);
     try {
-      const response = await handle(request, env);
+      const response = await handle(request, env, ctx);
       if (response.webSocket) return response;
       const headers = new Headers(response.headers);
       for (const [key, value] of Object.entries(cors)) headers.set(key, value);
