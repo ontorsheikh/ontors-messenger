@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import AuthScreen from './AuthScreen.jsx'
 import ProfilePhotoCropper from './components/ProfilePhotoCropper.jsx'
 import NotificationSettings from './components/NotificationSettings.jsx'
+import SoundSettings from './components/SoundSettings.jsx'
 import appLogo from './assets/ontors-messenger-logo.png'
 import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
@@ -106,6 +107,37 @@ function callMediaErrorMessage(error, action) {
     return 'Camera or microphone access was interrupted. Please try again.'
   }
   return `Could not ${action} call: ${error?.message || 'Media access is unavailable.'}`
+}
+
+function playMessageNotificationSound(style = 'chime') {
+  try {
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextClass) return
+    const context = new AudioContextClass()
+    const presets = {
+      chime: [659.25, 987.77],
+      pop: [740, 554.37],
+      soft: [523.25, 659.25],
+      sparkle: [783.99, 1046.5, 1318.51],
+    }
+    const notes = presets[style] || presets.chime
+    const now = context.currentTime
+    notes.forEach((frequency, index) => {
+      const oscillator = context.createOscillator()
+      const gain = context.createGain()
+      const start = now + index * 0.105
+      oscillator.type = style === 'pop' ? 'sine' : 'triangle'
+      oscillator.frequency.setValueAtTime(frequency, start)
+      gain.gain.setValueAtTime(0.0001, start)
+      gain.gain.exponentialRampToValueAtTime(0.045, start + 0.012)
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19)
+      oscillator.connect(gain)
+      gain.connect(context.destination)
+      oscillator.start(start)
+      oscillator.stop(start + 0.21)
+    })
+    window.setTimeout(() => context.close().catch(() => {}), 900)
+  } catch { /* Sound is optional; message delivery must never be interrupted. */ }
 }
 
 function Avatar({ person, size = 'normal' }) {
@@ -1032,6 +1064,16 @@ function AuthenticatedApp() {
           if (payload.type !== 'message' || !payload.message) return
           const incoming = payload.message
           if (incoming.sender_id !== user.id) {
+            try {
+              const notificationPrefs = JSON.parse(localStorage.getItem('ontors-notification-preferences') || '{}')
+              const soundPrefs = JSON.parse(localStorage.getItem('ontors-message-sound-settings') || '{}')
+              const isGroupMessage = Boolean(active.group)
+              const soundEnabled = notificationPrefs.enabled !== false && notificationPrefs.sound !== false &&
+                (isGroupMessage ? soundPrefs.groupEnabled !== false : soundPrefs.privateEnabled !== false)
+              if (soundEnabled && document.visibilityState === 'visible') {
+                playMessageNotificationSound(isGroupMessage ? (soundPrefs.groupStyle || 'sparkle') : (soundPrefs.privateStyle || 'chime'))
+              }
+            } catch { /* Ignore local sound preference errors. */ }
             api.markMessageSeen(active.id, incoming.id).then(({ expiresAt }) => {
               if (expiresAt) setChats(prev => prev.map(chat => chat.id === active.id ? { ...chat, messages: chat.messages.map(item => item.id === incoming.id ? { ...item, expiresAt } : item) } : chat));
             }).catch(() => {});
@@ -1777,7 +1819,7 @@ function AuthenticatedApp() {
       {profileCropFile && <ProfilePhotoCropper file={profileCropFile} onCancel={() => setProfileCropFile(null)} onSave={saveCroppedProfilePhoto} busy={profileBusy} />}
       {showProfile && <div className="overlay" onClick={() => setShowProfile(false)}><section className="modal profile-modal" onClick={e => e.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">ACCOUNT</span><h2>Your profile</h2></div><button className="icon-button" onClick={() => setShowProfile(false)}><X/></button></div><div className="profile-card"><button className="profile-photo-button" onClick={() => profileFileRef.current?.click()} disabled={profileBusy}>{user.avatarUrl ? <img src={(user.avatarUrl.startsWith('http') ? user.avatarUrl : (import.meta.env.PROD ? window.location.origin : (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8787')).replace(/\/$/, '') + user.avatarUrl)} alt="Your profile"/> : <div className="my-avatar big">OS</div>}<span>{profileBusy ? 'Uploading…' : 'Change photo'}</span></button><input ref={profileFileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={e => changeProfilePhoto(e.target.files?.[0])}/><div><strong>{user.displayName}</strong><span>{user.email}</span></div></div>{profileError && <div className="chat-error">{profileError}</div>}<button className="settings-row" onClick={() => profileFileRef.current?.click()}><UserRound/> Edit profile photo <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setShowThemes(true)}}><Palette/> Appearance & themes <ChevronDown/></button><button className="settings-row" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><MessageCircle/> Help & Support <ChevronDown/></button>{user.email?.toLowerCase() === 'skontorsheikh1613@gmail.com' && <button className="settings-row support-admin-entry" onClick={() => {setShowProfile(false);setSupportOpen(true)}}><ShieldCheck/> Support Dashboard <ChevronDown/></button>}<button type="button" className="settings-row" onClick={() => setShowNotificationSettings(true)}><Bell/> Notifications <ChevronDown/></button><button className="settings-row"><ShieldCheck/> Privacy & security <ChevronDown/></button><button className="settings-row logout-row" onClick={logout}><LogOut/> Sign out</button><div className="profile-note">ONTORS Messenger <span>Preview build · 0.1.0</span></div></section></div>}
       {showNotificationSettings && <NotificationSettings onClose={() => setShowNotificationSettings(false)} user={user} />}
-      {showSoundSettings && <div className="overlay sound-settings-overlay" onClick={() => setShowSoundSettings(false)}><section className="modal sound-settings-card" role="dialog" aria-modal="true" aria-labelledby="sound-settings-title" onClick={event => event.stopPropagation()}><div className="modal-heading"><div><span className="eyebrow">PERSONALIZE YOUR EXPERIENCE</span><h2 id="sound-settings-title">Sound Settings</h2><p>Message notification sounds</p></div><button className="icon-button" onClick={() => setShowSoundSettings(false)} aria-label="Close sound settings"><X /></button></div><div className="sound-settings-placeholder"><span className="sound-settings-icon"><Volume2 /></span><div><strong>Notification sounds</strong><p>Sound controls will be added here next.</p></div></div><div className="sound-settings-note">Call ringtone settings are separate and will remain unchanged.</div></section></div>}
+      {showSoundSettings && <SoundSettings onClose={() => setShowSoundSettings(false)} />}
     </div>
   )
 }
