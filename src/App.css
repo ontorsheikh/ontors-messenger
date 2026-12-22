@@ -1359,3 +1359,106 @@
 .call-whiteboard-canvas-scroll svg.is-selectable:active{cursor:grabbing}
 .call-whiteboard-tool-row button.active{outline:1px solid #4b91cf}
 @media(max-width:700px){.call-whiteboard-canvas-scroll svg.is-selectable{touch-action:none}.call-whiteboard-tool-row button{min-height:34px}}
+
+
+/* Premium whiteboard text editor, note cards and balanced spacing */
+.call-whiteboard-text-form{
+  gap:10px;
+  align-items:center;
+  padding:10px 14px;
+  margin:0;
+  background:linear-gradient(135deg,rgba(248,252,255,.96),rgba(232,242,250,.88));
+  border-bottom:1px solid rgba(105,139,168,.18);
+}
+.call-whiteboard-text-form input{
+  min-height:42px;
+  padding:10px 14px;
+  border:1px solid #c4d5e4;
+  border-radius:13px;
+  box-shadow:inset 0 1px 2px #18344a0a,0 2px 8px #24496b0a;
+  font-size:13px;
+  line-height:1.45;
+}
+.call-whiteboard-text-form input:focus{
+  border-color:#5796cf;
+  box-shadow:0 0 0 3px #5796cf20,0 4px 14px #24496b12;
+}
+.call-whiteboard-text-form button{
+  min-height:40px;
+  padding:9px 15px;
+  border-radius:12px;
+  font-size:11px;
+  font-weight:800;
+  box-shadow:0 3px 9px #2466a526;
+  transition:transform .16s ease,box-shadow .16s ease,filter .16s ease;
+}
+.call-whiteboard-text-form button:hover{filter:brightness(1.04);box-shadow:0 5px 14px #2466a52b}
+.call-whiteboard-text-form button:active{transform:scale(.97)}
+.call-whiteboard-text-list{
+  max-height:150px;
+  padding:10px 13px 12px;
+  background:linear-gradient(135deg,rgba(249,252,255,.97),rgba(232,241,248,.94));
+  border-top:1px solid #9db5c72e;
+  scrollbar-width:thin;
+}
+.call-whiteboard-text-list>strong{
+  margin:0 0 8px 2px;
+  color:#49657e;
+  font-size:10px;
+  font-weight:850;
+  letter-spacing:.075em;
+  text-transform:uppercase;
+}
+.call-whiteboard-text-list>div{
+  gap:8px;
+  min-height:42px;
+  margin-top:6px;
+  padding:6px 8px 6px 12px;
+  border:1px solid #d8e4ed;
+  border-radius:12px;
+  background:rgba(255,255,255,.84);
+  box-shadow:0 3px 10px #1c38500b;
+}
+.call-whiteboard-text-list>div span{
+  padding:3px 4px;
+  font-size:11px;
+  line-height:1.45;
+}
+.call-whiteboard-text-list input[type=color]{
+  flex-basis:28px;
+  width:28px;
+  height:28px;
+  border-radius:9px;
+}
+.call-whiteboard-text-list button{
+  flex:0 0 29px;
+  width:29px;
+  height:29px;
+  border-radius:9px;
+  font-weight:800;
+}
+.call-whiteboard-text-list .call-board-edit-note{background:#e9f1ff;color:#2459a6}
+.call-whiteboard-text-list button[aria-label="Make text smaller"],
+.call-whiteboard-text-list button[aria-label="Make text larger"]{background:#edf4fb;color:#315b7d;font-size:11px}
+.call-whiteboard-text-list button[aria-label="Delete this text"]{background:#fff0ef;color:#b42318;font-size:18px}
+.call-whiteboard.theme-dark .call-whiteboard-text-form,
+.call-whiteboard.theme-dark .call-whiteboard-text-list{background:linear-gradient(135deg,#1c2b3df5,#26384deF)}
+.call-whiteboard.theme-dark .call-whiteboard-text-form input{background:#30445b;color:#f4f8ff;border-color:#526a82}
+.call-whiteboard.theme-dark .call-whiteboard-text-list>strong{color:#a9bfd4}
+.call-whiteboard.theme-dark .call-whiteboard-text-list>div{background:#30445bd9;border-color:#50657b}
+.call-whiteboard.theme-dark .call-whiteboard-text-list>div span{color:#f0f6ff}
+@media(max-width:700px){
+  .call-whiteboard-text-form{gap:7px;padding:8px 9px}
+  .call-whiteboard-text-form input{min-height:42px;padding:9px 10px;font-size:16px}
+  .call-whiteboard-text-form button{min-height:40px;padding:8px 10px;font-size:10px}
+  .call-whiteboard-text-list{max-height:118px;padding:8px}
+  .call-whiteboard-text-list>div{gap:5px;padding:5px 6px}
+  .call-whiteboard-text-list>div span{font-size:10px}
+  .call-whiteboard-text-list button{flex-basis:27px;width:27px;height:27px}
+}
+@media(max-width:390px){
+  .call-whiteboard-text-form{gap:5px;padding:7px}
+  .call-whiteboard-text-form button{padding:7px 8px}
+  .call-whiteboard-text-list input[type=color]{flex-basis:25px;width:25px;height:25px}
+  .call-whiteboard-text-list button{flex-basis:25px;width:25px;height:25px;font-size:10px}
+}
