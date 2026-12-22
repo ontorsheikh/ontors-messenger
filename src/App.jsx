@@ -1043,6 +1043,15 @@ function AuthenticatedApp() {
           current.screenAudioSenders.set(peerId, audioSender)
         }
         await renegotiateCallPeer(peerId, pc)
+        // The user may leave the call while peer negotiation is still pending.
+        if (callRef.current !== current || !current.callId || current.screenStream !== share) {
+          share.getTracks().forEach(item => { item.onended = null; item.stop() })
+          return
+        }
+      }
+      if (callRef.current !== current || !current.callId || current.screenStream !== share) {
+        share.getTracks().forEach(item => { item.onended = null; item.stop() })
+        return
       }
       setScreenSharing(true)
     } catch (error) {
