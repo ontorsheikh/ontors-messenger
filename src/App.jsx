@@ -742,6 +742,7 @@ function AuthenticatedApp() {
     recoveryInFlight: new Set(),
     }
     setCallState(null); setIncomingCall(null); setRemoteStreams([])
+    setScreenShareIntroOpen(false)
     setCallMuted(false); setCameraEnabled(true); setScreenSharing(false); setScreenAudioSharing(false); setCallStatus('ringing'); setCallConnectionQuality('checking')
   }
   const queueCallCandidate = (peerId, candidate) => {
