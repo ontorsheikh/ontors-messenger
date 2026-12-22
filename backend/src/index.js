@@ -350,8 +350,8 @@ async function sendMessagePushes(env, conversationId, senderId, senderName, mess
     const payload = JSON.stringify({
       title: group ? senderName + " · Group message" : senderName,
       body,
-      icon: "/logo.png",
-      badge: "/favicon.png",
+      icon: "/ontors-messenger-logo.png",
+      badge: "/ontors-messenger-logo.png",
       tag: "ontors-message-" + conversationId,
       data: { conversationId, messageId, url: "/?conversation=" + encodeURIComponent(conversationId) },
       silent: preferences.sound === false,
