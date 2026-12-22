@@ -957,7 +957,7 @@ async function handle(request, env, ctx) {
     if (!user) return json({ error: "Please sign in." }, 401);
     const conversationId = membersMatch[1];
     if (!await requireMembership(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
-    const conversation = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
+    const conversation = await env.DB.prepare("SELECT is_group, member_add_policy FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
     if (!conversation?.is_group) return json({ error: "This is not a group conversation." }, 400);
     const result = await env.DB.prepare("SELECT u.id, u.display_name AS displayName, u.email, u.profile_photo_key AS profilePhotoKey, cm.joined_at AS joinedAt, cm.role FROM conversation_members cm JOIN users u ON u.id = cm.user_id WHERE cm.conversation_id = ? ORDER BY CASE WHEN cm.role = 'admin' THEN 0 ELSE 1 END, u.display_name COLLATE NOCASE").bind(conversationId).all();
     const groupPhoto = await env.DB.prepare("SELECT profile_photo_key FROM conversations WHERE id = ?").bind(conversationId).first();
