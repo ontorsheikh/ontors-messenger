@@ -830,6 +830,11 @@ function AuthenticatedApp() {
       const videoSender = pc.getSenders().find(sender => sender.track?.kind === 'video')
       const sender = videoSender || pc.addTrack(activeScreenTrack, current.screenStream)
       if (videoSender) await sender.replaceTrack(activeScreenTrack)
+      if (callRef.current !== current || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') {
+        try { pc.close() } catch {}
+        if (current.peers.get(peerId) === pc) current.peers.delete(peerId)
+        return
+      }
       current.screenSenders.set(peerId, sender)
     }
     const activeScreenAudioTrack = current.screenStream?.getAudioTracks().find(track => track.readyState === 'live')
@@ -884,8 +889,11 @@ function AuthenticatedApp() {
       }
     }
     if (initiator) {
+      if (callRef.current !== current || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
       const offer = await pc.createOffer()
+      if (callRef.current !== current || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
       await pc.setLocalDescription(offer)
+      if (callRef.current !== current || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
       sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { description: pc.localDescription } })
     }
   }
