@@ -249,6 +249,8 @@ function AuthenticatedApp() {
   const [remoteStreams, setRemoteStreams] = useState([])
   const [callMuted, setCallMuted] = useState(false)
   const [cameraEnabled, setCameraEnabled] = useState(true)
+  const callMutedRef = useRef(false)
+  const cameraEnabledRef = useRef(true)
   const [screenSharing, setScreenSharing] = useState(false)
   const [callStatus, setCallStatus] = useState('ringing')
   const [callClockNow, setCallClockNow] = useState(Date.now())
@@ -269,6 +271,8 @@ function AuthenticatedApp() {
     recoveryTimers: new Map(),
   })
   const callPipWindowRef = useRef(null)
+  useEffect(() => { callMutedRef.current = callMuted }, [callMuted])
+  useEffect(() => { cameraEnabledRef.current = cameraEnabled }, [cameraEnabled])
   const callIceServersRef = useRef([
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
@@ -954,16 +958,21 @@ function AuthenticatedApp() {
         if (avatarUrl) { avatar.src = messageAvatarUrl(avatarUrl) || avatarUrl; avatar.onerror = () => { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials } }
         else { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials }
         if (liveVideo) { pipVideo.hidden = false; avatar.hidden = true; initialsNode.hidden = true; pipVideo.srcObject = remote.stream }
-        doc.querySelector('.mute').addEventListener('click', event => {
-          const next = !callMuted
+        const muteButton = doc.querySelector('.mute')
+        muteButton.textContent = callMutedRef.current ? 'Unmute' : 'Mute'
+        muteButton.addEventListener('click', event => {
+          const next = !callMutedRef.current
+          callMutedRef.current = next
           callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next })
           setCallMuted(next)
           event.currentTarget.textContent = next ? 'Unmute' : 'Mute'
         })
         const cameraButton = doc.querySelector('.camera')
         if (callRef.current.mode !== 'video') cameraButton.hidden = true
+        cameraButton.textContent = cameraEnabledRef.current ? 'Camera off' : 'Camera on'
         cameraButton.addEventListener('click', event => {
-          const next = !cameraEnabled
+          const next = !cameraEnabledRef.current
+          cameraEnabledRef.current = next
           callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = !next })
           setCameraEnabled(next)
           event.currentTarget.textContent = next ? 'Camera off' : 'Camera on'
