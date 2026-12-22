@@ -1318,7 +1318,7 @@
 .call-whiteboard{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;overflow:hidden;border:1px solid #ffffff9c;border-radius:inherit;color:#172b42;background:rgba(231,243,247,.88);box-shadow:inset 0 1px 0 #ffffffb5,0 12px 38px #0c20352b;backdrop-filter:blur(20px) saturate(145%);-webkit-backdrop-filter:blur(20px) saturate(145%);min-width:0;min-height:0}
 .call-whiteboard.theme-mint{background:rgba(219,246,235,.9)}.call-whiteboard.theme-blue{background:rgba(216,237,251,.9)}.call-whiteboard.theme-smoke{background:rgba(230,234,241,.92)}.call-whiteboard.theme-dark{background:rgba(34,49,69,.96);color:#f3f7ff}
 .call-whiteboard-top{flex:0 0 auto;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;background:linear-gradient(115deg,#ffffffb8,#d9e8f366);border-bottom:1px solid #ffffffa6;color:inherit;font-size:11px}
-.call-whiteboard-top>div{display:flex;align-items:center;gap:8px}.call-whiteboard-top>span{font-size:9px;opacity:.7}
+.call-whiteboard-top>div{display:flex;align-items:center;gap:8px}.call-whiteboard-top>span{font-size:9px;opacity:.7}.call-whiteboard-top-actions{display:flex;align-items:center;gap:8px;min-width:0}.call-whiteboard-top-actions>span{font-size:9px;opacity:.7}.call-whiteboard-options-toggle{border:1px solid #b9ccdc;border-radius:8px;padding:5px 9px;background:#ffffffd9;color:#24527a;font-size:10px;font-weight:750;white-space:nowrap;cursor:pointer;box-shadow:0 1px 4px #17324d12}.call-whiteboard-options-toggle:active{transform:scale(.97)}.call-whiteboard.theme-dark .call-whiteboard-options-toggle{background:#30445d;color:#edf5ff;border-color:#526b85}
 .call-whiteboard-live-dot{width:7px;height:7px;border-radius:50%;background:#20b981;box-shadow:0 0 0 4px #20b98122}
 .call-whiteboard-toolbar{flex:0 0 auto;display:grid;gap:5px;padding:7px;background:#f8fbfdbd;border-bottom:1px solid #ffffffa8}
 .call-whiteboard-tool-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
@@ -1344,7 +1344,6 @@
 .call-whiteboard-text-form input{scroll-margin:12px;min-height:40px}
 @media(max-width:700px){
   .call-whiteboard.keyboard-open{height:100%;max-height:100%;}
-  .call-whiteboard.keyboard-open .call-whiteboard-toolbar{display:none!important}
   .call-whiteboard.keyboard-open .call-whiteboard-text-list{display:none!important}
   .call-whiteboard.keyboard-open .call-whiteboard-top{min-height:34px;padding:5px 8px}
   .call-whiteboard.keyboard-open .call-whiteboard-text-form{position:relative;z-index:8;flex:0 0 auto;display:flex;gap:6px;padding:7px 8px;background:#f8fbfdf2;box-shadow:0 3px 12px #17324d18}
