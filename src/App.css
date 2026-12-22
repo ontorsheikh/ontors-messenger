@@ -2011,3 +2011,26 @@
   background:color-mix(in srgb,var(--accent) 68%,var(--muted));
   background-clip:padding-box;
 }
+
+
+/* Incoming call: full caller identity with a compact, touch-friendly layout. */
+.call-incoming-card{width:min(520px,calc(100vw - 32px));align-items:center;gap:16px;padding:18px 20px}
+.call-incoming-card .call-incoming-avatar .avatar{width:76px;height:76px;border-radius:24px;font-size:22px;box-shadow:0 8px 24px #0004}
+.call-incoming-profile{display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:5px;margin:0!important}
+.call-incoming-profile .call-profile-eyebrow{font-size:9px;font-weight:800;letter-spacing:1.5px;color:#79a6ff}
+.call-incoming-profile strong{font:800 17px Manrope;overflow-wrap:anywhere}
+.call-incoming-profile .call-profile-detail{max-width:100%;font-size:11px;color:#b5c2d6;overflow-wrap:anywhere}
+.call-incoming-profile .call-ringing-label{margin-top:3px}
+.call-incoming-actions{display:flex;flex-direction:column;gap:8px;flex:none}
+.call-incoming-actions button{min-width:94px}
+@media(max-width:600px){
+ .call-incoming-card{top:auto;right:12px;bottom:max(12px,env(safe-area-inset-bottom));left:12px;width:auto;display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:14px;border-radius:20px}
+ .call-incoming-card .call-incoming-avatar{grid-row:1;align-self:start}
+ .call-incoming-card .call-incoming-avatar .avatar{width:62px;height:62px;border-radius:19px;font-size:18px}
+ .call-incoming-profile{grid-column:2;grid-row:1;gap:4px}
+ .call-incoming-profile strong{font-size:15px}
+ .call-incoming-profile .call-profile-detail{font-size:10px}
+ .call-incoming-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:9px}
+ .call-incoming-actions button{width:100%;min-width:0;padding:12px 10px}
+}
+@media(max-width:360px){.call-incoming-card{grid-template-columns:54px minmax(0,1fr);padding:12px}.call-incoming-card .call-incoming-avatar .avatar{width:52px;height:52px}}
