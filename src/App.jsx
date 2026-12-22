@@ -787,7 +787,9 @@ function AuthenticatedApp() {
     stopCallTone()
     clearCallRingTimeout()
     if (notify && current.callId) {
-      sendCallEvent({ type: 'call-leave', callId: current.callId })
+      // A direct call must end for both participants. Group calls only remove
+      // the participant who leaves, so preserve their existing leave behavior.
+      sendCallEvent({ type: current.isGroupCall ? 'call-leave' : 'call-end', callId: current.callId })
       if (current.direction === 'outgoing') void saveCallSummary(current, current.startedAt ? 'completed' : 'cancelled')
     }
     current.peers.forEach(pc => { try { pc.close() } catch {} })
@@ -1313,6 +1315,7 @@ function AuthenticatedApp() {
         iceServers: Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length ? iceConfig.iceServers : callIceServersRef.current,
         answered: false,
         direction: 'outgoing',
+        isGroupCall: Boolean(active.group),
         conversationId: active.id,
         startedAt: null,
         peers: new Map(),
@@ -1360,6 +1363,7 @@ function AuthenticatedApp() {
         iceServers: Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length ? iceConfig.iceServers : callIceServersRef.current,
         answered: true,
         direction: 'incoming',
+        isGroupCall: Boolean(active.group),
         conversationId: active.id,
         startedAt: null,
         peers: new Map(),
