@@ -1376,7 +1376,7 @@ export class ChatRoom {
             if (!item || typeof item !== "object" || !["stroke", "text", "board"].includes(item.type)) return;
             if (item.type === "text" && (typeof item.text !== "string" || item.text.length > 300)) return;
             if (item.type === "board" && !["glass", "mint", "blue", "smoke", "dark"].includes(item.color)) return;
-            if (item.type === "stroke" && (!Array.isArray(item.points) || item.points.length > 250)) return;
+            if (item.type === "stroke" && (!Array.isArray(item.points) || item.points.length > 400)) return;
           }
         }
         const event = { type: "call-whiteboard", callId: payload.callId, action: payload.action, ownerId: attachment.userId, ownerName: String(attachment.displayName || "Participant").slice(0, 40), elements: payload.action === "close" ? [] : payload.elements };
