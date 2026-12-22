@@ -658,11 +658,18 @@ function AuthenticatedApp() {
     const pipVideo = pipWindow.document.querySelector('.stage video')
     const avatar = pipWindow.document.querySelector('.stage .avatar')
     const initials = pipWindow.document.querySelector('.stage .initials')
-    if (liveRemote && pipVideo && pipVideo.srcObject !== liveRemote.stream) {
-      pipVideo.srcObject = liveRemote.stream
-      pipVideo.hidden = false
+    const nameNode = pipWindow.document.querySelector('.name')
+    if (liveRemote) {
+      if (nameNode && liveRemote.name) nameNode.textContent = liveRemote.name
+      if (pipVideo && pipVideo.srcObject !== liveRemote.stream) pipVideo.srcObject = liveRemote.stream
+      if (pipVideo) pipVideo.hidden = false
       if (avatar) avatar.hidden = true
       if (initials) initials.hidden = true
+    } else if (pipVideo?.srcObject) {
+      pipVideo.srcObject = null
+      pipVideo.hidden = true
+      if (avatar) avatar.hidden = !avatar.src
+      if (initials) initials.hidden = Boolean(avatar?.src)
     }
   }, [callClockNow, callState, callStatus, remoteStreams])
   const closeCall = (notify = true) => {
