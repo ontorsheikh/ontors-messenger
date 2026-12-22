@@ -9,7 +9,7 @@ const DEFAULTS = {
   groupMessages: true,
   calls: true,
   sound: true,
-  desktop: false,
+  desktop: true,
 }
 
 function readPreferences() {
