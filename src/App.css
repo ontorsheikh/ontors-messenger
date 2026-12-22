@@ -2242,3 +2242,15 @@
     padding:0 6px!important;font-size:9px!important;
   }
 }
+
+
+/* Force every in-call camera and screen-share surface to render without mirroring or rotation. */
+.call-overlay .call-remote-tile video,
+.call-overlay .call-screen-preview video,
+.call-overlay .call-self-tile video {
+  transform: none !important;
+  -webkit-transform: none !important;
+  scale: none !important;
+  rotate: none !important;
+  object-position: center center !important;
+}
