@@ -1387,13 +1387,26 @@ export class ChatRoom {
     }
     return new Response("Not found", { status: 404 });
   }
-  webSocketMessage(socket, message) {
+  async webSocketMessage(socket, message) {
     if (message === "ping") { try { socket.send("pong"); } catch {} return; }
     if (typeof message !== "string" || message.length > 65536) return;
     try {
       const payload = JSON.parse(message);
       const attachment = socket.deserializeAttachment();
       if (!attachment?.userId) return; // Guests cannot start or join calls.
+
+      // Re-check membership on every client-originated event. A socket opened
+      // before a member was removed/restricted/deleted must not retain access.
+      const conversationId = attachment.conversationId;
+      if (!conversationId) return; // Support sockets are server-push only.
+      const access = await this.env.DB.prepare(
+        "SELECT 1 FROM conversation_members cm LEFT JOIN conversation_user_settings cus ON cus.conversation_id = cm.conversation_id AND cus.user_id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id = ? AND cus.deleted_at IS NULL LIMIT 1"
+      ).bind(conversationId, attachment.userId).first();
+      if (!access) {
+        try { socket.close(4003, "Conversation access revoked"); } catch {}
+        return;
+      }
+
       if (payload.type === "typing" && typeof payload.isTyping === "boolean") {
         this.broadcast({ type: "typing", userId: attachment.userId, displayName: attachment.displayName || "Someone", avatarUrl: attachment.avatarUrl || null, isTyping: payload.isTyping }, socket);
         return;
