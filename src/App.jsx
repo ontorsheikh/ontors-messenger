@@ -269,6 +269,8 @@ function AuthenticatedApp() {
     drainingCandidates: new Set(),
     remoteStreams: new Map(),
     recoveryTimers: new Map(),
+    recoveryAttempts: new Map(),
+    recoveryInFlight: new Set(),
   })
   const callPipWindowRef = useRef(null)
   useEffect(() => {
@@ -728,6 +730,8 @@ function AuthenticatedApp() {
       drainingCandidates: new Set(),
       remoteStreams: new Map(),
       recoveryTimers: new Map(),
+    recoveryAttempts: new Map(),
+    recoveryInFlight: new Set(),
     }
     setCallState(null); setIncomingCall(null); setRemoteStreams([])
     setCallMuted(false); setCameraEnabled(true); setScreenSharing(false); setCallStatus('ringing')
@@ -756,21 +760,53 @@ function AuthenticatedApp() {
       current.drainingCandidates.delete(peerId)
     }
   }
+  const scheduleCallPeerRecovery = (peerId, pc, delay = 4000) => {
+    const current = callRef.current
+    if (!current.callId || current.peers.get(peerId) !== pc || pc.connectionState === 'closed') return
+    clearTimeout(current.recoveryTimers.get(peerId))
+    const timer = setTimeout(() => {
+      current.recoveryTimers.delete(peerId)
+      if (current.peers.get(peerId) === pc && ['disconnected', 'failed'].includes(pc.connectionState)) {
+        void restartCallPeer(peerId, pc)
+      }
+    }, delay)
+    current.recoveryTimers.set(peerId, timer)
+  }
   const restartCallPeer = async (peerId, pc) => {
     const current = callRef.current
     if (!current.callId || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
-    if (user.id.localeCompare(peerId) >= 0) return
+    if (user.id.localeCompare(peerId) >= 0 || current.recoveryInFlight.has(peerId)) return
+    const attempts = current.recoveryAttempts.get(peerId) || 0
+    if (attempts >= 3) {
+      setCallStatus('failed')
+      setChatError('Connection is still unavailable. Check both networks and try again.')
+      return
+    }
+    if (pc.signalingState !== 'stable') {
+      scheduleCallPeerRecovery(peerId, pc, 2500)
+      return
+    }
+    current.recoveryInFlight.add(peerId)
+    current.recoveryAttempts.set(peerId, attempts + 1)
+    setCallStatus('connecting')
     try {
       const freshIce = await api.callIceServers().catch(() => null)
+      if (current.peers.get(peerId) !== pc || !current.callId) return
       if (Array.isArray(freshIce?.iceServers) && freshIce.iceServers.length) {
         pc.setConfiguration({ ...pc.getConfiguration(), iceServers: freshIce.iceServers })
       }
-      pc.restartIce()
+      if (typeof pc.restartIce === 'function') pc.restartIce()
       const offer = await pc.createOffer({ iceRestart: true })
       await pc.setLocalDescription(offer)
       sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { description: pc.localDescription } })
+      scheduleCallPeerRecovery(peerId, pc, 9000)
     } catch (error) {
-      setChatError('Call recovery failed: ' + error.message)
+      if (current.peers.get(peerId) === pc) {
+        setChatError('Call recovery attempt ' + (attempts + 1) + ' failed: ' + error.message)
+        scheduleCallPeerRecovery(peerId, pc, 2500 * (attempts + 1))
+      }
+    } finally {
+      current.recoveryInFlight.delete(peerId)
     }
   }
   const createCallPeer = async (peerId, initiator) => {
@@ -807,6 +843,8 @@ function AuthenticatedApp() {
         return
       }
       if (pc.connectionState === 'connected') {
+        current.recoveryAttempts.delete(peerId)
+        current.recoveryInFlight.delete(peerId)
         setCallStatus('connected')
         if (!current.startedAt) current.startedAt = Date.now()
         setCallState(prev => prev?.callId === current.callId && !prev.startedAt ? { ...prev, startedAt: current.startedAt } : prev)
@@ -820,12 +858,7 @@ function AuthenticatedApp() {
         return
       }
       if (pc.connectionState === 'disconnected') {
-        clearTimeout(current.recoveryTimers.get(peerId))
-        const timer = setTimeout(() => {
-          current.recoveryTimers.delete(peerId)
-          if (['disconnected', 'failed'].includes(pc.connectionState)) restartCallPeer(peerId, pc)
-        }, 4000)
-        current.recoveryTimers.set(peerId, timer)
+        scheduleCallPeerRecovery(peerId, pc, 4000)
       } else if (pc.connectionState === 'connected') {
         clearTimeout(current.recoveryTimers.get(peerId))
         current.recoveryTimers.delete(peerId)
@@ -1111,6 +1144,8 @@ function AuthenticatedApp() {
         drainingCandidates: new Set(),
         remoteStreams: new Map(),
         recoveryTimers: new Map(),
+    recoveryAttempts: new Map(),
+    recoveryInFlight: new Set(),
       }
       setCallStatus('ringing')
       setCallState({ callId, mode, participants: [], startedAt: null })
@@ -1152,6 +1187,8 @@ function AuthenticatedApp() {
         drainingCandidates: new Set(),
         remoteStreams: new Map(),
         recoveryTimers: new Map(),
+    recoveryAttempts: new Map(),
+    recoveryInFlight: new Set(),
       }
       setCallStatus('answered')
       setCallState({ callId: invite.callId, mode: invite.mode, participants: [{ id: invite.callerId || 'caller', name: invite.callerName || 'Caller', avatarUrl: invite.avatarUrl || null }], maximum, startedAt: null, target: { name: invite.callerName || 'Caller', avatarUrl: invite.avatarUrl || null } })
