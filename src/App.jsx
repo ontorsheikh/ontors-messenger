@@ -134,8 +134,8 @@ function WhiteboardSurface({ elements = [], editable = false, onChange }) {
   const boards={glass:{label:'Clear glass',fill:'#eaf5f5'},mint:{label:'Mint glass',fill:'#dff5ee'},blue:{label:'Ocean glass',fill:'#dcecf9'},smoke:{label:'Smoke glass',fill:'#e7eaf0'},dark:{label:'Dark glass',fill:'#263447'}};
   useEffect(()=>{setLocalElements(elements||[]);const meta=(elements||[]).find(x=>x.type==='board');if(meta?.color&&['glass','mint','blue','smoke','dark'].includes(meta.color))setBoardColor(meta.color)},[elements]);
   const publish=next=>onChange?.(next);
-  const commit=next=>{const safe=next.slice(-150);setHistory(p=>[...p.slice(-39),localElements]);setFuture([]);setLocalElements(safe);publish(safe)};
-  const point=e=>{const r=e.currentTarget.getBoundingClientRect();return{x:Math.max(0,Math.min(1000,(e.clientX-r.left)/r.width*1000)),y:Math.max(0,Math.min(12000,(e.clientY-r.top)/r.height*1000))}};
+  const commit=next=>{const safe=next.slice(-100);setHistory(p=>[...p.slice(-39),localElements]);setFuture([]);setLocalElements(safe);publish(safe)};
+  const point=e=>{const r=e.currentTarget.getBoundingClientRect();return{x:Math.max(0,Math.min(1000,(e.clientX-r.left)/r.width*1000)),y:Math.max(0,Math.min(12000,(e.clientY-r.top)/r.height*boardHeight))}};
   const start=e=>{if(!editable||tool!=='draw')return;e.currentTarget.setPointerCapture?.(e.pointerId);drawing.current={id:crypto.randomUUID(),type:'stroke',color,width:size,points:[point(e)]};setLocalElements(p=>[...p,drawing.current])};
   const move=e=>{if(!editable||!drawing.current)return;drawing.current={...drawing.current,points:[...drawing.current.points.slice(-399),point(e)]};setLocalElements(p=>[...p.slice(0,-1),drawing.current]);if(Date.now()-lastBroadcast.current>55){lastBroadcast.current=Date.now();publish([...localElements.slice(0,-1),drawing.current])}};
   const finish=()=>{if(!drawing.current)return;const next=[...localElements.slice(0,-1),drawing.current];drawing.current=null;commit(next)};
