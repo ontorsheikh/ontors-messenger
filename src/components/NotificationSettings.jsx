@@ -11,6 +11,10 @@ const DEFAULTS = {
   calls: true,
   sound: true,
   desktop: true,
+  privateMessageSound: true,
+  groupMessageSound: true,
+  privateSoundStyle: 'chime',
+  groupSoundStyle: 'sparkle',
 }
 
 function readPreferences() {
