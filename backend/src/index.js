@@ -1439,7 +1439,7 @@ export default {
   async scheduled(controller, env, ctx) {
     await env.DB.prepare("DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?").bind(new Date().toISOString()).run();
   },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const origin = request.headers.get("origin");
     const origins = allowedOrigins(env);
     if (origin && !origins.includes(origin)) return json({ error: "Origin not allowed." }, 403);
