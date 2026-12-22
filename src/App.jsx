@@ -679,7 +679,7 @@ function AuthenticatedApp() {
         pipVideo.hidden = true
         pipVideo.style.objectFit = 'cover'
       }
-      if (nameNode && liveRemote?.name) nameNode.textContent = liveRemote.name
+      if (nameNode) nameNode.textContent = liveRemote?.name || callState.target?.name || callState.participants?.find(item => item.userId !== user.id)?.name || 'ONTORS Messenger call'
       if (avatar) avatar.hidden = !avatar.src
       if (initials) initials.hidden = Boolean(avatar?.src)
     }
