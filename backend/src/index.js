@@ -1478,16 +1478,19 @@ export class ChatRoom {
         this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || attachment.displayName || "").slice(0, 40), avatarUrl: attachment.avatarUrl || null }, socket);
         return;
       }
-      if (payload.type === "call-leave" || payload.type === "call-end") {
-        if (payload.type === "call-end") {
-          for (const candidate of this.ctx.getWebSockets()) {
-            try {
-              const item = candidate.deserializeAttachment();
-              if (item?.activeCallId === payload.callId) { delete item.activeCallId; delete item.activeCallMode; candidate.serializeAttachment(item); }
-            } catch {}
-          }
-        } else {
-          delete attachment.activeCallId; delete attachment.activeCallMode; socket.serializeAttachment(attachment);
+      if (payload.type === "call-leave" || payload.type === "call-end" || payload.type === "call-reject") {
+        for (const candidate of this.ctx.getWebSockets()) {
+          try {
+            const item = candidate.deserializeAttachment();
+            if (item?.activeCallId === payload.callId) { delete item.activeCallId; delete item.activeCallMode; }
+            if (item?.pendingCallId === payload.callId) { delete item.pendingCallId; delete item.pendingCallMode; delete item.pendingCallFrom; }
+            candidate.serializeAttachment(item);
+          } catch {}
+        }
+        if (payload.type === "call-leave" || payload.type === "call-reject") {
+          delete attachment.activeCallId; delete attachment.activeCallMode;
+          delete attachment.pendingCallId; delete attachment.pendingCallMode; delete attachment.pendingCallFrom;
+          socket.serializeAttachment(attachment);
         }
       }
       this.broadcast({
