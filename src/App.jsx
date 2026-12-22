@@ -877,8 +877,10 @@ function AuthenticatedApp() {
       }
       setCallStatus('ringing')
       setCallState({ callId, mode, participants: [], startedAt: null })
+      // The invite registers this socket as the call owner on the server.
+      // Do not immediately send call-join: both events cross an async membership
+      // check in the Durable Object and can race, making the join arrive first.
       sendCallEvent({ type: 'call-invite', callId, mode, displayName: user.displayName })
-      sendCallEvent({ type: 'call-join', callId, mode, displayName: user.displayName })
       setCallState({ callId, mode, participants: [], maximum, startedAt: null })
       startCallTone(false)
       callRingTimeoutRef.current = window.setTimeout(() => {
