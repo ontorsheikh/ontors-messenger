@@ -1529,7 +1529,7 @@ export class ChatRoom {
       if (["call-invite", "call-join", "call-peer"].includes(payload.type)) {
         try {
           const profile = await this.env.DB.prepare(
-            "SELECT profile_photo_key FROM users WHERE id = ? LIMIT 1"
+            "SELECT display_name, email, phone, profile_photo_key FROM users WHERE id = ? LIMIT 1"
           ).bind(attachment.userId).first();
           const storedPhoto = profile?.profile_photo_key ? String(profile.profile_photo_key).trim() : "";
           attachment.avatarUrl = !storedPhoto
@@ -1589,6 +1589,8 @@ export class ChatRoom {
           fromUserId: attachment.userId,
           displayName: attachment.displayName || "Someone",
           avatarUrl: attachment.avatarUrl || null,
+          callerEmail: profile?.email || null,
+          callerPhone: profile?.phone || null,
           mode: attachment.activeCallMode,
         }, socket);
         const onlineUserIds = callSockets.map((candidate) => {
@@ -1666,8 +1668,14 @@ export class ChatRoom {
       }
       if (payload.type === "call-leave" || payload.type === "call-end") {
         if (attachment.activeCallId !== payload.callId) return;
-        if (payload.type === "call-end" && attachment.callInitiatorId !== attachment.userId) return;
-        if (payload.type === "call-end") {
+        // In a one-to-one call, either participant hanging up ends the call
+        // for both sides. Group calls keep the existing per-participant leave
+        // behavior unless an explicit call-end event is sent.
+        const participantIds = new Set(matchingCallSockets.map(candidate => {
+          try { return candidate.deserializeAttachment()?.userId; } catch { return null; }
+        }).filter(Boolean));
+        const endEntireCall = payload.type === "call-end" || participantIds.size <= 2;
+        if (endEntireCall) {
           for (const candidate of callSockets) {
             try {
               const item = candidate.deserializeAttachment();
