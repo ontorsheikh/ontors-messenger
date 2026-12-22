@@ -1058,31 +1058,40 @@ function AuthenticatedApp() {
   }
   const stopScreenShare = async () => {
     const current = callRef.current
-    if (!current.screenStream) return
+    if (!current.screenStream || current.screenShareStopping) return
+    current.screenShareStopping = true
+    const share = current.screenStream
     const cameraTrack = current.stream?.getVideoTracks().find(track => track.readyState === 'live') || null
-    for (const [peerId, audioSender] of current.screenAudioSenders || []) {
-      const pc = current.peers.get(peerId)
-      if (!pc || !audioSender) continue
-      try {
-        pc.removeTrack(audioSender)
-        await renegotiateCallPeer(peerId, pc)
-      } catch (error) { setChatError('Unable to stop shared tab audio cleanly: ' + error.message) }
+    try {
+      for (const [peerId, audioSender] of current.screenAudioSenders || []) {
+        const pc = current.peers.get(peerId)
+        if (!pc || !audioSender || pc.signalingState === 'closed') continue
+        try {
+          pc.removeTrack(audioSender)
+          await renegotiateCallPeer(peerId, pc)
+        } catch (error) { setChatError('Unable to stop shared tab audio cleanly: ' + error.message) }
+      }
+      current.screenAudioSenders?.clear()
+      for (const [peerId, sender] of current.screenSenders || []) {
+        const pc = current.peers.get(peerId)
+        if (!pc || !sender || pc.signalingState === 'closed') continue
+        try {
+          if (cameraTrack) await sender.replaceTrack(cameraTrack)
+          else await sender.replaceTrack(null)
+          await renegotiateCallPeer(peerId, pc)
+        } catch (error) { setChatError('Unable to stop screen sharing cleanly: ' + error.message) }
+      }
+    } finally {
+      share.getTracks().forEach(track => { track.onended = null; track.stop() })
+      if (current.screenStream === share) current.screenStream = null
+      current.screenSenders?.clear()
+      current.screenAudioSenders?.clear()
+      current.screenShareStopping = false
+      if (callRef.current === current) {
+        setScreenAudioSharing(false)
+        setScreenSharing(false)
+      }
     }
-    current.screenAudioSenders?.clear()
-    for (const [peerId, sender] of current.screenSenders || []) {
-      const pc = current.peers.get(peerId)
-      if (!pc || !sender) continue
-      try {
-        if (cameraTrack) await sender.replaceTrack(cameraTrack)
-        else await sender.replaceTrack(null)
-        await renegotiateCallPeer(peerId, pc)
-      } catch (error) { setChatError('Unable to stop screen sharing cleanly: ' + error.message) }
-    }
-    current.screenStream.getTracks().forEach(track => { track.onended = null; track.stop() })
-    current.screenStream = null
-    current.screenSenders.clear()
-    setScreenAudioSharing(false)
-    setScreenSharing(false)
   }
   const openCallPictureInPicture = async () => {
     const remote = remoteStreams.find(item => item.stream?.getTracks().some(track => track.readyState === 'live'))
