@@ -1390,7 +1390,7 @@ export class ChatRoom {
         attachment.activeCallId = payload.callId;
         attachment.activeCallMode = callMode;
         socket.serializeAttachment(attachment);
-        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), mode: attachment.activeCallMode }, socket);
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || attachment.displayName || "").slice(0, 40), avatarUrl: attachment.avatarUrl || null, mode: attachment.activeCallMode }, socket);
         return;
       }
       if (payload.type === "call-signal") {
@@ -1400,7 +1400,7 @@ export class ChatRoom {
       }
       if (payload.type === "call-peer" && typeof payload.toUserId !== "string") return;
       if (payload.type === "call-peer") {
-        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40) }, socket);
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || attachment.displayName || "").slice(0, 40), avatarUrl: attachment.avatarUrl || null }, socket);
         return;
       }
       if (payload.type === "call-leave" || payload.type === "call-end") {
@@ -1419,7 +1419,8 @@ export class ChatRoom {
         type: payload.type,
         callId: payload.callId,
         fromUserId: attachment.userId,
-        displayName: String(payload.displayName || "").slice(0, 40),
+        displayName: String(payload.displayName || attachment.displayName || "").slice(0, 40),
+        avatarUrl: attachment.avatarUrl || null,
         mode: payload.mode === "video" ? "video" : "audio",
       }, socket);
     } catch {}
