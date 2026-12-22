@@ -1953,9 +1953,11 @@
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
 
-/* Keep local preview, screen-share preview and remote participant videos
-   in their natural camera orientation. No mirror transform is applied. */
-.call-self-tile > video,
+/* Mirror only the local self-preview, like a front-facing mirror.
+   The transmitted camera stream and all remote/screen-share videos remain unmirrored. */
+.call-self-tile > video {
+  transform: scaleX(-1);
+}
 .call-remote-tile > video,
 .call-screen-preview > video {
   transform: none;
