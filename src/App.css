@@ -1953,13 +1953,13 @@
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
 
-/* Correct only the local selfie preview's left-right orientation.
-   This is a display-only transform: the WebRTC camera track sent to others,
-   remote participant video, and screen sharing remain untouched. */
-.call-self-tile > video {
+/* Correct left-right orientation for both camera views.
+   Apply the same display-only mirror to the local selfie preview and remote
+   participant camera tiles. Never mirror shared screens. */
+.call-self-tile > video,
+.call-remote-tile:not(.call-screen-preview) > video {
   transform: scaleX(-1) !important;
 }
-.call-remote-tile > video,
 .call-screen-preview > video {
   transform: none !important;
 }
