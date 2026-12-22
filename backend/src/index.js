@@ -377,6 +377,32 @@ async function sendMessagePushes(env, conversationId, senderId, senderName, mess
   }
 }
 
+const AUTH_RATE_LIMITS = {
+  "/api/auth/login": { limit: 20, windowMs: 15 * 60 * 1000 },
+  "/api/auth/register": { limit: 20, windowMs: 60 * 60 * 1000 },
+  "/api/auth/password-salt": { limit: 30, windowMs: 15 * 60 * 1000 },
+  "/api/auth/password-reset/request": { limit: 5, windowMs: 60 * 60 * 1000 },
+  "/api/auth/password-reset/confirm": { limit: 15, windowMs: 60 * 60 * 1000 },
+  "/api/auth/verify-email": { limit: 15, windowMs: 15 * 60 * 1000 },
+  "/api/auth/resend-verification": { limit: 5, windowMs: 60 * 60 * 1000 },
+};
+
+async function enforceAuthRateLimit(request, env) {
+  const policy = AUTH_RATE_LIMITS[new URL(request.url).pathname];
+  if (!policy || request.method !== "POST") return null;
+  // Cloudflare supplies this header at the edge; never trust X-Forwarded-For.
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const rateKey = await sha256("auth-rate-v1:" + new URL(request.url).pathname + ":" + ip);
+  const now = Date.now();
+  const windowStart = now - policy.windowMs;
+  const row = await env.DB.prepare(
+    "INSERT INTO security_rate_limits (rate_key, request_count, window_started_at) VALUES (?, 1, ?) ON CONFLICT(rate_key) DO UPDATE SET request_count = CASE WHEN security_rate_limits.window_started_at <= ? THEN 1 ELSE security_rate_limits.request_count + 1 END, window_started_at = CASE WHEN security_rate_limits.window_started_at <= ? THEN excluded.window_started_at ELSE security_rate_limits.window_started_at END RETURNING request_count, window_started_at",
+  ).bind(rateKey, now, windowStart, windowStart).first();
+  if ((row?.request_count || 0) <= policy.limit) return null;
+  const retryAfter = Math.max(1, Math.ceil((Number(row.window_started_at) + policy.windowMs - now) / 1000));
+  return json({ error: "Too many attempts. Please wait and try again." }, 429, { "retry-after": String(retryAfter) });
+}
+
 async function handle(request, env, ctx) {
   const url = new URL(request.url);
 
@@ -1004,13 +1030,28 @@ async function handle(request, env, ctx) {
     if (targetUserId === group.created_by) return json({ error: "The group creator cannot be removed." }, 400);
     if (!await requireMembership(env, conversationId, targetUserId)) return json({ error: "Member not found." }, 404);
     await env.DB.prepare("DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, targetUserId).run();
+    // Revoke the removed member's already-open live connection immediately.
+    try {
+      await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/close-user", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userId: targetUserId }),
+      });
+    } catch { /* Membership deletion still blocks future handshakes and events. */ }
     return json({ ok: true, removedUserId: targetUserId });
   }
   const liveMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/live$/i);
   if (liveMatch && request.method === "GET") {
     const conversationId = liveMatch[1];
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") return json({ error: "WebSocket upgrade required." }, 426);
+    // Never forward client-supplied identity headers to the Durable Object.
+    // These headers are an internal Worker-to-DO trust boundary.
     const headers = new Headers(request.headers);
+    for (const name of [
+      "x-chat-user-id", "x-chat-guest-id", "x-chat-guest-name",
+      "x-chat-user-name", "x-chat-avatar-url", "x-chat-conversation-id",
+      "x-chat-hide-presence",
+    ]) headers.delete(name);
     const guestToken = url.searchParams.get("guestToken") || "";
     if (guestToken) {
       const guestRequest = new Request(request.url, { headers: { authorization: "Bearer " + guestToken } });
@@ -1018,6 +1059,7 @@ async function handle(request, env, ctx) {
       if (!guest) return json({ error: "Guest session expired or invite revoked." }, 401);
       headers.set("x-chat-guest-id", guest.id);
       headers.set("x-chat-guest-name", guest.display_name);
+      headers.set("x-chat-conversation-id", conversationId);
     } else {
       const user = await currentUser(request, env);
       if (!user || !await requireMembership(env, conversationId, user.id) || await isConversationDeletedForUser(env, conversationId, user.id)) return json({ error: "Conversation not found." }, 404);
@@ -1353,75 +1395,127 @@ export class ChatRoom {
     }
     return new Response("Not found", { status: 404 });
   }
-  webSocketMessage(socket, message) {
+  async webSocketMessage(socket, message) {
     if (message === "ping") { try { socket.send("pong"); } catch {} return; }
     if (typeof message !== "string" || message.length > 65536) return;
     try {
       const payload = JSON.parse(message);
       const attachment = socket.deserializeAttachment();
       if (!attachment?.userId) return; // Guests cannot start or join calls.
+
+      // Re-check membership on every client-originated event. A socket opened
+      // before a member was removed/restricted/deleted must not retain access.
+      const conversationId = attachment.conversationId;
+      if (!conversationId) return; // Support sockets are server-push only.
+      const access = await this.env.DB.prepare(
+        "SELECT 1 FROM conversation_members cm LEFT JOIN conversation_user_settings cus ON cus.conversation_id = cm.conversation_id AND cus.user_id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id = ? AND cus.deleted_at IS NULL LIMIT 1"
+      ).bind(conversationId, attachment.userId).first();
+      if (!access) {
+        try { socket.close(4003, "Conversation access revoked"); } catch {}
+        return;
+      }
+
       if (payload.type === "typing" && typeof payload.isTyping === "boolean") {
         this.broadcast({ type: "typing", userId: attachment.userId, displayName: attachment.displayName || "Someone", avatarUrl: attachment.avatarUrl || null, isTyping: payload.isTyping }, socket);
         return;
       }
       const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
       if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
+      const callSockets = this.ctx.getWebSockets();
+      const matchingCallSockets = callSockets.filter((candidate) => {
+        try {
+          const item = candidate.deserializeAttachment();
+          return item?.conversationId === conversationId && item?.activeCallId === payload.callId;
+        } catch { return false; }
+      });
       if (payload.type === "call-invite") {
-        const onlineUserIds = this.ctx.getWebSockets().map((candidate) => {
+        if (attachment.activeCallId && attachment.activeCallId !== payload.callId) {
+          socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "You are already in another call." }));
+          return;
+        }
+        // The invite itself establishes the call owner; an arbitrary callId
+        // cannot be used to create a joinable room.
+        attachment.activeCallId = payload.callId;
+        attachment.activeCallMode = payload.mode === "video" ? "video" : "audio";
+        attachment.callInitiatorId = attachment.userId;
+        socket.serializeAttachment(attachment);
+        const onlineUserIds = callSockets.map((candidate) => {
           try { return candidate.deserializeAttachment()?.userId; } catch { return null; }
         }).filter(Boolean);
         if (attachment.conversationId && this.ctx.waitUntil) {
-          this.ctx.waitUntil(sendCallPushes(this.env, attachment.conversationId, attachment.userId, attachment.displayName, payload.mode === "video" ? "video" : "audio", onlineUserIds));
+          this.ctx.waitUntil(sendCallPushes(this.env, attachment.conversationId, attachment.userId, attachment.displayName, attachment.activeCallMode, onlineUserIds));
         }
       }
       if (payload.type === "call-join") {
-        const activeSockets = this.ctx.getWebSockets().filter((candidate) => {
-          try { return candidate !== socket && candidate.deserializeAttachment()?.activeCallId === payload.callId; } catch { return false; }
-        });
-        const existingCallMode = activeSockets.map(candidate => {
-          try { return candidate.deserializeAttachment()?.activeCallMode; } catch { return null; }
-        }).find(Boolean);
-        const callMode = existingCallMode || (payload.mode === "video" ? "video" : "audio");
+        const activePeers = matchingCallSockets.filter(candidate => candidate !== socket);
+        const ownCall = attachment.activeCallId === payload.callId;
+        if (!ownCall && activePeers.length === 0) {
+          socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "This call is no longer active or you were not invited." }));
+          return;
+        }
+        if (attachment.activeCallId && attachment.activeCallId !== payload.callId) {
+          socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "You are already in another call." }));
+          return;
+        }
+        const peerAttachments = activePeers.map(candidate => {
+          try { return candidate.deserializeAttachment(); } catch { return null; }
+        }).filter(Boolean);
+        const existingCallMode = peerAttachments.map(item => item.activeCallMode).find(Boolean);
+        const callMode = existingCallMode || attachment.activeCallMode || (payload.mode === "video" ? "video" : "audio");
         const maximum = callMode === "video" ? 8 : 12;
-        if (activeSockets.length >= maximum) {
+        if (!ownCall && matchingCallSockets.length >= maximum) {
           socket.send(JSON.stringify({ type: "call-reject", callId: payload.callId, reason: "This call has reached its participant limit." }));
           return;
         }
         attachment.activeCallId = payload.callId;
         attachment.activeCallMode = callMode;
+        attachment.callInitiatorId = peerAttachments[0]?.callInitiatorId || attachment.callInitiatorId || attachment.userId;
         socket.serializeAttachment(attachment);
-        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), mode: attachment.activeCallMode }, socket);
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), mode: callMode }, socket);
         return;
       }
-      if (payload.type === "call-signal") {
-        if (typeof payload.toUserId !== "string" || !payload.signal || typeof payload.signal !== "object") return;
-        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, signal: payload.signal }, socket);
+      if (payload.type === "call-signal" || payload.type === "call-peer") {
+        if (attachment.activeCallId !== payload.callId || typeof payload.toUserId !== "string") return;
+        if (payload.type === "call-signal" && (!payload.signal || typeof payload.signal !== "object")) return;
+        const target = callSockets.filter(candidate => {
+          if (candidate === socket) return false;
+          try {
+            const item = candidate.deserializeAttachment();
+            return item?.conversationId === conversationId && item?.userId === payload.toUserId && item?.activeCallId === payload.callId;
+          } catch { return false; }
+        });
+        const outgoing = payload.type === "call-signal"
+          ? { type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, signal: payload.signal }
+          : { type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40) };
+        for (const candidate of target) { try { candidate.send(JSON.stringify(outgoing)); } catch {} }
         return;
       }
-      if (payload.type === "call-peer" && typeof payload.toUserId !== "string") return;
-      if (payload.type === "call-peer") {
-        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, toUserId: payload.toUserId, displayName: String(payload.displayName || "").slice(0, 40) }, socket);
+      if (payload.type === "call-reject") {
+        if (matchingCallSockets.length === 0) return;
+        this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, reason: String(payload.reason || "Call declined").slice(0, 160) }, socket);
         return;
       }
       if (payload.type === "call-leave" || payload.type === "call-end") {
+        if (attachment.activeCallId !== payload.callId) return;
+        if (payload.type === "call-end" && attachment.callInitiatorId !== attachment.userId) return;
         if (payload.type === "call-end") {
-          for (const candidate of this.ctx.getWebSockets()) {
+          for (const candidate of callSockets) {
             try {
               const item = candidate.deserializeAttachment();
-              if (item?.activeCallId === payload.callId) { delete item.activeCallId; delete item.activeCallMode; candidate.serializeAttachment(item); }
+              if (item?.conversationId === conversationId && item?.activeCallId === payload.callId) {
+                delete item.activeCallId; delete item.activeCallMode; delete item.callInitiatorId;
+                candidate.serializeAttachment(item);
+              }
             } catch {}
           }
+          this.broadcast({ type: "call-end", callId: payload.callId, fromUserId: attachment.userId }, socket);
         } else {
-          delete attachment.activeCallId; delete attachment.activeCallMode; socket.serializeAttachment(attachment);
+          delete attachment.activeCallId; delete attachment.activeCallMode; delete attachment.callInitiatorId;
+          socket.serializeAttachment(attachment);
+          this.broadcast({ type: "call-leave", callId: payload.callId, fromUserId: attachment.userId }, socket);
         }
+        return;
       }
-      this.broadcast({
-        type: payload.type,
-        callId: payload.callId,
-        fromUserId: attachment.userId,
-        displayName: String(payload.displayName || "").slice(0, 40),
-        mode: payload.mode === "video" ? "video" : "audio",
-      }, socket);
     } catch {}
   }
   async webSocketClose(socket) {
@@ -1489,6 +1583,8 @@ export class PresenceRoom {
 export default {
   async scheduled(controller, env, ctx) {
     await env.DB.prepare("DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?").bind(new Date().toISOString()).run();
+    await env.DB.prepare("DELETE FROM security_rate_limits WHERE window_started_at < ?").bind(Date.now() - 48 * 60 * 60 * 1000).run();
+    await env.DB.prepare("DELETE FROM sessions WHERE expires_at <= ?").bind(new Date().toISOString()).run();
   },
   async fetch(request, env, ctx) {
     const origin = request.headers.get("origin");
@@ -1502,7 +1598,23 @@ export default {
     const cors = origin ? corsHeaders(origin) : {};
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Method not allowed." }, 405, cors);
+
+    // Cookie-authenticated state changes must come from a trusted browser origin.
+    // This blocks cross-site form/fetch CSRF while leaving bearer-token guest
+    // flows and non-browser API clients unaffected when they do not use cookies.
+    const hasSessionCookie = Boolean(cookieValue(request, SESSION_COOKIE));
+    const isStateChangingMethod = ["POST", "PATCH", "DELETE"].includes(request.method);
+    if (hasSessionCookie && isStateChangingMethod &&
+        (!origin || (!origins.includes(origin) && !isOntorsPagesPreview))) {
+      return json({ error: "A trusted origin is required for this request." }, 403, cors);
+    }
     try {
+      const rateLimitResponse = await enforceAuthRateLimit(request, env);
+      if (rateLimitResponse) {
+        const headers = new Headers(rateLimitResponse.headers);
+        for (const [key, value] of Object.entries(cors)) headers.set(key, value);
+        return new Response(rateLimitResponse.body, { status: rateLimitResponse.status, headers });
+      }
       const response = await handle(request, env, ctx);
       if (response.webSocket) return response;
       const headers = new Headers(response.headers);
