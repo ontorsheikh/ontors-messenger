@@ -671,7 +671,7 @@ function AuthenticatedApp() {
     if (!pipWindow || pipWindow.closed || !callState) return
     const statusNode = pipWindow.document.querySelector('.status')
     if (statusNode) {
-      const statusLabel = callStatus === 'connected' ? 'Connected' : callStatus === 'ringing' ? 'Ringing…' : callStatus === 'connecting' ? 'Connecting…' : 'Call in progress'
+      const statusLabel = callStatus === 'connected' ? 'Connected' : callStatus === 'ringing' ? 'Ringing…' : callStatus === 'connecting' || callStatus === 'answered' ? 'Connecting…' : callStatus === 'failed' ? 'Connection issue' : 'Call in progress'
       const participantCount = remoteStreams.length + 1
       const groupLabel = active?.group ? ` · ${participantCount} participants` : ''
       statusNode.textContent = `${statusLabel}${groupLabel}${callState.startedAt ? ` · ${formatCallDuration(callState.startedAt)}` : ''}`
@@ -686,7 +686,7 @@ function AuthenticatedApp() {
     const nameNode = pipWindow.document.querySelector('.name')
     if (liveScreen || liveRemote) {
       const previewStream = liveScreen || liveRemote.stream
-      if (nameNode) nameNode.textContent = liveScreen ? 'Your screen' : (liveRemote.name || 'ONTORS Messenger call')
+      if (nameNode) nameNode.textContent = liveScreen ? 'Your screen' : (active?.group ? (active.name || 'Group call') : (liveRemote.name || 'ONTORS Messenger call'))
       if (pipVideo && pipVideo.srcObject !== previewStream) pipVideo.srcObject = previewStream
       if (pipVideo) {
         pipVideo.hidden = false
@@ -694,7 +694,7 @@ function AuthenticatedApp() {
       }
       if (avatar) avatar.hidden = true
       if (initials) initials.hidden = true
-      if (statusNode && liveScreen) statusNode.textContent = callState.startedAt ? `Sharing your screen · ${formatCallDuration(callState.startedAt)}` : 'Sharing your screen'
+      if (statusNode && liveScreen) { const shareMode = screenAudioSharing ? 'Tab audio shared' : 'Video only'; statusNode.textContent = `Sharing screen · ${shareMode}${active?.group ? ` · ${participantCount} participants` : ''}${callState.startedAt ? ` · ${formatCallDuration(callState.startedAt)}` : ''}` }
     } else {
       if (pipVideo) {
         pipVideo.srcObject = null
@@ -705,7 +705,7 @@ function AuthenticatedApp() {
       if (avatar) avatar.hidden = !avatar.src
       if (initials) initials.hidden = Boolean(avatar?.src)
     }
-  }, [active, callClockNow, callState, callStatus, remoteStreams, screenSharing])
+  }, [active, callClockNow, callState, callStatus, remoteStreams, screenAudioSharing, screenSharing])
   const closeCall = (notify = true) => {
     const current = callRef.current
     if (callPipWindowRef.current && !callPipWindowRef.current.closed) callPipWindowRef.current.close()
