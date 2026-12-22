@@ -646,6 +646,25 @@ function AuthenticatedApp() {
     const seconds = Math.max(0, Math.floor((callClockNow - startedAt) / 1000))
     return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
   }
+  useEffect(() => {
+    const pipWindow = callPipWindowRef.current
+    if (!pipWindow || pipWindow.closed || !callState) return
+    const statusNode = pipWindow.document.querySelector('.status')
+    if (statusNode) {
+      const statusLabel = callStatus === 'connected' ? 'Connected' : callStatus === 'ringing' ? 'Ringing…' : callStatus === 'connecting' ? 'Connecting…' : 'Call in progress'
+      statusNode.textContent = callState.startedAt ? `${statusLabel} · ${formatCallDuration(callState.startedAt)}` : statusLabel
+    }
+    const liveRemote = remoteStreams.find(item => item.stream?.getVideoTracks().some(track => track.readyState === 'live'))
+    const pipVideo = pipWindow.document.querySelector('.stage video')
+    const avatar = pipWindow.document.querySelector('.stage .avatar')
+    const initials = pipWindow.document.querySelector('.stage .initials')
+    if (liveRemote && pipVideo && pipVideo.srcObject !== liveRemote.stream) {
+      pipVideo.srcObject = liveRemote.stream
+      pipVideo.hidden = false
+      if (avatar) avatar.hidden = true
+      if (initials) initials.hidden = true
+    }
+  }, [callClockNow, callState, callStatus, remoteStreams])
   const closeCall = (notify = true) => {
     const current = callRef.current
     if (callPipWindowRef.current && !callPipWindowRef.current.closed) callPipWindowRef.current.close()
