@@ -1325,3 +1325,88 @@
     min-height:58px;
   }
 }
+
+
+/* Mobile-only overflow menu for group member administration.
+   Desktop keeps the existing inline action buttons unchanged. */
+.group-member-mobile-menu { display:none; }
+@media (max-width:600px) {
+  .group-members-modal .group-member-actions { display:none !important; }
+  .group-members-modal .group-member-row { position:relative; }
+  .group-members-modal .group-member-mobile-menu {
+    display:flex;
+    grid-column:4;
+    grid-row:1;
+    align-self:center;
+    justify-self:end;
+    position:relative;
+    z-index:4;
+  }
+  .group-members-modal .group-member-more {
+    display:grid;
+    place-items:center;
+    width:36px;
+    height:36px;
+    border:1px solid var(--line);
+    border-radius:12px;
+    color:var(--text);
+    background:var(--panel2);
+    box-shadow:0 3px 10px #0000000a;
+    cursor:pointer;
+    transition:background .18s,border-color .18s,transform .18s;
+  }
+  .group-members-modal .group-member-more:active { transform:scale(.94); }
+  .group-members-modal .group-member-more[aria-expanded="true"] {
+    color:var(--accent);
+    border-color:color-mix(in srgb,var(--accent) 45%,var(--line));
+    background:color-mix(in srgb,var(--accent) 11%,var(--panel));
+  }
+  .group-members-modal .group-member-menu-popover {
+    position:absolute;
+    top:calc(100% + 7px);
+    right:0;
+    z-index:20;
+    display:grid;
+    gap:4px;
+    width:164px;
+    padding:7px;
+    border:1px solid var(--line);
+    border-radius:14px;
+    background:var(--panel);
+    box-shadow:0 12px 32px #00000030;
+    animation:groupMenuIn .14s ease-out;
+  }
+  .group-members-modal .group-member-menu-popover button {
+    display:flex;
+    align-items:center;
+    width:100%;
+    min-height:39px;
+    padding:0 11px;
+    border:0;
+    border-radius:9px;
+    background:transparent;
+    color:var(--text);
+    text-align:left;
+    font:700 12px Manrope,system-ui,sans-serif;
+    cursor:pointer;
+  }
+  .group-members-modal .group-member-menu-popover button:active,
+  .group-members-modal .group-member-menu-popover button:hover {
+    background:color-mix(in srgb,var(--accent) 10%,var(--panel));
+  }
+  .group-members-modal .group-member-menu-popover button.danger {
+    color:#e05252;
+  }
+  .group-members-modal .group-member-menu-popover button:disabled { opacity:.5; }
+}
+@media (max-width:360px) {
+  .group-members-modal .group-member-row {
+    grid-template-columns:34px minmax(0,1fr) auto auto;
+  }
+  .group-members-modal .group-member-mobile-menu { grid-column:3; grid-row:1; }
+  .group-members-modal .group-member-row > i { grid-column:2; grid-row:2; }
+}
+@keyframes groupMenuIn {
+  from { opacity:0; transform:translateY(-4px) scale(.97); }
+  to { opacity:1; transform:translateY(0) scale(1); }
+}
