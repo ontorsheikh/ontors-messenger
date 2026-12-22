@@ -1337,3 +1337,19 @@
 .call-whiteboard-toggle{background:var(--accent)!important;color:#fff!important}.call-whiteboard-toggle.active{background:#b45309!important}.call-remote-tile:has(.call-whiteboard){background:#eaf5f5}
 @media(max-width:700px){.call-whiteboard-top{padding:6px 8px}.call-whiteboard-toolbar{gap:4px;padding:5px}.call-whiteboard-tool-row{gap:4px}.call-whiteboard-tool-row button{padding:6px 7px;font-size:9px}.call-board-color,.call-board-size{padding:3px 5px;font-size:8px}.call-board-size input[type=range]{width:42px}.call-whiteboard-text-form{padding:5px}.call-whiteboard-text-form input{font-size:10px;padding:7px}.call-whiteboard-text-list{max-height:76px}}
 @media(max-width:390px){.call-whiteboard-tool-row{gap:3px}.call-whiteboard-tool-row button{padding:5px 6px;font-size:8px}.call-board-color select{max-width:78px}.call-board-size input[type=range]{width:34px}.call-whiteboard-top{font-size:10px}}
+
+
+/* Mobile whiteboard keyboard mode: keep the composer above the virtual keyboard and reclaim board space. */
+.call-whiteboard{min-width:0;min-height:0;contain:layout paint}
+.call-whiteboard-text-form input{scroll-margin:12px;min-height:40px}
+@media(max-width:700px){
+  .call-whiteboard.keyboard-open{height:100%;max-height:100%;}
+  .call-whiteboard.keyboard-open .call-whiteboard-toolbar{display:none!important}
+  .call-whiteboard.keyboard-open .call-whiteboard-text-list{display:none!important}
+  .call-whiteboard.keyboard-open .call-whiteboard-top{min-height:34px;padding:5px 8px}
+  .call-whiteboard.keyboard-open .call-whiteboard-text-form{position:relative;z-index:8;flex:0 0 auto;display:flex;gap:6px;padding:7px 8px;background:#f8fbfdf2;box-shadow:0 3px 12px #17324d18}
+  .call-whiteboard.keyboard-open .call-whiteboard-text-form input{min-width:0;min-height:42px;font-size:16px;line-height:1.35;padding:9px 11px;scroll-margin:10px}
+  .call-whiteboard.keyboard-open .call-whiteboard-text-form button{min-height:42px;white-space:nowrap;padding:7px 9px;font-size:10px}
+  .call-whiteboard.keyboard-open .call-whiteboard-canvas-scroll{min-height:0;flex:1 1 0}
+  .call-whiteboard.keyboard-open .call-whiteboard-canvas-scroll svg{min-height:100%;}
+}
