@@ -1002,7 +1002,6 @@ function AuthenticatedApp() {
     const current = callRef.current
     if (!current.callId) return
     if (current.screenStream || screenSharing || screenShareStarting) return
-    setScreenShareStarting(true)
     if (!window.isSecureContext) {
       setChatError('Screen sharing requires a secure HTTPS connection.')
       return
@@ -1011,6 +1010,7 @@ function AuthenticatedApp() {
       setChatError('This browser/device does not support screen sharing. Try an updated desktop Chrome or Edge browser.')
       return
     }
+    setScreenShareStarting(true)
     let share = null
     try {
       share = await navigator.mediaDevices.getDisplayMedia({
