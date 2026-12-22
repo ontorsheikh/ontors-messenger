@@ -655,23 +655,35 @@ function AuthenticatedApp() {
       statusNode.textContent = callState.startedAt ? `${statusLabel} · ${formatCallDuration(callState.startedAt)}` : statusLabel
     }
     const liveRemote = remoteStreams.find(item => item.stream?.getVideoTracks().some(track => track.readyState === 'live'))
+    const liveScreen = screenSharing && callRef.current.screenStream?.getVideoTracks().some(track => track.readyState === 'live')
+      ? callRef.current.screenStream
+      : null
     const pipVideo = pipWindow.document.querySelector('.stage video')
     const avatar = pipWindow.document.querySelector('.stage .avatar')
     const initials = pipWindow.document.querySelector('.stage .initials')
     const nameNode = pipWindow.document.querySelector('.name')
-    if (liveRemote) {
-      if (nameNode && liveRemote.name) nameNode.textContent = liveRemote.name
-      if (pipVideo && pipVideo.srcObject !== liveRemote.stream) pipVideo.srcObject = liveRemote.stream
-      if (pipVideo) pipVideo.hidden = false
+    if (liveScreen || liveRemote) {
+      const previewStream = liveScreen || liveRemote.stream
+      if (nameNode) nameNode.textContent = liveScreen ? 'Your screen' : (liveRemote.name || 'ONTORS Messenger call')
+      if (pipVideo && pipVideo.srcObject !== previewStream) pipVideo.srcObject = previewStream
+      if (pipVideo) {
+        pipVideo.hidden = false
+        pipVideo.style.objectFit = liveScreen ? 'contain' : 'cover'
+      }
       if (avatar) avatar.hidden = true
       if (initials) initials.hidden = true
-    } else if (pipVideo?.srcObject) {
-      pipVideo.srcObject = null
-      pipVideo.hidden = true
+      if (statusNode && liveScreen) statusNode.textContent = callState.startedAt ? `Sharing your screen · ${formatCallDuration(callState.startedAt)}` : 'Sharing your screen'
+    } else {
+      if (pipVideo) {
+        pipVideo.srcObject = null
+        pipVideo.hidden = true
+        pipVideo.style.objectFit = 'cover'
+      }
+      if (nameNode && liveRemote?.name) nameNode.textContent = liveRemote.name
       if (avatar) avatar.hidden = !avatar.src
       if (initials) initials.hidden = Boolean(avatar?.src)
     }
-  }, [callClockNow, callState, callStatus, remoteStreams])
+  }, [callClockNow, callState, callStatus, remoteStreams, screenSharing])
   const closeCall = (notify = true) => {
     const current = callRef.current
     if (callPipWindowRef.current && !callPipWindowRef.current.closed) callPipWindowRef.current.close()
