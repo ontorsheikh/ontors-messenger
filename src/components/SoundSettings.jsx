@@ -4,10 +4,10 @@ import { api } from '../lib/api'
 
 const DEFAULTS = { enabled: true, sound: true, privateMessageSound: true, groupMessageSound: true, privateSoundStyle: 'chime', groupSoundStyle: 'sparkle' }
 const SOUND_OPTIONS = [
-  { value: 'chime', label: 'Crystal chime' },
-  { value: 'pop', label: 'Soft pop' },
-  { value: 'soft', label: 'Gentle tone' },
-  { value: 'sparkle', label: 'Sparkle melody' },
+  { value: 'chime', label: 'Crystal bell' },
+  { value: 'pop', label: 'Bubble pop' },
+  { value: 'soft', label: 'Soft piano' },
+  { value: 'sparkle', label: 'Magic sparkle' },
 ]
 
 function previewSound(style) {
@@ -15,23 +15,37 @@ function previewSound(style) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext
     if (!AudioContextClass) return
     const context = new AudioContextClass()
-    const notes = ({ chime: [659.25, 987.77], pop: [740, 554.37], soft: [523.25, 659.25], sparkle: [783.99, 1046.5, 1318.51] })[style] || [659.25, 987.77]
-    notes.forEach((frequency, index) => {
+    const master = context.createGain()
+    const compressor = context.createDynamicsCompressor()
+    master.gain.value = 0.72
+    compressor.threshold.value = -22
+    compressor.knee.value = 18
+    compressor.ratio.value = 3
+    compressor.attack.value = 0.008
+    compressor.release.value = 0.22
+    master.connect(compressor); compressor.connect(context.destination)
+    const patterns = {
+      chime: [{ f: 783.99, t: 0, d: 0.52, type: 'sine' }, { f: 1174.66, t: 0.035, d: 0.44, type: 'sine' }, { f: 1567.98, t: 0.055, d: 0.32, type: 'triangle', level: 0.22 }],
+      pop: [{ f: 587.33, t: 0, d: 0.16, type: 'sine' }, { f: 880, t: 0.045, d: 0.22, type: 'sine' }, { f: 1174.66, t: 0.08, d: 0.18, type: 'sine', level: 0.18 }],
+      soft: [{ f: 523.25, t: 0, d: 0.38, type: 'sine' }, { f: 659.25, t: 0.11, d: 0.42, type: 'sine' }, { f: 783.99, t: 0.22, d: 0.48, type: 'sine', level: 0.32 }],
+      sparkle: [{ f: 783.99, t: 0, d: 0.34, type: 'sine' }, { f: 987.77, t: 0.09, d: 0.38, type: 'sine' }, { f: 1174.66, t: 0.18, d: 0.42, type: 'sine' }, { f: 1567.98, t: 0.28, d: 0.55, type: 'sine', level: 0.3 }],
+    }
+    const now = context.currentTime
+    ;(patterns[style] || patterns.chime).forEach(note => {
       const oscillator = context.createOscillator()
-      const gain = context.createGain()
-      const start = context.currentTime + index * 0.105
-      oscillator.type = style === 'pop' ? 'sine' : 'triangle'
-      oscillator.frequency.setValueAtTime(frequency, start)
-      gain.gain.setValueAtTime(0.0001, start)
-      gain.gain.exponentialRampToValueAtTime(0.045, start + 0.012)
-      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19)
-      oscillator.connect(gain); gain.connect(context.destination)
-      oscillator.start(start); oscillator.stop(start + 0.21)
+      const envelope = context.createGain()
+      oscillator.type = note.type
+      oscillator.frequency.setValueAtTime(note.f, now + note.t)
+      envelope.gain.setValueAtTime(0.0001, now + note.t)
+      envelope.gain.exponentialRampToValueAtTime(0.105 * (note.level || 1), now + note.t + 0.018)
+      envelope.gain.exponentialRampToValueAtTime(0.0001, now + note.t + note.d)
+      oscillator.connect(envelope); envelope.connect(master)
+      oscillator.start(now + note.t); oscillator.stop(now + note.t + note.d + 0.025)
     })
-    window.setTimeout(() => context.close().catch(() => {}), 900)
+    context.resume().catch(() => {})
+    window.setTimeout(() => context.close().catch(() => {}), 1600)
   } catch {}
 }
-
 export default function SoundSettings({ onClose }) {
   const [preferences, setPreferences] = useState(DEFAULTS)
   const [loading, setLoading] = useState(true)
