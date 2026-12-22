@@ -672,7 +672,9 @@ function AuthenticatedApp() {
     const statusNode = pipWindow.document.querySelector('.status')
     if (statusNode) {
       const statusLabel = callStatus === 'connected' ? 'Connected' : callStatus === 'ringing' ? 'Ringing…' : callStatus === 'connecting' ? 'Connecting…' : 'Call in progress'
-      statusNode.textContent = callState.startedAt ? `${statusLabel} · ${formatCallDuration(callState.startedAt)}` : statusLabel
+      const participantCount = remoteStreams.length + 1
+      const groupLabel = active?.group ? ` · ${participantCount} participants` : ''
+      statusNode.textContent = `${statusLabel}${groupLabel}${callState.startedAt ? ` · ${formatCallDuration(callState.startedAt)}` : ''}`
     }
     const liveRemote = remoteStreams.find(item => item.stream?.getVideoTracks().some(track => track.readyState === 'live'))
     const liveScreen = screenSharing && callRef.current.screenStream?.getVideoTracks().some(track => track.readyState === 'live')
@@ -699,7 +701,7 @@ function AuthenticatedApp() {
         pipVideo.hidden = true
         pipVideo.style.objectFit = 'cover'
       }
-      if (nameNode) nameNode.textContent = liveRemote?.name || callState.target?.name || callState.participants?.find(item => item.userId !== user.id)?.name || 'ONTORS Messenger call'
+      if (nameNode) nameNode.textContent = active?.group ? (active.name || 'Group call') : (liveRemote?.name || callState.target?.name || callState.participants?.find(item => item.userId !== user.id)?.name || 'ONTORS Messenger call')
       if (avatar) avatar.hidden = !avatar.src
       if (initials) initials.hidden = Boolean(avatar?.src)
     }
@@ -1076,8 +1078,8 @@ function AuthenticatedApp() {
   const openCallPictureInPicture = async () => {
     const remote = remoteStreams.find(item => item.stream?.getTracks().some(track => track.readyState === 'live'))
     const target = callState?.target || callState?.participants?.find(item => item.userId !== user.id) || {}
-    const displayName = remote?.name || target.name || 'ONTORS Messenger call'
-    const avatarUrl = remote?.avatarUrl || target.avatarUrl || ''
+    const displayName = active?.group ? (active.name || 'Group call') : (remote?.name || target.name || 'ONTORS Messenger call')
+    const avatarUrl = active?.group ? (active.avatarUrl || '') : (remote?.avatarUrl || target.avatarUrl || '')
     const initials = String(displayName).trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'OM'
     try {
       // Document Picture-in-Picture gives audio-only calls a real floating card
