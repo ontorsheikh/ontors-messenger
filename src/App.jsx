@@ -1252,7 +1252,7 @@ function AuthenticatedApp() {
         if (activeScreenStream) doc.querySelector('.status').textContent = 'Sharing your screen'
         if (avatarUrl) { avatar.src = messageAvatarUrl(avatarUrl) || avatarUrl; avatar.onerror = () => { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials } }
         else { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials }
-        if (liveVideo) { pipVideo.hidden = false; avatar.hidden = true; initialsNode.hidden = true; pipVideo.srcObject = activePreviewStream; pipVideo.style.objectFit = activeScreenStream ? 'contain' : 'cover' }
+        if (liveVideo) { pipVideo.hidden = false; avatar.hidden = true; initialsNode.hidden = true; pipVideo.srcObject = activePreviewStream; pipVideo.style.objectFit = activeScreenStream ? 'contain' : 'cover'; pipVideo.style.transform = activeScreenStream ? 'none' : 'scaleX(-1)' }
         const muteButton = doc.querySelector('.mute')
         muteButton.textContent = callMutedRef.current ? 'Unmute' : 'Mute'
         muteButton.addEventListener('click', event => {
