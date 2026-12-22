@@ -1462,3 +1462,206 @@
   .call-whiteboard-text-list input[type=color]{flex-basis:25px;width:25px;height:25px}
   .call-whiteboard-text-list button{flex-basis:25px;width:25px;height:25px;font-size:10px}
 }
+
+
+/* Refined studio-style collaborative whiteboard experience */
+.call-whiteboard{
+  gap:0;
+  padding:0;
+  background:linear-gradient(145deg,#e9f3f8 0%,#dceaf2 52%,#eaf2f7 100%);
+}
+.call-whiteboard-top{
+  min-height:48px;
+  padding:10px 16px;
+  background:linear-gradient(110deg,rgba(255,255,255,.94),rgba(231,242,250,.82));
+  border-bottom:1px solid #b8cbd944;
+}
+.call-whiteboard-top>div:first-child{gap:10px}
+.call-whiteboard-top strong{
+  font-size:12px;
+  font-weight:850;
+  letter-spacing:-.015em;
+}
+.call-whiteboard-top-actions>span{
+  padding:5px 9px;
+  border:1px solid #c7d9e5;
+  border-radius:999px;
+  background:#ffffffa8;
+  color:#55718a;
+  font-size:9px;
+  font-weight:750;
+}
+.call-whiteboard-options-toggle{
+  min-height:30px;
+  padding:6px 11px;
+  border-radius:10px;
+  background:linear-gradient(135deg,#fff,#edf5fb);
+  box-shadow:0 3px 10px #21425b12;
+}
+.call-whiteboard-toolbar{
+  gap:8px;
+  padding:10px 12px;
+  background:linear-gradient(135deg,#f4f9fcf2,#eaf2f8ed);
+  border-bottom:1px solid #b8cbd944;
+}
+.call-whiteboard-tool-row{
+  gap:7px;
+  padding:8px;
+  border:1px solid #d5e2eb;
+  border-radius:14px;
+  background:rgba(255,255,255,.7);
+  box-shadow:0 3px 12px #2949630a,inset 0 1px #ffffff;
+}
+.call-whiteboard-tool-row button{
+  min-height:34px;
+  padding:7px 11px;
+  border:1px solid #d2e0e9;
+  border-radius:10px;
+  background:linear-gradient(180deg,#fff,#f5f9fc);
+  color:#3b5871;
+  font-size:10px;
+  font-weight:800;
+  box-shadow:0 2px 4px #2949630a;
+  transition:transform .16s ease,border-color .16s ease,background .16s ease,box-shadow .16s ease;
+}
+.call-whiteboard-tool-row button:hover{
+  transform:translateY(-1px);
+  border-color:#9dbbd1;
+  box-shadow:0 4px 10px #29496314;
+}
+.call-whiteboard-tool-row button.active{
+  color:#15549a;
+  border-color:#80b4df;
+  background:linear-gradient(135deg,#e8f3ff,#d7eaff);
+  box-shadow:0 3px 10px #2c73b51c,inset 0 1px #fff;
+  outline:0;
+}
+.call-board-color,.call-board-size{
+  min-height:34px;
+  padding:4px 9px;
+  border:1px solid #d5e1e9;
+  border-radius:10px;
+  background:linear-gradient(180deg,#fff,#f5f9fc);
+  color:#587087;
+  font-size:9px;
+  box-shadow:0 2px 4px #29496308;
+}
+.call-board-color input[type=color]{
+  width:25px;height:25px;
+  border:1px solid #d5e1e9;
+  border-radius:7px;
+  overflow:hidden;
+}
+.call-board-color select{
+  min-height:25px;
+  padding:2px 5px;
+  border:1px solid #dce6ed;
+  border-radius:7px;
+  background:#f7fafc;
+}
+.call-board-size input[type=range]{accent-color:#397db7}
+.call-whiteboard-tool-row .call-board-clear{
+  background:linear-gradient(135deg,#fff4f2,#ffe8e5);
+  border-color:#f4c9c3;
+  color:#ad352b;
+}
+.call-whiteboard-canvas-scroll{
+  margin:0;
+  padding:14px;
+  background:
+    radial-gradient(ellipse at 50% 0%,#d2e2ed 0%,transparent 62%),
+    linear-gradient(135deg,#dce8ef,#e8f0f5);
+  scrollbar-color:#7798b366 transparent;
+}
+.call-whiteboard-canvas-scroll svg{
+  width:100%;
+  min-height:600px;
+  overflow:visible;
+  border:1px solid #ffffffd9;
+  border-radius:15px;
+  background:#eaf5f5;
+  box-shadow:0 8px 24px #17354c17,0 1px 3px #17354c12,inset 0 1px #ffffff;
+}
+.call-whiteboard-canvas-scroll svg.is-drawable,
+.call-whiteboard-canvas-scroll svg.is-eraser,
+.call-whiteboard-canvas-scroll svg.is-selectable{touch-action:none}
+.call-whiteboard-empty{
+  top:50%;
+  width:min(360px,82%);
+  padding:17px 20px;
+  border:1px dashed #9db7c9;
+  border-radius:16px;
+  background:#ffffffa8;
+  color:#58758d;
+  font-size:12px;
+  font-weight:650;
+  line-height:1.6;
+  box-shadow:0 6px 20px #25445b0c;
+}
+.call-whiteboard-text-form{
+  padding:10px 14px;
+  background:linear-gradient(135deg,#f5f9fc,#eaf2f8);
+  border-bottom:1px solid #b8cbd944;
+}
+.call-whiteboard-text-list{
+  max-height:160px;
+  padding:10px 13px 12px;
+  background:linear-gradient(135deg,#f4f8fb,#e8f0f5);
+}
+.call-whiteboard.theme-dark{
+  background:linear-gradient(145deg,#1d2c3e,#26384b);
+}
+.call-whiteboard.theme-dark .call-whiteboard-top,
+.call-whiteboard.theme-dark .call-whiteboard-toolbar,
+.call-whiteboard.theme-dark .call-whiteboard-text-form,
+.call-whiteboard.theme-dark .call-whiteboard-text-list{
+  background:linear-gradient(135deg,#1d2c3ef5,#26394df5);
+  border-color:#536b804f;
+}
+.call-whiteboard.theme-dark .call-whiteboard-tool-row{
+  background:#26394dcc;
+  border-color:#526b804f;
+  box-shadow:inset 0 1px #ffffff0a;
+}
+.call-whiteboard.theme-dark .call-whiteboard-tool-row button,
+.call-whiteboard.theme-dark .call-board-color,
+.call-whiteboard.theme-dark .call-board-size{
+  background:linear-gradient(180deg,#344a60,#2a3d52);
+  color:#e6f0fa;
+  border-color:#526a80;
+}
+.call-whiteboard.theme-dark .call-whiteboard-tool-row button.active{
+  background:linear-gradient(135deg,#244f78,#315f8a);
+  border-color:#6da6d7;
+  color:#fff;
+}
+.call-whiteboard.theme-dark .call-whiteboard-canvas-scroll{
+  background:linear-gradient(135deg,#18283a,#24374a);
+}
+.call-whiteboard.theme-dark .call-whiteboard-canvas-scroll svg{
+  border-color:#71869a66;
+  box-shadow:0 8px 24px #0005;
+}
+.call-whiteboard.theme-dark .call-whiteboard-empty{
+  background:#1c2e40d9;
+  border-color:#718ba1;
+  color:#c0d3e4;
+}
+@media(max-width:700px){
+  .call-whiteboard-top{min-height:42px;padding:7px 9px}
+  .call-whiteboard-toolbar{gap:6px;padding:7px}
+  .call-whiteboard-tool-row{gap:5px;padding:6px;border-radius:11px}
+  .call-whiteboard-tool-row button{min-height:36px;padding:7px 9px;font-size:9px}
+  .call-board-color,.call-board-size{min-height:34px;padding:4px 6px}
+  .call-whiteboard-canvas-scroll{padding:8px}
+  .call-whiteboard-canvas-scroll svg{min-height:560px;border-radius:12px}
+  .call-whiteboard.keyboard-open .call-whiteboard-canvas-scroll{padding:5px}
+  .call-whiteboard.keyboard-open .call-whiteboard-canvas-scroll svg{min-height:100%}
+}
+@media(max-width:390px){
+  .call-whiteboard-toolbar{padding:5px}
+  .call-whiteboard-tool-row{gap:4px;padding:5px}
+  .call-whiteboard-tool-row button{min-height:34px;padding:6px 7px}
+  .call-whiteboard-canvas-scroll{padding:6px}
+  .call-whiteboard-canvas-scroll svg{border-radius:10px}
+}
