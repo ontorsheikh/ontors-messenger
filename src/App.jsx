@@ -1053,11 +1053,19 @@ function AuthenticatedApp() {
         pipWindow.addEventListener('pagehide', () => { if (callPipWindowRef.current === pipWindow) callPipWindowRef.current = null })
         return
       }
-      // Native video PiP is used on Safari/iOS and browsers without Document PiP.
+      // Native video PiP requires an actual live video track; audio-only calls
+      // cannot display the app's avatar as a native PiP surface.
       const video = document.querySelector('.call-remote-tile video, .call-self-tile video')
-      if (video?.requestPictureInPicture && document.pictureInPictureEnabled) await video.requestPictureInPicture()
-      else if (video?.webkitSetPresentationMode) video.webkitSetPresentationMode('picture-in-picture')
-      else setChatError('Floating call preview is not supported by this browser/device. The call may continue in the background according to OS policy.')
+      const hasLiveVideo = Boolean(video?.srcObject?.getVideoTracks?.().some(track => track.readyState === 'live'))
+      if (hasLiveVideo && video?.requestPictureInPicture && document.pictureInPictureEnabled) {
+        await video.requestPictureInPicture()
+      } else if (hasLiveVideo && video?.webkitSetPresentationMode) {
+        video.webkitSetPresentationMode('picture-in-picture')
+      } else if (!hasLiveVideo) {
+        setChatError('This device cannot show an avatar-only floating call window. Keep ONTORS Messenger open during audio calls, or use a browser with Document Picture-in-Picture support.')
+      } else {
+        setChatError('Floating call preview is not supported by this browser/device. The call may continue in the background according to OS policy.')
+      }
     } catch (error) { setChatError('Unable to open floating call preview: ' + error.message) }
   }
   const startConversationCall = async mode => {
