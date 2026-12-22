@@ -934,8 +934,8 @@ function AuthenticatedApp() {
     try {
       // Document Picture-in-Picture gives audio-only calls a real floating card
       // with caller photo and call controls on supported desktop Chromium browsers.
-      if (documentPictureInPicture?.requestWindow) {
-        const pipWindow = await documentPictureInPicture.requestWindow({ width: 340, height: 440 })
+      if (window.documentPictureInPicture?.requestWindow) {
+        const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 340, height: 440 })
         callPipWindowRef.current = pipWindow
         const doc = pipWindow.document
         doc.head.innerHTML = '<title>ONTORS Messenger Call</title><style>*{box-sizing:border-box}body{margin:0;padding:18px;background:linear-gradient(145deg,#111827,#1b2540);color:#fff;font:14px system-ui,sans-serif;display:flex;min-height:100vh;flex-direction:column;align-items:center;justify-content:center;gap:14px}.brand{font-size:11px;letter-spacing:2px;font-weight:800;color:#9daeff}.stage{width:100%;flex:1;min-height:190px;border-radius:22px;background:#202b43;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}.stage video{width:100%;height:100%;object-fit:cover}.avatar{width:104px;height:104px;border-radius:50%;object-fit:cover;border:3px solid #8296ff;box-shadow:0 8px 35px #0008}.initials{width:104px;height:104px;border-radius:50%;display:grid;place-items:center;background:#5368df;font-size:32px;font-weight:800}.name{font-size:18px;font-weight:750;text-align:center}.status{font-size:12px;color:#b7c1d8}.controls{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.controls button{border:0;border-radius:14px;padding:12px 14px;background:#34415e;color:white;font-weight:700}.controls .end{background:#d94359}.controls button:focus-visible{outline:3px solid #9daeff}</style>'
