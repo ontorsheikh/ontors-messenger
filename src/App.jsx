@@ -999,11 +999,16 @@ function AuthenticatedApp() {
         const avatar = doc.querySelector('.avatar')
         const initialsNode = doc.querySelector('.initials')
         const pipVideo = doc.querySelector('video')
-        const liveVideo = remote?.stream?.getVideoTracks().some(track => track.readyState === 'live')
-        doc.querySelector('.name').textContent = displayName
+        const activeScreenStream = screenSharing && callRef.current.screenStream?.getVideoTracks().some(track => track.readyState === 'live')
+          ? callRef.current.screenStream
+          : null
+        const activePreviewStream = activeScreenStream || (remote?.stream?.getVideoTracks().some(track => track.readyState === 'live') ? remote.stream : null)
+        const liveVideo = Boolean(activePreviewStream)
+        doc.querySelector('.name').textContent = activeScreenStream ? 'Your screen' : displayName
+        if (activeScreenStream) doc.querySelector('.status').textContent = 'Sharing your screen'
         if (avatarUrl) { avatar.src = messageAvatarUrl(avatarUrl) || avatarUrl; avatar.onerror = () => { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials } }
         else { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials }
-        if (liveVideo) { pipVideo.hidden = false; avatar.hidden = true; initialsNode.hidden = true; pipVideo.srcObject = remote.stream }
+        if (liveVideo) { pipVideo.hidden = false; avatar.hidden = true; initialsNode.hidden = true; pipVideo.srcObject = activePreviewStream; pipVideo.style.objectFit = activeScreenStream ? 'contain' : 'cover' }
         const muteButton = doc.querySelector('.mute')
         muteButton.textContent = callMutedRef.current ? 'Unmute' : 'Mute'
         muteButton.addEventListener('click', event => {
