@@ -971,6 +971,17 @@ function AuthenticatedApp() {
   const handleCallEvent = async payload => {
     if (!payload?.type?.startsWith('call-') || payload.fromUserId === user?.id) return
     if(payload.type==='call-whiteboard'){if(callRef.current.callId!==payload.callId||!payload.ownerId)return;setCallWhiteboards(p=>{if(payload.action==='close'){const n={...p};delete n[payload.ownerId];return n}return{...p,[payload.ownerId]:{ownerId:payload.ownerId,ownerName:payload.ownerName||'Participant',elements:Array.isArray(payload.elements)?payload.elements.slice(-100):(p[payload.ownerId]?.elements||[])}}});return}
+    if (payload.type === 'call-crossed') {
+      // The peer's earlier invite won the race. Stop our outgoing attempt and
+      // show the original call as incoming so only one call session survives.
+      if (callRef.current.callId && callRef.current.direction === 'outgoing') closeCall(false)
+      stopCallTone()
+      clearCallRingTimeout()
+      const winningInvite = { callId: payload.callId, mode: payload.mode === 'video' ? 'video' : 'audio', callerId: payload.fromUserId, callerName: payload.displayName || 'Participant', avatarUrl: payload.avatarUrl || null }
+      setIncomingCall(winningInvite)
+      startCallTone(true)
+      return
+    }
     if (payload.type === 'call-invite') {
       if (callRef.current.callId || incomingCall) return
       setIncomingCall({ callId: payload.callId, mode: payload.mode, callerId: payload.fromUserId, callerName: payload.displayName || 'Group member', avatarUrl: payload.avatarUrl || null })
