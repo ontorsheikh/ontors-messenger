@@ -249,6 +249,7 @@ function AuthenticatedApp() {
   const [remoteStreams, setRemoteStreams] = useState([])
   const [callMuted, setCallMuted] = useState(false)
   const [cameraEnabled, setCameraEnabled] = useState(true)
+  const [screenSharing, setScreenSharing] = useState(false)
   const [callStatus, setCallStatus] = useState('ringing')
   const [callClockNow, setCallClockNow] = useState(Date.now())
   const callToneRef = useRef({ context: null, timer: null })
@@ -258,6 +259,8 @@ function AuthenticatedApp() {
     callId: null,
     mode: null,
     stream: null,
+    screenStream: null,
+    screenSenders: new Map(),
     peers: new Map(),
     participants: new Map(),
     pendingCandidates: new Map(),
@@ -645,11 +648,14 @@ function AuthenticatedApp() {
     current.remoteStreams.clear()
     current.recoveryTimers.forEach(timer => clearTimeout(timer))
     current.recoveryTimers.clear()
+    if (current.screenStream) current.screenStream.getTracks().forEach(track => track.stop())
     if (current.stream) current.stream.getTracks().forEach(track => track.stop())
     callRef.current = {
       callId: null,
       mode: null,
       stream: null,
+      screenStream: null,
+      screenSenders: new Map(),
       peers: new Map(),
       participants: new Map(),
       pendingCandidates: new Map(),
@@ -658,7 +664,7 @@ function AuthenticatedApp() {
       recoveryTimers: new Map(),
     }
     setCallState(null); setIncomingCall(null); setRemoteStreams([])
-    setCallMuted(false); setCameraEnabled(true); setCallStatus('ringing')
+    setCallMuted(false); setCameraEnabled(true); setScreenSharing(false); setCallStatus('ringing')
   }
   const queueCallCandidate = (peerId, candidate) => {
     const candidates = callRef.current.pendingCandidates.get(peerId) || []
@@ -715,7 +721,7 @@ function AuthenticatedApp() {
         stream.addTrack(event.track)
       }
       current.remoteStreams.set(peerId, stream)
-      setRemoteStreams(prev => prev.some(item => item.userId === peerId) ? prev.map(item => item.userId === peerId ? { ...item, stream } : item) : [...prev, { userId: peerId, name: current.participants.get(peerId)?.name || 'Participant', stream }])
+      setRemoteStreams(prev => prev.some(item => item.userId === peerId) ? prev.map(item => item.userId === peerId ? { ...item, stream, name: current.participants.get(peerId)?.name || item.name, avatarUrl: current.participants.get(peerId)?.avatarUrl || item.avatarUrl } : item) : [...prev, { userId: peerId, name: current.participants.get(peerId)?.name || 'Participant', avatarUrl: current.participants.get(peerId)?.avatarUrl || null, stream }])
     }
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'closed') {
@@ -762,7 +768,7 @@ function AuthenticatedApp() {
     if (!payload?.type?.startsWith('call-') || payload.fromUserId === user?.id) return
     if (payload.type === 'call-invite') {
       if (callRef.current.callId || incomingCall) return
-      setIncomingCall({ callId: payload.callId, mode: payload.mode, callerName: payload.displayName || 'Group member' })
+      setIncomingCall({ callId: payload.callId, mode: payload.mode, callerName: payload.displayName || 'Group member', avatarUrl: payload.avatarUrl || null })
       startCallTone(true)
       return
     }
@@ -787,15 +793,15 @@ function AuthenticatedApp() {
       setCallStatus('answered')
       const peerId = payload.fromUserId
       callRef.current.answered = true
-      callRef.current.participants.set(peerId, { id: peerId, name: payload.displayName || 'Participant' })
-      sendCallEvent({ type: 'call-peer', callId: payload.callId, toUserId: peerId, displayName: user.displayName })
+      callRef.current.participants.set(peerId, { id: peerId, name: payload.displayName || 'Participant', avatarUrl: payload.avatarUrl || null })
+      sendCallEvent({ type: 'call-peer', callId: payload.callId, toUserId: peerId, displayName: user.displayName, avatarUrl: user.avatarUrl || null })
       if (user.id.localeCompare(peerId) < 0) await createCallPeer(peerId, true)
       setCallState(prev => prev ? { ...prev, participants: [...callRef.current.participants.values()] } : prev)
       return
     }
     if (payload.type === 'call-peer' && payload.toUserId === user?.id) {
       if (callRef.current.callId !== payload.callId) return
-      callRef.current.participants.set(payload.fromUserId, { id: payload.fromUserId, name: payload.displayName || 'Participant' })
+      callRef.current.participants.set(payload.fromUserId, { id: payload.fromUserId, name: payload.displayName || 'Participant', avatarUrl: payload.avatarUrl || null })
       setCallState(prev => prev ? { ...prev, participants: [...callRef.current.participants.values()] } : prev)
       if (user.id.localeCompare(payload.fromUserId) < 0) await createCallPeer(payload.fromUserId, true)
       return
@@ -837,8 +843,67 @@ function AuthenticatedApp() {
         callId: payload.callId,
         mode: callRef.current.mode,
         displayName: user.displayName,
+        avatarUrl: user.avatarUrl || null,
       })
     }
+  }
+  const renegotiateCallPeer = async (peerId, pc) => {
+    if (!pc || pc.signalingState !== 'stable') return
+    try {
+      const offer = await pc.createOffer()
+      await pc.setLocalDescription(offer)
+      sendCallEvent({ type: 'call-signal', callId: callRef.current.callId, toUserId: peerId, signal: { description: pc.localDescription } })
+    } catch (error) { setChatError('Unable to update screen sharing: ' + error.message) }
+  }
+  const startScreenShare = async () => {
+    const current = callRef.current
+    if (!current.callId || !navigator.mediaDevices?.getDisplayMedia) {
+      setChatError('Screen sharing is not supported by this browser or device.')
+      return
+    }
+    try {
+      const share = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false })
+      const track = share.getVideoTracks()[0]
+      if (!track) { share.getTracks().forEach(item => item.stop()); return }
+      current.screenStream = share
+      for (const [peerId, pc] of current.peers) {
+        let sender = pc.getSenders().find(item => item.track?.kind === 'video')
+        if (sender) await sender.replaceTrack(track)
+        else sender = pc.addTrack(track, share)
+        current.screenSenders.set(peerId, sender)
+        await renegotiateCallPeer(peerId, pc)
+      }
+      track.onended = () => { void stopScreenShare() }
+      setScreenSharing(true)
+    } catch (error) {
+      if (error.name !== 'NotAllowedError' && error.name !== 'AbortError') setChatError('Screen sharing failed: ' + error.message)
+    }
+  }
+  const stopScreenShare = async () => {
+    const current = callRef.current
+    if (!current.screenStream) return
+    const cameraTrack = current.stream?.getVideoTracks().find(track => track.readyState === 'live') || null
+    for (const [peerId, sender] of current.screenSenders || []) {
+      const pc = current.peers.get(peerId)
+      if (!pc || !sender) continue
+      try {
+        if (cameraTrack) await sender.replaceTrack(cameraTrack)
+        else await sender.replaceTrack(null)
+        await renegotiateCallPeer(peerId, pc)
+      } catch (error) { setChatError('Unable to stop screen sharing cleanly: ' + error.message) }
+    }
+    current.screenStream.getTracks().forEach(track => { track.onended = null; track.stop() })
+    current.screenStream = null
+    current.screenSenders.clear()
+    setScreenSharing(false)
+  }
+  const openCallPictureInPicture = async () => {
+    const video = document.querySelector('.call-remote-tile video, .call-self-tile video')
+    try {
+      if (video?.requestPictureInPicture && document.pictureInPictureEnabled) await video.requestPictureInPicture()
+      else if (video?.webkitSetPresentationMode) video.webkitSetPresentationMode('picture-in-picture')
+      else setChatError('Picture-in-Picture is not available on this device/browser. Background calling depends on browser and OS support.')
+    } catch (error) { setChatError('Unable to open Picture-in-Picture: ' + error.message) }
   }
   const startConversationCall = async mode => {
     if (!active?.id || callRef.current.callId) return
@@ -871,8 +936,8 @@ function AuthenticatedApp() {
       }
       setCallStatus('ringing')
       setCallState({ callId, mode, participants: [], startedAt: null })
-      sendCallEvent({ type: 'call-invite', callId, mode, displayName: user.displayName })
-      sendCallEvent({ type: 'call-join', callId, mode, displayName: user.displayName })
+      sendCallEvent({ type: 'call-invite', callId, mode, displayName: user.displayName, avatarUrl: user.avatarUrl || null })
+      sendCallEvent({ type: 'call-join', callId, mode, displayName: user.displayName, avatarUrl: user.avatarUrl || null })
       setCallState({ callId, mode, participants: [], maximum, startedAt: null })
       startCallTone(false)
       callRingTimeoutRef.current = window.setTimeout(() => {
@@ -913,7 +978,7 @@ function AuthenticatedApp() {
       setIncomingCall(null)
       clearCallRingTimeout()
       stopCallTone()
-      sendCallEvent({ type: 'call-join', callId: invite.callId, mode: invite.mode, displayName: user.displayName })
+      sendCallEvent({ type: 'call-join', callId: invite.callId, mode: invite.mode, displayName: user.displayName, avatarUrl: user.avatarUrl || null })
     } catch (error) { setChatError(callMediaErrorMessage(error, 'join')); setIncomingCall(null) }
   }
 
@@ -1745,14 +1810,14 @@ function AuthenticatedApp() {
       </section></>}
       {pendingChatAction && <div className="safety-confirm-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingChatAction(null) }}><section className="safety-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="safety-confirm-title"><div className="safety-confirm-icon">⚠️</div><span className="safety-confirm-eyebrow">ONTORS MESSENGER · SAFETY CHECK</span><h2 id="safety-confirm-title">{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'Delete conversation?' : pendingChatAction.action === 'block' ? 'Block this person?' : pendingChatAction.action === 'archive' ? 'Archive this conversation?' : 'Restrict this conversation?'}</h2><p>{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'This conversation will be removed from your inbox. Make sure you selected the right person.' : pendingChatAction.action === 'block' ? 'This person will no longer be able to contact you. Continue only if you are sure.' : pendingChatAction.action === 'archive' ? 'The conversation will move out of your main inbox. You can find it in Archive.' : 'This conversation will be moved to Restricted. You can undo this later.'}</p><strong className="safety-confirm-name">{pendingChatAction.name}</strong><div className="safety-confirm-actions"><button onClick={() => setPendingChatAction(null)}>Cancel</button><button className="safety-confirm-proceed" onClick={confirmPendingChatAction}>Yes, continue</button></div></section></div>}
       {chatToast && <div className="chat-action-toast"><CheckCircle2 size={17}/>{chatToast}</div>}
-      {incomingCall && <div className="call-incoming-card"><div className="call-incoming-avatar"><Avatar person={{ displayName: incomingCall.callerName }} size="large"/></div><div><strong>{incomingCall.callerName}</strong><span>Incoming {incomingCall.mode === 'video' ? 'video' : 'audio'} call</span><small className="call-ringing-label">Ringing…</small></div><button className="call-answer" onClick={joinIncomingCall}>Answer</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); stopCallTone(); setIncomingCall(null) }}>Decline</button></div>}
+      {incomingCall && <div className="call-incoming-card"><div className="call-incoming-avatar"><Avatar person={{ displayName: incomingCall.callerName, avatarUrl: incomingCall.avatarUrl }} size="large"/></div><div><strong>{incomingCall.callerName}</strong><span>Incoming {incomingCall.mode === 'video' ? 'video' : 'audio'} call</span><small className="call-ringing-label">Ringing…</small></div><button className="call-answer" onClick={joinIncomingCall}>Answer</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); stopCallTone(); setIncomingCall(null) }}>Decline</button></div>}
       {callState && <div className="call-overlay" onClick={() => {
         document.querySelectorAll('.call-remote-tile audio, .call-remote-tile video').forEach(media => {
           if (media.paused) media.play().catch(error => {
             if (error.name !== 'NotAllowedError') setChatError('Call playback could not start: ' + error.message)
           })
         })
-      }}><div className="call-window"><div className="call-topline"><span className={callStatus === 'connected' ? 'call-live-dot' : 'call-pending-dot'}/>{callStatus === 'connected' ? 'CONNECTED' : callStatus === 'answered' ? 'ANSWERED · CONNECTING' : callStatus === 'failed' ? 'CONNECTION FAILED' : callStatus === 'connecting' ? 'CONNECTING' : 'CALLING'} · {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p className="call-duration">{callStatus === 'connected' ? formatCallDuration(callState.startedAt) : callStatus === 'answered' ? 'They answered. Connecting audio and video…' : callStatus === 'failed' ? 'Could not establish media connection. Try again or change network.' : callStatus === 'connecting' ? 'Establishing secure connection…' : 'Ringing · waiting for answer'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} /> : <audio autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this conversation open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
+      }}><div className="call-window"><div className="call-topline"><span className={callStatus === 'connected' ? 'call-live-dot' : 'call-pending-dot'}/>{callStatus === 'connected' ? 'CONNECTED' : callStatus === 'answered' ? 'ANSWERED · CONNECTING' : callStatus === 'failed' ? 'CONNECTION FAILED' : callStatus === 'connecting' ? 'CONNECTING' : 'CALLING'} · {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p className="call-duration">{callStatus === 'connected' ? formatCallDuration(callState.startedAt) : callStatus === 'answered' ? 'They answered. Connecting audio and video…' : callStatus === 'failed' ? 'Could not establish media connection. Try again or change network.' : callStatus === 'connecting' ? 'Establishing secure connection…' : 'Ringing · waiting for answer'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} /> : <audio autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} />}{!item.stream.getVideoTracks().some(track => track.readyState === 'live' && item.stream.getVideoTracks()[0]?.enabled) && <div className="call-video-avatar"><Avatar person={{ displayName: item.name, avatarUrl: item.avatarUrl }} size="large"/></div>}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} />{!screenSharing && !cameraEnabled && <div className="call-video-avatar"><Avatar person={{ displayName: user.displayName, avatarUrl: user.avatarUrl }} size="large"/></div>}<span>You</span></div>}{screenSharing && <div className="call-remote-tile call-screen-preview"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.screenStream) node.srcObject = callRef.current.screenStream }} /><span>Your screen</span></div>}{callState.mode === 'audio' && <div className="call-audio-note"><div className="call-audio-participants">{remoteStreams.map(item => <div className="call-audio-person" key={item.userId}><Avatar person={{ displayName: item.name, avatarUrl: item.avatarUrl }} size="large"/><strong>{item.name}</strong></div>)}<div className="call-audio-person"><Avatar person={{ displayName: user.displayName, avatarUrl: user.avatarUrl }} size="large"/><strong>You</strong></div></div><span>Microphone is on</span></div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className={screenSharing ? 'call-share-button is-sharing' : 'call-share-button'} onClick={() => screenSharing ? stopScreenShare() : startScreenShare()}>{screenSharing ? 'Stop sharing' : 'Share screen'}</button><button onClick={openCallPictureInPicture}>Mini view</button><button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
       {groupPhotoCropFile && <ProfilePhotoCropper file={groupPhotoCropFile} onCancel={() => setGroupPhotoCropFile(null)} onSave={saveCroppedGroupPhoto} busy={groupPhotoBusy} />}
       {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS & SETTINGS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div>
