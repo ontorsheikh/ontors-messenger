@@ -1364,8 +1364,24 @@ export class ChatRoom {
         this.broadcast({ type: "typing", userId: attachment.userId, displayName: attachment.displayName || "Someone", avatarUrl: attachment.avatarUrl || null, isTyping: payload.isTyping }, socket);
         return;
       }
-      const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject"]);
+      const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject", "call-whiteboard"]);
       if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
+      if (payload.type === "call-whiteboard") {
+        if (attachment.activeCallId !== payload.callId || !["open", "update", "close"].includes(payload.action)) return;
+        if (payload.action !== "close") {
+          if (!Array.isArray(payload.elements) || payload.elements.length > 100) return;
+          let encoded; try { encoded = JSON.stringify(payload.elements); } catch { return; }
+          if (encoded.length > 18000) return;
+          for (const item of payload.elements) {
+            if (!item || typeof item !== "object" || !["stroke", "text"].includes(item.type)) return;
+            if (item.type === "text" && (typeof item.text !== "string" || item.text.length > 180)) return;
+            if (item.type === "stroke" && (!Array.isArray(item.points) || item.points.length > 250)) return;
+          }
+        }
+        const event = { type: "call-whiteboard", callId: payload.callId, action: payload.action, ownerId: attachment.userId, ownerName: String(attachment.displayName || "Participant").slice(0, 40), elements: payload.action === "close" ? [] : payload.elements };
+        for (const candidate of this.ctx.getWebSockets()) { if (candidate === socket) continue; try { if (candidate.deserializeAttachment()?.activeCallId === payload.callId) candidate.send(JSON.stringify(event)); } catch {} }
+        return;
+      }
       if (payload.type === "call-invite") {
         const onlineUserIds = this.ctx.getWebSockets().map((candidate) => {
           try { return candidate.deserializeAttachment()?.userId; } catch { return null; }
