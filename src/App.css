@@ -1205,3 +1205,63 @@
 .group-add-request button{min-height:30px;padding:0 9px;border:0;border-radius:8px;background:var(--accent);color:white;font-size:9px;font-weight:800;cursor:pointer;white-space:nowrap}
 .group-add-request button.reject{background:color-mix(in srgb,#e05252 14%,var(--panel));color:#e05252}
 @media(max-width:560px){.group-add-panel,.group-add-requests{padding:12px;margin:12px 0}.group-add-request{flex-wrap:wrap}.group-add-request>div{flex-basis:100%}.group-add-request button{flex:1}}
+
+
+/* Mobile-first layout for group member add + approval controls */
+.group-members-modal .group-add-panel,
+.group-members-modal .group-add-requests {
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  overflow:hidden;
+}
+.group-members-modal .group-add-heading > div { min-width:0; flex:1; }
+.group-members-modal .group-add-heading small { overflow-wrap:anywhere; }
+.group-members-modal .group-add-policy,
+.group-members-modal .group-add-search { min-width:0; width:100%; }
+.group-members-modal .group-add-search input { flex:1; min-width:0; }
+.group-members-modal .group-add-selected { min-width:0; max-width:100%; }
+.group-members-modal .group-add-selected button {
+  max-width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.group-members-modal .group-add-results { width:100%; min-width:0; }
+.group-members-modal .group-add-results > button { min-width:0; }
+.group-members-modal .group-add-results > button .avatar { flex:0 0 38px; width:38px; height:38px; }
+.group-members-modal .group-add-results > button > span { min-width:0; flex:1; }
+.group-members-modal .group-add-results > button > i { flex:0 0 auto; }
+.group-members-modal .group-add-request { min-width:0; }
+.group-members-modal .group-add-request > div { min-width:0; flex:1 1 100%; }
+.group-members-modal .group-add-request button { flex:1 1 0; min-width:0; min-height:36px; }
+.group-members-modal .group-add-submit { min-width:0; white-space:normal; line-height:1.35; padding:10px 12px; }
+@media (max-width:600px) {
+  .group-members-modal { display:flex; flex-direction:column; }
+  .group-members-modal .group-add-panel,
+  .group-members-modal .group-add-requests { padding:11px; margin:10px 0; border-radius:13px; }
+  .group-members-modal .group-add-heading { align-items:flex-start; gap:8px; }
+  .group-members-modal .group-add-heading strong { font-size:12px; }
+  .group-members-modal .group-add-heading small { font-size:10px; }
+  .group-members-modal .group-add-policy { font-size:10px; }
+  .group-members-modal .group-add-policy select { min-width:0; max-width:100%; font-size:11px; }
+  .group-members-modal .group-add-search { height:40px; padding:0 9px; gap:7px; }
+  .group-members-modal .group-add-search input { font-size:11px; }
+  .group-members-modal .group-add-results { max-height: min(32dvh,220px); }
+  .group-members-modal .group-add-results > button { padding:7px 6px; gap:7px; }
+  .group-members-modal .group-add-results > button .avatar { flex-basis:34px; width:34px; height:34px; border-radius:10px; }
+  .group-members-modal .group-add-results strong { font-size:10px; }
+  .group-members-modal .group-add-results small { font-size:9px; }
+  .group-members-modal .group-add-results > button > i { font-size:9px; }
+  .group-members-modal .group-add-request { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:7px; padding:10px 0; }
+  .group-members-modal .group-add-request > div { grid-column:1 / -1; }
+  .group-members-modal .group-add-request button { width:100%; min-height:36px; }
+  .group-members-modal .group-add-request strong { white-space:normal; overflow-wrap:anywhere; }
+  .group-members-modal .group-add-request small { white-space:normal; overflow-wrap:anywhere; }
+  .group-members-modal .group-add-requests > .group-add-heading { margin-bottom:4px; }
+  .group-members-modal .group-add-submit { min-height:42px; font-size:11px; }
+}
+@media (max-width:360px) {
+  .group-members-modal { padding-left:10px; padding-right:10px; }
+  .group-members-modal .group-add-panel,
+  .group-members-modal .group-add-requests { padding:9px; }
+  .group-members-modal .group-add-results > button { gap:5px; }
+  .group-members-modal .group-add-results > button > i { font-size:8px; }
+}
