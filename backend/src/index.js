@@ -358,6 +358,43 @@ async function handle(request, env) {
     ).bind(user.id, JSON.stringify(preferences), new Date().toISOString()).run();
     return json({ ok: true, preferences });
   }
+  // Web Push registration is tied to the authenticated account and browser endpoint.
+  if (url.pathname === "/api/notifications/push-public-key" && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    if (!env.VAPID_PUBLIC_KEY) return json({ error: "Push notifications are not configured yet." }, 503);
+    return json({ publicKey: env.VAPID_PUBLIC_KEY });
+  }
+  if (url.pathname === "/api/notifications/subscriptions" && (request.method === "POST" || request.method === "DELETE")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const endpoint = String(body.endpoint || "").trim();
+    let endpointUrl;
+    try { endpointUrl = new URL(endpoint); } catch { return json({ error: "Invalid push endpoint." }, 400); }
+    const host = endpointUrl.hostname.toLowerCase();
+    const trustedPushHost = host === "fcm.googleapis.com" || host === "android.googleapis.com" ||
+      host === "web.push.apple.com" || host === "push.services.mozilla.com" ||
+      host.endsWith(".push.services.mozilla.com") || host.endsWith(".notify.windows.com");
+    if (endpointUrl.protocol !== "https:" || endpointUrl.username || endpointUrl.password || !trustedPushHost) {
+      return json({ error: "Unsupported push service endpoint." }, 400);
+    }
+    if (request.method === "DELETE") {
+      await env.DB.prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?").bind(user.id, endpoint).run();
+      return json({ ok: true });
+    }
+    const keys = body.keys || {};
+    const p256dh = String(keys.p256dh || "");
+    const auth = String(keys.auth || "");
+    if (endpoint.length > 2048 || !/^[A-Za-z0-9_-]{80,120}$/.test(p256dh) || !/^[A-Za-z0-9_-]{16,32}$/.test(auth)) {
+      return json({ error: "Invalid push subscription keys." }, 400);
+    }
+    await env.DB.prepare(
+      "INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth, updated_at = excluded.updated_at",
+    ).bind(randomId(), user.id, endpoint, p256dh, auth, new Date().toISOString()).run();
+    return json({ ok: true }, 201);
+  }
   if (request.method === "GET" && url.pathname === "/api/call/ice-servers") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
