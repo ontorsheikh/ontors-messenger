@@ -1686,3 +1686,16 @@
 @media(max-width:700px){
   .call-whiteboard-canvas-scroll>svg{min-height:0!important}
 }
+
+
+/* Whiteboard text must stay inside the canvas with a clean, consistent safe margin. */
+.call-whiteboard-canvas-scroll>svg{
+  overflow:hidden!important;
+  clip-path:inset(0 round 15px);
+}
+.call-whiteboard-canvas-scroll>svg text{
+  dominant-baseline:auto;
+}
+@media(max-width:700px){
+  .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
+}
