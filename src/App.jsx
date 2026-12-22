@@ -11,7 +11,7 @@ import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2, Reply,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck, Play, Pause, Volume2,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
-  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2, Upload, Globe, Monitor, PanelsTopLeft, ShieldCheck
+  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2, Upload, Globe, Monitor, PanelsTopLeft
 } from 'lucide-react'
 import './App.css'
 
