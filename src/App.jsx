@@ -11,7 +11,8 @@ import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2, Reply,
   Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck, Play, Pause, Volume2,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
-  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2, Upload
+  LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2, Upload, Globe, Monitor, PanelsTopLeft,
+  Pencil, MousePointer2, Eraser, Type, Undo2, Redo2, Paintbrush, Layers3, ALargeSmall
 } from 'lucide-react'
 import './App.css'
 
@@ -124,6 +125,64 @@ function Avatar({ person, size = 'normal' }) {
   </div>
 }
 
+
+
+
+function WhiteboardSurface({ elements = [], editable = false, onChange }) {
+  const [tool,setTool]=useState('draw'),[color,setColor]=useState('#174ea6'),[textColor,setTextColor]=useState('#17324d'),[size,setSize]=useState(4),[fontSize,setFontSize]=useState(28),[text,setText]=useState(''),[boardColor,setBoardColor]=useState('glass'),[editingId,setEditingId]=useState(null);
+  const [keyboardOpen,setKeyboardOpen]=useState(false),[toolsVisible,setToolsVisible]=useState(true);
+  const [localElements,setLocalElements]=useState(elements),[history,setHistory]=useState([]),[future,setFuture]=useState([]);
+  const drawing=useRef(null),draggingText=useRef(null),erasing=useRef(false),eraseBefore=useRef(null),lastBroadcast=useRef(0),scrollRef=useRef(null);
+  const movingStroke=useRef(null);
+  const [selectedStroke,setSelectedStroke]=useState(null);
+  const textInputRef=useRef(null);
+  useEffect(()=>{const viewport=window.visualViewport;if(!viewport)return;const sync=()=>setKeyboardOpen(window.matchMedia('(max-width: 700px)').matches&&window.innerHeight-viewport.height>120);sync();viewport.addEventListener('resize',sync);viewport.addEventListener('scroll',sync);window.addEventListener('resize',sync);return()=>{viewport.removeEventListener('resize',sync);viewport.removeEventListener('scroll',sync);window.removeEventListener('resize',sync)}},[]);
+  const boards={glass:{label:'Clear glass',fill:'#eaf5f5'},mint:{label:'Mint glass',fill:'#dff5ee'},blue:{label:'Ocean glass',fill:'#dcecf9'},smoke:{label:'Smoke glass',fill:'#e7eaf0'},dark:{label:'Dark glass',fill:'#263447'}};
+  useEffect(()=>{setLocalElements(elements||[]);const meta=(elements||[]).find(x=>x.type==='board');if(meta?.color&&['glass','mint','blue','smoke','dark'].includes(meta.color))setBoardColor(meta.color)},[elements]);
+  const publish=next=>onChange?.(next);
+  const commit=next=>{const safe=next.slice(-100);setHistory(p=>[...p.slice(-39),localElements]);setFuture([]);setLocalElements(safe);publish(safe)};
+  const point=e=>{const r=e.currentTarget.getBoundingClientRect();return{x:Math.max(0,Math.min(1000,(e.clientX-r.left)/r.width*1000)),y:Math.max(0,Math.min(12000,(e.clientY-r.top)/r.height*boardHeight))}};
+  const eraseAt=e=>{const p=point(e),radius=Math.max(12,size*3);setLocalElements(current=>{const next=current.filter(item=>{if(item.type!=='stroke')return true;const pts=item.points||[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[Math.min(i+1,pts.length-1)],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len)):0,dist=Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));if(dist<=radius+(item.width||4)*2)return false}return true});if(next.length!==current.length){publish(next);return next}return current})};
+  const start=e=>{if(!editable)return;const textNode=e.target.closest?.('[data-whiteboard-text-id]');if(textNode&&(tool==='draw'||tool==='select')){const id=textNode.getAttribute('data-whiteboard-text-id');const item=localElements.find(x=>x.id===id&&x.type==='text');if(item){e.preventDefault();e.currentTarget.setPointerCapture?.(e.pointerId);draggingText.current={id,start:point(e),origin:{x:item.x,y:item.y}};return}}e.currentTarget.setPointerCapture?.(e.pointerId);if(tool==='select'){const p=point(e);let best=null,bestDistance=34;for(const item of localElements){if(item.type!=='stroke')continue;const pts=item.points||[];for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[Math.min(i+1,pts.length-1)],dx=b.x-a.x,dy=b.y-a.y,len=dx*dx+dy*dy,t=len?Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/len)):0,d=Math.hypot(p.x-(a.x+t*dx),p.y-(a.y+t*dy));if(d<bestDistance){bestDistance=d;best=item}}}if(best){movingStroke.current={id:best.id,start:p,origin:best.points.map(q=>({...q})),before:localElements};setSelectedStroke(best.id)}else setSelectedStroke(null);return}if(tool==='erase'){eraseBefore.current=localElements;erasing.current=true;eraseAt(e);return}if(tool!=='draw')return;drawing.current={id:crypto.randomUUID(),type:'stroke',color,width:size,points:[point(e)]};setLocalElements(p=>[...p,drawing.current])};
+  const move=e=>{if(!editable)return;if(erasing.current){eraseAt(e);return}if(movingStroke.current){const m=movingStroke.current,now=point(e),dx=now.x-m.start.x,dy=now.y-m.start.y;setLocalElements(p=>p.map(x=>x.id===m.id?{...x,points:m.origin.map(q=>({x:Math.max(0,Math.min(1000,q.x+dx)),y:Math.max(0,Math.min(12000,q.y+dy))}))}:x));return}if(draggingText.current){const current=draggingText.current,now=point(e),dx=now.x-current.start.x,dy=now.y-current.start.y;setLocalElements(p=>p.map(x=>x.id===current.id?{...x,x:Math.max(40,Math.min(900,current.origin.x+dx)),y:Math.max(30,Math.min(12000,current.origin.y+dy))}:x));return}if(!drawing.current)return;drawing.current={...drawing.current,points:[...drawing.current.points.slice(-399),point(e)]};setLocalElements(p=>[...p.slice(0,-1),drawing.current]);if(Date.now()-lastBroadcast.current>55){lastBroadcast.current=Date.now();publish([...localElements.slice(0,-1),drawing.current])}};
+  const finish=()=>{if(movingStroke.current){const m=movingStroke.current;movingStroke.current=null;setLocalElements(current=>{setHistory(p=>[...p.slice(-39),m.before]);setFuture([]);publish(current);return current});return}if(erasing.current){erasing.current=false;const before=eraseBefore.current;eraseBefore.current=null;setLocalElements(current=>{if(before&&current.length!==before.length){setHistory(p=>[...p.slice(-39),before]);setFuture([]);publish(current)}return current});return}if(draggingText.current){draggingText.current=null;setLocalElements(current=>{publish(current);setHistory(p=>[...p.slice(-39),localElements]);setFuture([]);return current});return}if(!drawing.current)return;const next=[...localElements.slice(0,-1),drawing.current];drawing.current=null;commit(next)};
+  const addText=e=>{e.preventDefault();const value=text.trim().slice(0,300);if(!value)return;let targetId=editingId;if(editingId){commit(localElements.map(x=>x.id===editingId?{...x,text:value}:x));setEditingId(null)}else{const prev=localElements.filter(x=>x.type==='text');const y=90+prev.reduce((n,x)=>n+Math.max(36,wrapBoardText(x.text,x.width||fontSize,Math.max(40,Math.min(900,x.x))).length*(x.width||fontSize)*1.3),0);targetId=crypto.randomUUID();commit([...localElements,{id:targetId,type:'text',text:value,x:40,y,color:textColor,width:fontSize}])}setText('');setTimeout(()=>{const board=scrollRef.current,node=board?.querySelector(`[data-whiteboard-text-id="${targetId}"]`);if(board&&node){const boardRect=board.getBoundingClientRect(),nodeRect=node.getBoundingClientRect();board.scrollTo({top:Math.max(0,board.scrollTop+nodeRect.top-boardRect.top-board.clientHeight/2),behavior:'smooth'})}},100)};
+  const undo=()=>{if(!history.length)return;const p=history.at(-1);setFuture(x=>[...x,localElements]);setHistory(x=>x.slice(0,-1));setLocalElements(p);publish(p)};
+  const redo=()=>{if(!future.length)return;const n=future.at(-1);setHistory(x=>[...x,localElements]);setFuture(x=>x.slice(0,-1));setLocalElements(n);publish(n)};
+  const removeElement=id=>commit(localElements.filter(x=>x.id!==id));
+  const resizeText=(id,delta)=>commit(localElements.map(x=>x.id===id&&x.type==='text'?{...x,width:Math.max(14,Math.min(64,(x.width||28)+delta))}:x));
+  const recolorText=(id,value)=>commit(localElements.map(x=>x.id===id&&x.type==='text'?{...x,color:value}:x));
+  const wrapBoardText=(value,font,startX=40)=>{const fontSize=Math.max(14,Number(font)||28);const safeX=Math.max(40,Math.min(900,Number(startX)||40));const available=Math.max(24,1000-safeX-48);const maxChars=Math.max(1,Math.floor(available/(fontSize*.68)));const lines=[];let line='';for(const word of String(value||'').trim().split(/\s+/).filter(Boolean)){const chunks=[];let chunk='';for(const char of Array.from(word)){if(Array.from(chunk).length>=maxChars){chunks.push(chunk);chunk=''}chunk+=char}if(chunk)chunks.push(chunk);for(const part of chunks){if(!line){line=part;continue}if(Array.from(line+' '+part).length<=maxChars)line+=' '+part;else{lines.push(line);line=part}}}if(line)lines.push(line);return lines.length?lines:['']};
+  const clearBoard=()=>{if(localElements.some(x=>x.type!=='board'))commit(localElements.filter(x=>x.type==='board'))};
+  const changeBoardColor=value=>{setBoardColor(value);commit([...localElements.filter(x=>x.type!=='board'),{id:'board-meta',type:'board',color:value}])};
+  const boardHeight=Math.max(600,...localElements.filter(x=>x.type!=='board').map(x=>x.type==='text'?x.y+wrapBoardText(x.text,x.width||28,Math.max(40,Math.min(900,x.x))).length*(x.width||28)*1.3:Math.max(0,...(x.points||[]).map(p=>p.y)))+100);
+  const activeBoard=boards[boardColor];
+  return <div className={'call-whiteboard theme-'+boardColor+(keyboardOpen&&tool==='text'?' keyboard-open':'')+(!toolsVisible?' tools-collapsed':'')}>
+    <div className="call-whiteboard-top"><div><strong>{editable?'Your glass board':'Live glass board'}</strong><span className="call-whiteboard-live-dot"/></div><div className="call-whiteboard-top-actions"><span>{editable?'Only you can edit':'View only'}</span>{editable&&<button type="button" className="call-whiteboard-options-toggle" onClick={()=>setToolsVisible(v=>!v)} aria-expanded={toolsVisible}>{toolsVisible?'Hide options':'Show options'} {toolsVisible?'⌃':'⌄'}</button>}</div></div>
+    {editable&&toolsVisible&&<div className="call-whiteboard-toolbar">
+      <div className="call-whiteboard-tool-row">
+        <button type="button" className={tool==='draw'?'active':''} onClick={()=>setTool('draw')} title="Draw" aria-label="Draw"><Pencil size={18}/></button>
+        <button type="button" className={tool==='select'?'active':''} onClick={()=>setTool('select')} title="Move / select" aria-label="Move / select"><MousePointer2 size={18}/></button>
+        <button type="button" className={tool==='erase'?'active':''} onClick={()=>setTool('erase')} title="Eraser" aria-label="Eraser"><Eraser size={18}/></button>
+        <button type="button" className={tool==='text'?'active':''} onClick={()=>setTool('text')} title="Type text" aria-label="Type text"><Type size={18}/></button>
+        <label className="call-board-color" title="Ink color"><Palette size={18}/><input aria-label="Drawing color" type="color" value={color} onChange={e=>setColor(e.target.value)}/></label>
+        <label className="call-board-size" title="Brush size"><Paintbrush size={18}/><input aria-label="Brush size" type="range" min="1" max="16" value={size} onChange={e=>setSize(Number(e.target.value))}/></label>
+        <button type="button" disabled={!history.length} onClick={undo} title="Undo" aria-label="Undo"><Undo2 size={18}/></button>
+        <button type="button" disabled={!future.length} onClick={redo} title="Redo" aria-label="Redo"><Redo2 size={18}/></button>
+      </div>
+      <div className="call-whiteboard-tool-row">
+        <label className="call-board-color" title="Board style"><Layers3 size={18}/><select aria-label="Board style" value={boardColor} onChange={e=>changeBoardColor(e.target.value)}>{Object.entries(boards).map(([key,b])=><option key={key} value={key}>{b.label}</option>)}</select></label>
+        <label className="call-board-color" title="Text color"><Palette size={18}/><input aria-label="Text color" type="color" value={textColor} onChange={e=>setTextColor(e.target.value)}/></label>
+        <label className="call-board-size" title="Text size"><ALargeSmall size={18}/><input aria-label={`Text size ${fontSize}px`} type="range" min="14" max="64" value={fontSize} onChange={e=>setFontSize(Number(e.target.value))}/></label>
+        <button type="button" className="call-board-clear" disabled={!localElements.length} onClick={clearBoard} title="Clear board" aria-label="Clear board"><Trash2 size={18}/></button>
+      </div>
+    </div>}
+    {editable&&tool==='text'&&<form className="call-whiteboard-text-form" onSubmit={addText}><input ref={textInputRef} value={text} onChange={e=>setText(e.target.value)} onFocus={()=>{if(window.matchMedia("(max-width: 700px)").matches){setKeyboardOpen(true);setToolsVisible(false);setTimeout(()=>textInputRef.current?.scrollIntoView({block:"nearest",behavior:"smooth"}),120)}}} maxLength="300" enterKeyHint="done" autoComplete="off" placeholder={editingId?'Edit your note…':'Type a note for everyone…'}/><button type="submit">{editingId?'Save changes':'＋ Add text'}</button>{editingId&&<button type="button" onClick={()=>{setEditingId(null);setText('')}}>Cancel</button>}</form>}
+    <div className="call-whiteboard-canvas-scroll" ref={scrollRef}><svg viewBox={'0 0 1000 '+boardHeight} style={{height:boardHeight>600?boardHeight+'px':'100%',minHeight:0}} preserveAspectRatio="none" onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerCancel={finish} className={editable&&tool==='erase'?'is-eraser':editable&&tool==='select'?'is-selectable':editable&&tool==='draw'?'is-drawable':''}><defs><pattern id="whiteboard-grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M 32 0 L 0 0 0 32" fill="none" stroke={boardColor==='dark'?'#ffffff12':'#5b789018'} strokeWidth="1"/></pattern></defs><rect width="1000" height={boardHeight} fill={activeBoard.fill}/><rect width="1000" height={boardHeight} fill="url(#whiteboard-grid)"/>{localElements.map(x=>x.type==='text'?<text key={x.id} data-whiteboard-text-id={x.id} style={{cursor:editable?'move':'default',touchAction:'none'}} x={Math.max(40,Math.min(900,x.x))} y={x.y} fill={x.color||'#17324d'} fontSize={x.width||28} fontWeight="600" fontFamily="Inter, Arial, sans-serif">{wrapBoardText(x.text,x.width||28,Math.max(40,Math.min(900,x.x))).map((line,index)=><tspan key={index} x={Math.max(40,Math.min(900,x.x))} textLength={Math.min(1000-Math.max(40,Math.min(900,x.x))-48,Math.max(1,Array.from(line).length*(x.width||28)*.68))} lengthAdjust="spacingAndGlyphs" dy={index===0?0:(x.width||28)*1.3}>{line}</tspan>)}</text>:x.type==='stroke'?<polyline key={x.id} points={(x.points||[]).map(p=>p.x+','+p.y).join(' ')} fill="none" stroke={x.color||'#174ea6'} strokeWidth={(x.width||4)+(selectedStroke===x.id?2:0)} strokeLinecap="round" strokeLinejoin="round"/>:null)}</svg></div>
+
+    {!localElements.length&&!editable&&<div className="call-whiteboard-empty">Waiting for the presenter…</div>}
+  </div>
+}
 
 function VoiceMessagePlayer({ src }) {
   const audioRef = useRef(null)
@@ -253,9 +312,20 @@ function AuthenticatedApp() {
   const [callState, setCallState] = useState(null)
   const [incomingCall, setIncomingCall] = useState(null)
   const [remoteStreams, setRemoteStreams] = useState([])
+  const [callWhiteboards, setCallWhiteboards] = useState({})
   const [callMuted, setCallMuted] = useState(false)
   const [cameraEnabled, setCameraEnabled] = useState(true)
+  const [remoteCameraStates, setRemoteCameraStates] = useState({})
+  const callMutedRef = useRef(false)
+  const cameraEnabledRef = useRef(true)
+  const [screenSharing, setScreenSharing] = useState(false)
+  const [screenSharePaused, setScreenSharePaused] = useState(false)
+  const [screenShareStarting, setScreenShareStarting] = useState(false)
+  const [screenAudioSharing, setScreenAudioSharing] = useState(false)
+  const [shareTabAudio, setShareTabAudio] = useState(true)
+  const [shareQuality, setShareQuality] = useState('balanced')
   const [callStatus, setCallStatus] = useState('ringing')
+  const [callConnectionQuality, setCallConnectionQuality] = useState('checking')
   const [callClockNow, setCallClockNow] = useState(Date.now())
   const callToneRef = useRef({ context: null, timer: null })
   const callRingTimeoutRef = useRef(null)
@@ -264,13 +334,42 @@ function AuthenticatedApp() {
     callId: null,
     mode: null,
     stream: null,
+    screenStream: null,
+    screenSenders: new Map(),
+    screenAudioSenders: new Map(),
     peers: new Map(),
     participants: new Map(),
     pendingCandidates: new Map(),
     drainingCandidates: new Set(),
     remoteStreams: new Map(),
     recoveryTimers: new Map(),
+    recoveryAttempts: new Map(),
+    recoveryInFlight: new Set(),
   })
+  const callPipWindowRef = useRef(null)
+  useEffect(() => {
+    callMutedRef.current = callMuted
+    const pipButton = callPipWindowRef.current?.document?.querySelector('.mute')
+    if (pipButton) pipButton.textContent = callMuted ? 'Unmute' : 'Mute'
+  }, [callMuted])
+  useEffect(() => {
+    cameraEnabledRef.current = cameraEnabled
+    const pipButton = callPipWindowRef.current?.document?.querySelector('.camera')
+    if (pipButton) pipButton.textContent = cameraEnabled ? 'Camera off' : 'Camera on'
+  }, [cameraEnabled])
+  useEffect(() => {
+    const pipWindow = callPipWindowRef.current
+    if (!pipWindow || pipWindow.closed) return
+    try {
+      const appTheme = getComputedStyle(document.querySelector('.app-shell') || document.documentElement)
+      const root = pipWindow.document.documentElement
+      root.style.setProperty('--pip-bg', appTheme.getPropertyValue('--bg').trim() || '#111827')
+      root.style.setProperty('--pip-panel', appTheme.getPropertyValue('--panel2').trim() || '#202b43')
+      root.style.setProperty('--pip-control', appTheme.getPropertyValue('--panel').trim() || '#34415e')
+      root.style.setProperty('--pip-text', appTheme.getPropertyValue('--text').trim() || '#ffffff')
+      root.style.setProperty('--pip-accent', appTheme.getPropertyValue('--accent').trim() || '#8296ff')
+    } catch {}
+  }, [theme])
   const callIceServersRef = useRef([
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
@@ -513,6 +612,9 @@ function AuthenticatedApp() {
     } catch (error) { setChatError(error.message) }
   }
 
+  const startWhiteboard=()=>{const c=callRef.current;if(!c.callId||c.mode!=='video'||!user?.id)return;setCallWhiteboards(p=>({...p,[user.id]:{ownerId:user.id,ownerName:user.displayName||'Participant',elements:[]}}));sendCallEvent({type:'call-whiteboard',callId:c.callId,action:'open',elements:[]})}
+  const updateWhiteboard=elements=>{const c=callRef.current;if(!c.callId||!user?.id)return;const safe=(elements||[]).slice(-100);setCallWhiteboards(p=>({...p,[user.id]:{...(p[user.id]||{}),ownerId:user.id,ownerName:user.displayName||'Participant',elements:safe}}));sendCallEvent({type:'call-whiteboard',callId:c.callId,action:'update',elements:safe})}
+  const stopWhiteboard=()=>{const c=callRef.current;if(!c.callId||!user?.id)return;setCallWhiteboards(p=>{const n={...p};delete n[user.id];return n});sendCallEvent({type:'call-whiteboard',callId:c.callId,action:'close'})}
   const sendCallEvent = (payload) => {
     if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify(payload))
   }
@@ -636,8 +738,50 @@ function AuthenticatedApp() {
     const seconds = Math.max(0, Math.floor((callClockNow - startedAt) / 1000))
     return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
   }
+  useEffect(() => {
+    const pipWindow = callPipWindowRef.current
+    if (!pipWindow || pipWindow.closed || !callState) return
+    const statusNode = pipWindow.document.querySelector('.status')
+    if (statusNode) {
+      const statusLabel = callStatus === 'connected' ? 'Connected' : callStatus === 'ringing' ? 'Ringing…' : callStatus === 'connecting' || callStatus === 'answered' ? 'Connecting…' : callStatus === 'failed' ? 'Connection issue' : 'Call in progress'
+      const participantCount = remoteStreams.length + 1
+      const groupLabel = active?.group ? ` · ${participantCount} participants` : ''
+      statusNode.textContent = `${statusLabel}${groupLabel}${callState.startedAt ? ` · ${formatCallDuration(callState.startedAt)}` : ''}`
+    }
+    const liveRemote = remoteStreams.find(item => item.stream?.getVideoTracks().some(track => track.readyState === 'live'))
+    const liveScreen = screenSharing && callRef.current.screenStream?.getVideoTracks().some(track => track.readyState === 'live')
+      ? callRef.current.screenStream
+      : null
+    const pipVideo = pipWindow.document.querySelector('.stage video')
+    const avatar = pipWindow.document.querySelector('.stage .avatar')
+    const initials = pipWindow.document.querySelector('.stage .initials')
+    const nameNode = pipWindow.document.querySelector('.name')
+    if (liveScreen || liveRemote) {
+      const previewStream = liveScreen || liveRemote.stream
+      if (nameNode) nameNode.textContent = liveScreen ? 'Your screen' : (active?.group ? (active.name || 'Group call') : (liveRemote.name || 'ONTORS Messenger call'))
+      if (pipVideo && pipVideo.srcObject !== previewStream) pipVideo.srcObject = previewStream
+      if (pipVideo) {
+        pipVideo.hidden = false
+        pipVideo.style.objectFit = liveScreen ? 'contain' : 'cover'
+      }
+      if (avatar) avatar.hidden = true
+      if (initials) initials.hidden = true
+      if (statusNode && liveScreen) { const shareMode = screenAudioSharing ? 'Tab audio shared' : 'Video only'; statusNode.textContent = `${screenSharePaused ? 'Screen sharing paused' : 'Sharing screen'} · ${shareMode}${active?.group ? ` · ${participantCount} participants` : ''}${callState.startedAt ? ` · ${formatCallDuration(callState.startedAt)}` : ''}` }
+    } else {
+      if (pipVideo) {
+        pipVideo.srcObject = null
+        pipVideo.hidden = true
+        pipVideo.style.objectFit = 'cover'
+      }
+      if (nameNode) nameNode.textContent = active?.group ? (active.name || 'Group call') : (liveRemote?.name || callState.target?.name || callState.participants?.find(item => item.userId !== user.id)?.name || 'ONTORS Messenger call')
+      if (avatar) avatar.hidden = !avatar.src
+      if (initials) initials.hidden = Boolean(avatar?.src)
+    }
+  }, [active, callClockNow, callState, callStatus, remoteStreams, screenAudioSharing, screenSharePaused, screenSharing])
   const closeCall = (notify = true) => {
     const current = callRef.current
+    if (callPipWindowRef.current && !callPipWindowRef.current.closed) callPipWindowRef.current.close()
+    callPipWindowRef.current = null
     stopCallTone()
     clearCallRingTimeout()
     if (notify && current.callId) {
@@ -651,20 +795,27 @@ function AuthenticatedApp() {
     current.remoteStreams.clear()
     current.recoveryTimers.forEach(timer => clearTimeout(timer))
     current.recoveryTimers.clear()
+    if (current.screenStream) current.screenStream.getTracks().forEach(track => { track.onended = null; track.stop() })
     if (current.stream) current.stream.getTracks().forEach(track => track.stop())
     callRef.current = {
       callId: null,
       mode: null,
       stream: null,
+      screenStream: null,
+      screenSenders: new Map(),
+      screenAudioSenders: new Map(),
       peers: new Map(),
       participants: new Map(),
       pendingCandidates: new Map(),
       drainingCandidates: new Set(),
       remoteStreams: new Map(),
       recoveryTimers: new Map(),
+    recoveryAttempts: new Map(),
+    recoveryInFlight: new Set(),
     }
-    setCallState(null); setIncomingCall(null); setRemoteStreams([])
-    setCallMuted(false); setCameraEnabled(true); setCallStatus('ringing')
+    setCallState(null); setIncomingCall(null); setRemoteStreams([]); setCallWhiteboards({}); setRemoteCameraStates({})
+    setScreenShareIntroOpen(false)
+    setScreenSharePaused(false); setCallMuted(false); setCameraEnabled(true); setScreenSharing(false); setScreenShareStarting(false); setScreenAudioSharing(false); setCallStatus('ringing'); setCallConnectionQuality('checking')
   }
   const queueCallCandidate = (peerId, candidate) => {
     const candidates = callRef.current.pendingCandidates.get(peerId) || []
@@ -690,21 +841,53 @@ function AuthenticatedApp() {
       current.drainingCandidates.delete(peerId)
     }
   }
+  const scheduleCallPeerRecovery = (peerId, pc, delay = 4000) => {
+    const current = callRef.current
+    if (!current.callId || current.peers.get(peerId) !== pc || pc.connectionState === 'closed') return
+    clearTimeout(current.recoveryTimers.get(peerId))
+    const timer = setTimeout(() => {
+      current.recoveryTimers.delete(peerId)
+      if (current.peers.get(peerId) === pc && ['disconnected', 'failed'].includes(pc.connectionState)) {
+        void restartCallPeer(peerId, pc)
+      }
+    }, delay)
+    current.recoveryTimers.set(peerId, timer)
+  }
   const restartCallPeer = async (peerId, pc) => {
     const current = callRef.current
     if (!current.callId || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
-    if (user.id.localeCompare(peerId) >= 0) return
+    if (user.id.localeCompare(peerId) >= 0 || current.recoveryInFlight.has(peerId)) return
+    const attempts = current.recoveryAttempts.get(peerId) || 0
+    if (attempts >= 3) {
+      setCallStatus('failed')
+      setChatError('Connection is still unavailable. Check both networks and try again.')
+      return
+    }
+    if (pc.signalingState !== 'stable') {
+      scheduleCallPeerRecovery(peerId, pc, 2500)
+      return
+    }
+    current.recoveryInFlight.add(peerId)
+    current.recoveryAttempts.set(peerId, attempts + 1)
+    setCallStatus('connecting')
     try {
       const freshIce = await api.callIceServers().catch(() => null)
+      if (current.peers.get(peerId) !== pc || !current.callId) return
       if (Array.isArray(freshIce?.iceServers) && freshIce.iceServers.length) {
         pc.setConfiguration({ ...pc.getConfiguration(), iceServers: freshIce.iceServers })
       }
-      pc.restartIce()
+      if (typeof pc.restartIce === 'function') pc.restartIce()
       const offer = await pc.createOffer({ iceRestart: true })
       await pc.setLocalDescription(offer)
       sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { description: pc.localDescription } })
+      scheduleCallPeerRecovery(peerId, pc, 9000)
     } catch (error) {
-      setChatError('Call recovery failed: ' + error.message)
+      if (current.peers.get(peerId) === pc) {
+        setChatError('Call recovery attempt ' + (attempts + 1) + ' failed: ' + error.message)
+        scheduleCallPeerRecovery(peerId, pc, 2500 * (attempts + 1))
+      }
+    } finally {
+      current.recoveryInFlight.delete(peerId)
     }
   }
   const createCallPeer = async (peerId, initiator) => {
@@ -713,6 +896,23 @@ function AuthenticatedApp() {
     const pc = new RTCPeerConnection({ iceServers: current.iceServers || callIceServersRef.current, iceCandidatePoolSize: 10 })
     current.peers.set(peerId, pc)
     current.stream.getTracks().forEach(track => pc.addTrack(track, current.stream))
+    const activeScreenTrack = current.screenStream?.getVideoTracks()[0]
+    if (activeScreenTrack) {
+      const videoSender = pc.getSenders().find(sender => sender.track?.kind === 'video')
+      const sender = videoSender || pc.addTrack(activeScreenTrack, current.screenStream)
+      if (videoSender) await sender.replaceTrack(activeScreenTrack)
+      if (callRef.current !== current || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') {
+        try { pc.close() } catch {}
+        if (current.peers.get(peerId) === pc) current.peers.delete(peerId)
+        return
+      }
+      current.screenSenders.set(peerId, sender)
+    }
+    const activeScreenAudioTrack = current.screenStream?.getAudioTracks().find(track => track.readyState === 'live')
+    if (activeScreenAudioTrack) {
+      current.screenAudioSenders = current.screenAudioSenders || new Map()
+      current.screenAudioSenders.set(peerId, pc.addTrack(activeScreenAudioTrack, current.screenStream))
+    }
     pc.onicecandidate = event => { if (event.candidate) sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { candidate: event.candidate } }) }
     pc.ontrack = event => {
       let stream = event.streams?.[0]
@@ -721,54 +921,76 @@ function AuthenticatedApp() {
         stream.addTrack(event.track)
       }
       current.remoteStreams.set(peerId, stream)
-      setRemoteStreams(prev => prev.some(item => item.userId === peerId) ? prev.map(item => item.userId === peerId ? { ...item, stream } : item) : [...prev, { userId: peerId, name: current.participants.get(peerId)?.name || 'Participant', stream }])
+      setRemoteStreams(prev => prev.some(item => item.userId === peerId) ? prev.map(item => item.userId === peerId ? { ...item, stream, name: current.participants.get(peerId)?.name || item.name, avatarUrl: current.participants.get(peerId)?.avatarUrl || item.avatarUrl } : item) : [...prev, { userId: peerId, name: current.participants.get(peerId)?.name || 'Participant', avatarUrl: current.participants.get(peerId)?.avatarUrl || null, stream }])
     }
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'closed') {
         pc.close()
+        // Ignore late events from a replaced peer; never remove its successor.
+        if (current.peers.get(peerId) !== pc) return
         current.peers.delete(peerId)
         current.remoteStreams.delete(peerId)
+        current.screenSenders?.delete(peerId)
+        current.screenAudioSenders?.delete(peerId)
         clearTimeout(current.recoveryTimers.get(peerId))
         current.recoveryTimers.delete(peerId)
+        current.recoveryAttempts?.delete(peerId)
+        current.recoveryInFlight?.delete(peerId)
         setRemoteStreams(prev => prev.filter(item => item.userId !== peerId))
         return
       }
       if (pc.connectionState === 'connected') {
+        current.recoveryAttempts.delete(peerId)
+        current.recoveryInFlight.delete(peerId)
         setCallStatus('connected')
+        setCallConnectionQuality('good')
         if (!current.startedAt) current.startedAt = Date.now()
         setCallState(prev => prev?.callId === current.callId && !prev.startedAt ? { ...prev, startedAt: current.startedAt } : prev)
       } else if (pc.connectionState === 'connecting') {
         setCallStatus(current.answered ? 'answered' : 'connecting')
+        setCallConnectionQuality('checking')
       } else if (pc.connectionState === 'failed') {
         setCallStatus('failed')
+        setCallConnectionQuality('poor')
       }
       if (pc.connectionState === 'failed') {
         restartCallPeer(peerId, pc)
         return
       }
       if (pc.connectionState === 'disconnected') {
-        clearTimeout(current.recoveryTimers.get(peerId))
-        const timer = setTimeout(() => {
-          current.recoveryTimers.delete(peerId)
-          if (['disconnected', 'failed'].includes(pc.connectionState)) restartCallPeer(peerId, pc)
-        }, 4000)
-        current.recoveryTimers.set(peerId, timer)
+        setCallConnectionQuality('recovering')
+        scheduleCallPeerRecovery(peerId, pc, 4000)
       } else if (pc.connectionState === 'connected') {
         clearTimeout(current.recoveryTimers.get(peerId))
         current.recoveryTimers.delete(peerId)
       }
     }
     if (initiator) {
+      if (callRef.current !== current || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
       const offer = await pc.createOffer()
+      if (callRef.current !== current || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
       await pc.setLocalDescription(offer)
+      if (callRef.current !== current || current.peers.get(peerId) !== pc || pc.signalingState === 'closed') return
       sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { description: pc.localDescription } })
     }
   }
   const handleCallEvent = async payload => {
     if (!payload?.type?.startsWith('call-') || payload.fromUserId === user?.id) return
+    if(payload.type==='call-whiteboard'){if(callRef.current.callId!==payload.callId||!payload.ownerId)return;setCallWhiteboards(p=>{if(payload.action==='close'){const n={...p};delete n[payload.ownerId];return n}return{...p,[payload.ownerId]:{ownerId:payload.ownerId,ownerName:payload.ownerName||'Participant',elements:Array.isArray(payload.elements)?payload.elements.slice(-100):(p[payload.ownerId]?.elements||[])}}});return}
+    if (payload.type === 'call-crossed') {
+      // The peer's earlier invite won the race. Stop our outgoing attempt and
+      // show the original call as incoming so only one call session survives.
+      if (callRef.current.callId && callRef.current.direction === 'outgoing') closeCall(false)
+      stopCallTone()
+      clearCallRingTimeout()
+      const winningInvite = { callId: payload.callId, mode: payload.mode === 'video' ? 'video' : 'audio', callerId: payload.fromUserId, callerName: payload.displayName || 'Participant', avatarUrl: payload.avatarUrl || null }
+      setIncomingCall(winningInvite)
+      startCallTone(true)
+      return
+    }
     if (payload.type === 'call-invite') {
       if (callRef.current.callId || incomingCall) return
-      setIncomingCall({ callId: payload.callId, mode: payload.mode, callerName: payload.displayName || 'Group member' })
+      setIncomingCall({ callId: payload.callId, mode: payload.mode, callerId: payload.fromUserId, callerName: payload.displayName || 'Group member', avatarUrl: payload.avatarUrl || null })
       startCallTone(true)
       return
     }
@@ -787,21 +1009,25 @@ function AuthenticatedApp() {
       setChatError(payload.reason || 'The call was declined or could not be joined.')
       return
     }
+    if (payload.type === 'call-camera-state' && callRef.current.callId === payload.callId) {
+      setRemoteCameraStates(prev => ({ ...prev, [payload.fromUserId]: payload.enabled !== false }))
+      return
+    }
     if (payload.type === 'call-join') {
       if (callRef.current.callId !== payload.callId) return
       clearCallRingTimeout()
       setCallStatus('answered')
       const peerId = payload.fromUserId
       callRef.current.answered = true
-      callRef.current.participants.set(peerId, { id: peerId, name: payload.displayName || 'Participant' })
-      sendCallEvent({ type: 'call-peer', callId: payload.callId, toUserId: peerId, displayName: user.displayName })
+      callRef.current.participants.set(peerId, { id: peerId, name: payload.displayName || 'Participant', avatarUrl: payload.avatarUrl || null })
+      sendCallEvent({ type: 'call-peer', callId: payload.callId, toUserId: peerId, displayName: user.displayName, avatarUrl: user.avatarUrl || null })
       if (user.id.localeCompare(peerId) < 0) await createCallPeer(peerId, true)
       setCallState(prev => prev ? { ...prev, participants: [...callRef.current.participants.values()] } : prev)
       return
     }
     if (payload.type === 'call-peer' && payload.toUserId === user?.id) {
       if (callRef.current.callId !== payload.callId) return
-      callRef.current.participants.set(payload.fromUserId, { id: payload.fromUserId, name: payload.displayName || 'Participant' })
+      callRef.current.participants.set(payload.fromUserId, { id: payload.fromUserId, name: payload.displayName || 'Participant', avatarUrl: payload.avatarUrl || null })
       setCallState(prev => prev ? { ...prev, participants: [...callRef.current.participants.values()] } : prev)
       if (user.id.localeCompare(payload.fromUserId) < 0) await createCallPeer(payload.fromUserId, true)
       return
@@ -814,6 +1040,7 @@ function AuthenticatedApp() {
       if (!pc) return
       try {
         if (payload.signal?.description) {
+          if (payload.signal.description.type === 'offer' && pc.signalingState === 'have-local-offer') await pc.setLocalDescription({ type: 'rollback' })
           await pc.setRemoteDescription(payload.signal.description)
           await drainCallCandidates(payload.fromUserId, pc)
           if (payload.signal.description.type === 'offer') {
@@ -843,8 +1070,224 @@ function AuthenticatedApp() {
         callId: payload.callId,
         mode: callRef.current.mode,
         displayName: user.displayName,
+        avatarUrl: user.avatarUrl || null,
       })
     }
+  }
+  const renegotiateCallPeer = async (peerId, pc) => {
+    if (!pc || pc.signalingState === 'closed') return
+    if (pc.signalingState !== 'stable') {
+      if (!pc.__screenShareNegotiationPending) {
+        pc.__screenShareNegotiationPending = true
+        const retry = () => {
+          if (pc.signalingState === 'closed') {
+            pc.removeEventListener('signalingstatechange', retry)
+            pc.__screenShareNegotiationPending = false
+          } else if (pc.signalingState === 'stable') {
+            pc.removeEventListener('signalingstatechange', retry)
+            pc.__screenShareNegotiationPending = false
+            void renegotiateCallPeer(peerId, pc)
+          }
+        }
+        pc.addEventListener('signalingstatechange', retry)
+      }
+      return
+    }
+    try {
+      const offer = await pc.createOffer()
+      await pc.setLocalDescription(offer)
+      sendCallEvent({ type: 'call-signal', callId: callRef.current.callId, toUserId: peerId, signal: { description: pc.localDescription } })
+    } catch (error) { setChatError('Unable to update screen sharing: ' + error.message) }
+  }
+  const startScreenShare = async () => {
+    const current = callRef.current
+    if (!current.callId) return
+    if (current.screenStream || screenSharing || screenShareStarting) return
+    if (!window.isSecureContext) {
+      setChatError('Screen sharing requires a secure HTTPS connection.')
+      return
+    }
+    if (!navigator.mediaDevices?.getDisplayMedia) {
+      setChatError('This browser/device does not support screen sharing. Try an updated desktop Chrome or Edge browser.')
+      return
+    }
+    setScreenShareStarting(true)
+    let share = null
+    try {
+      const shareProfiles = { low: { width: 960, height: 540, fps: 15 }, balanced: { width: 1920, height: 1080, fps: 24 }, high: { width: 2560, height: 1440, fps: 30 } }
+      const selectedProfile = shareProfiles[shareQuality] || shareProfiles.balanced
+      share = await navigator.mediaDevices.getDisplayMedia({
+        video: { width: { ideal: selectedProfile.width, max: selectedProfile.width }, height: { ideal: selectedProfile.height, max: selectedProfile.height }, frameRate: { ideal: selectedProfile.fps, max: selectedProfile.fps } },
+        audio: shareTabAudio,
+      })
+      if (callRef.current !== current || !current.callId) {
+        share.getTracks().forEach(item => item.stop())
+        return
+      }
+      const track = share.getVideoTracks()[0]
+      if (!track) {
+        share.getTracks().forEach(item => item.stop())
+        setChatError('The selected screen or window did not provide a video track.')
+        return
+      }
+      current.screenStream = share
+      const displayAudioTrack = share.getAudioTracks().find(item => item.readyState === 'live') || null
+      setScreenAudioSharing(Boolean(displayAudioTrack))
+      current.screenAudioSenders = current.screenAudioSenders || new Map()
+      track.onended = () => { void stopScreenShare() }
+      for (const [peerId, pc] of current.peers) {
+        if (pc.connectionState === 'closed') continue
+        let sender = pc.getSenders().find(item => item.track?.kind === 'video')
+        if (sender) await sender.replaceTrack(track)
+        else sender = pc.addTrack(track, share)
+        current.screenSenders.set(peerId, sender)
+        if (displayAudioTrack) {
+          const audioSender = pc.addTrack(displayAudioTrack, share)
+          current.screenAudioSenders.set(peerId, audioSender)
+        }
+        await renegotiateCallPeer(peerId, pc)
+        // The user may leave the call while peer negotiation is still pending.
+        if (callRef.current !== current || !current.callId || current.screenStream !== share) {
+          share.getTracks().forEach(item => { item.onended = null; item.stop() })
+          return
+        }
+      }
+      if (callRef.current !== current || !current.callId || current.screenStream !== share) {
+        share.getTracks().forEach(item => { item.onended = null; item.stop() })
+        return
+      }
+      setScreenSharePaused(false)
+      setScreenSharing(true)
+    } catch (error) {
+      // Roll back any peers already switched to the display track.
+      if (current.screenStream) await stopScreenShare()
+      else if (share) share.getTracks().forEach(item => item.stop())
+      if (error.name === 'NotAllowedError') setChatError('Screen sharing permission was denied or cancelled.')
+      else if (error.name === 'AbortError') setChatError('Screen sharing was cancelled.')
+      else setChatError('Screen sharing failed: ' + (error.message || 'Unknown error'))
+    } finally {
+      setScreenShareStarting(false)
+    }
+  }
+  const toggleScreenSharePause = () => {
+    const current = callRef.current
+    const track = current.screenStream?.getVideoTracks().find(item => item.readyState === 'live')
+    if (!track || !screenSharing) return
+    const nextPaused = !screenSharePaused
+    track.enabled = !nextPaused
+    setScreenSharePaused(nextPaused)
+  }
+  const stopScreenShare = async () => {
+    const current = callRef.current
+    if (!current.screenStream || current.screenShareStopping) return
+    current.screenShareStopping = true
+    const share = current.screenStream
+    const cameraTrack = current.stream?.getVideoTracks().find(track => track.readyState === 'live') || null
+    try {
+      for (const [peerId, audioSender] of current.screenAudioSenders || []) {
+        const pc = current.peers.get(peerId)
+        if (!pc || !audioSender || pc.signalingState === 'closed') continue
+        try {
+          pc.removeTrack(audioSender)
+          await renegotiateCallPeer(peerId, pc)
+        } catch (error) { setChatError('Unable to stop shared tab audio cleanly: ' + error.message) }
+      }
+      current.screenAudioSenders?.clear()
+      for (const [peerId, sender] of current.screenSenders || []) {
+        const pc = current.peers.get(peerId)
+        if (!pc || !sender || pc.signalingState === 'closed') continue
+        try {
+          if (cameraTrack) await sender.replaceTrack(cameraTrack)
+          else await sender.replaceTrack(null)
+          await renegotiateCallPeer(peerId, pc)
+        } catch (error) { setChatError('Unable to stop screen sharing cleanly: ' + error.message) }
+      }
+    } finally {
+      share.getTracks().forEach(track => { track.onended = null; track.stop() })
+      if (current.screenStream === share) current.screenStream = null
+      current.screenSenders?.clear()
+      current.screenAudioSenders?.clear()
+      current.screenShareStopping = false
+      if (callRef.current === current) {
+        setScreenAudioSharing(false)
+        setScreenSharePaused(false)
+        setScreenSharing(false)
+      }
+    }
+  }
+  const openCallPictureInPicture = async () => {
+    const remote = remoteStreams.find(item => item.stream?.getTracks().some(track => track.readyState === 'live'))
+    const target = callState?.target || callState?.participants?.find(item => item.userId !== user.id) || {}
+    const displayName = active?.group ? (active.name || 'Group call') : (remote?.name || target.name || 'ONTORS Messenger call')
+    const avatarUrl = active?.group ? (active.avatarUrl || '') : (remote?.avatarUrl || target.avatarUrl || '')
+    const initials = String(displayName).trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'OM'
+    try {
+      // Document Picture-in-Picture gives audio-only calls a real floating card
+      // with caller photo and call controls on supported desktop Chromium browsers.
+      if (window.documentPictureInPicture?.requestWindow) {
+        const pipWindow = await window.documentPictureInPicture.requestWindow({ width: 340, height: 440 })
+        callPipWindowRef.current = pipWindow
+        const doc = pipWindow.document
+        doc.head.innerHTML = '<title>ONTORS Messenger Call</title><style>*{box-sizing:border-box}body{margin:0;padding:18px;background:var(--pip-bg);color:var(--pip-text);font:14px system-ui,sans-serif;display:flex;min-height:100vh;flex-direction:column;align-items:center;justify-content:center;gap:14px}.brand{font-size:11px;letter-spacing:2px;font-weight:800;color:var(--pip-accent)}.stage{width:100%;flex:1;min-height:190px;border-radius:22px;background:var(--pip-panel);display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}.stage video{width:100%;height:100%;object-fit:cover}.avatar{width:104px;height:104px;border-radius:50%;object-fit:cover;border:3px solid var(--pip-accent);box-shadow:0 8px 35px #0008}.initials{width:104px;height:104px;border-radius:50%;display:grid;place-items:center;background:var(--pip-accent);font-size:32px;font-weight:800}.name{font-size:18px;font-weight:750;text-align:center}.status{font-size:12px;color:#b7c1d8}.controls{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.controls button{border:0;border-radius:14px;padding:12px 14px;background:var(--pip-control);color:var(--pip-text);font-weight:700}.controls .end{background:#d94359}.controls button:focus-visible{outline:3px solid var(--pip-accent)}</style>'
+        const appTheme = getComputedStyle(document.querySelector('.app-shell') || document.documentElement)
+        doc.documentElement.style.setProperty('--pip-bg', appTheme.getPropertyValue('--bg').trim() || '#111827')
+        doc.documentElement.style.setProperty('--pip-panel', appTheme.getPropertyValue('--panel2').trim() || '#202b43')
+        doc.documentElement.style.setProperty('--pip-control', appTheme.getPropertyValue('--panel').trim() || '#34415e')
+        doc.documentElement.style.setProperty('--pip-text', appTheme.getPropertyValue('--text').trim() || '#ffffff')
+        doc.documentElement.style.setProperty('--pip-accent', appTheme.getPropertyValue('--accent').trim() || '#8296ff')
+        doc.body.innerHTML = '<div class="brand">ONTORS MESSENGER</div><div class="stage"><img class="avatar" alt="Participant profile" /><div class="initials" hidden></div><video autoplay playsinline hidden></video></div><div class="name"></div><div class="status">Call in progress · Return to app anytime</div><div class="controls"><button class="mute">Mute</button><button class="camera">Camera off</button><button class="return">Return</button><button class="end">End call</button></div>'
+        const avatar = doc.querySelector('.avatar')
+        const initialsNode = doc.querySelector('.initials')
+        const pipVideo = doc.querySelector('video')
+        const activeScreenStream = screenSharing && callRef.current.screenStream?.getVideoTracks().some(track => track.readyState === 'live')
+          ? callRef.current.screenStream
+          : null
+        const activePreviewStream = activeScreenStream || (remote?.stream?.getVideoTracks().some(track => track.readyState === 'live') ? remote.stream : null)
+        const liveVideo = Boolean(activePreviewStream)
+        doc.querySelector('.name').textContent = activeScreenStream ? 'Your screen' : displayName
+        if (activeScreenStream) doc.querySelector('.status').textContent = 'Sharing your screen'
+        if (avatarUrl) { avatar.src = messageAvatarUrl(avatarUrl) || avatarUrl; avatar.onerror = () => { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials } }
+        else { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials }
+        if (liveVideo) { pipVideo.hidden = false; avatar.hidden = true; initialsNode.hidden = true; pipVideo.srcObject = activePreviewStream; pipVideo.style.objectFit = activeScreenStream ? 'contain' : 'cover' }
+        const muteButton = doc.querySelector('.mute')
+        muteButton.textContent = callMutedRef.current ? 'Unmute' : 'Mute'
+        muteButton.addEventListener('click', event => {
+          const next = !callMutedRef.current
+          callMutedRef.current = next
+          callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next })
+          setCallMuted(next)
+          event.currentTarget.textContent = next ? 'Unmute' : 'Mute'
+        })
+        const cameraButton = doc.querySelector('.camera')
+        if (callRef.current.mode !== 'video') cameraButton.hidden = true
+        cameraButton.textContent = cameraEnabledRef.current ? 'Camera off' : 'Camera on'
+        cameraButton.addEventListener('click', event => {
+          const next = !cameraEnabledRef.current
+          cameraEnabledRef.current = next
+          callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = !next })
+          sendCallEvent({ type: 'call-camera-state', callId: callRef.current.callId, enabled: next })
+          setCameraEnabled(next)
+          event.currentTarget.textContent = next ? 'Camera off' : 'Camera on'
+        })
+        doc.querySelector('.return').addEventListener('click', () => { pipWindow.close(); window.focus() })
+        doc.querySelector('.end').addEventListener('click', () => { closeCall(true) })
+        pipWindow.addEventListener('pagehide', () => { if (callPipWindowRef.current === pipWindow) callPipWindowRef.current = null })
+        return
+      }
+      // Native video PiP requires an actual live video track; audio-only calls
+      // cannot display the app's avatar as a native PiP surface.
+      const video = document.querySelector('.call-remote-tile video, .call-self-tile video')
+      const hasLiveVideo = Boolean(video?.srcObject?.getVideoTracks?.().some(track => track.readyState === 'live'))
+      if (hasLiveVideo && video?.requestPictureInPicture && document.pictureInPictureEnabled) {
+        await video.requestPictureInPicture()
+      } else if (hasLiveVideo && video?.webkitSetPresentationMode) {
+        video.webkitSetPresentationMode('picture-in-picture')
+      } else if (!hasLiveVideo) {
+        setChatError('This device cannot show an avatar-only floating call window. Keep ONTORS Messenger open during audio calls, or use a browser with Document Picture-in-Picture support.')
+      } else {
+        setChatError('Floating call preview is not supported by this browser/device. The call may continue in the background according to OS policy.')
+      }
+    } catch (error) { setChatError('Unable to open floating call preview: ' + error.message) }
   }
   const startConversationCall = async mode => {
     if (!active?.id || callRef.current.callId) return
@@ -863,6 +1306,8 @@ function AuthenticatedApp() {
         callId,
         mode,
         stream,
+        screenStream: null,
+        screenSenders: new Map(),
         iceServers: Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length ? iceConfig.iceServers : callIceServersRef.current,
         answered: false,
         direction: 'outgoing',
@@ -874,13 +1319,16 @@ function AuthenticatedApp() {
         drainingCandidates: new Set(),
         remoteStreams: new Map(),
         recoveryTimers: new Map(),
+    recoveryAttempts: new Map(),
+    recoveryInFlight: new Set(),
       }
       setCallStatus('ringing')
+      setCallConnectionQuality('checking')
       setCallState({ callId, mode, participants: [], startedAt: null })
       // The invite registers this socket as the call owner on the server.
       // Do not immediately send call-join: both events cross an async membership
       // check in the Durable Object and can race, making the join arrive first.
-      sendCallEvent({ type: 'call-invite', callId, mode, displayName: user.displayName })
+      sendCallEvent({ type: 'call-invite', callId, mode, displayName: user.displayName, avatarUrl: user.avatarUrl || null })
       setCallState({ callId, mode, participants: [], maximum, startedAt: null })
       startCallTone(false)
       callRingTimeoutRef.current = window.setTimeout(() => {
@@ -904,24 +1352,29 @@ function AuthenticatedApp() {
         callId: invite.callId,
         mode: invite.mode,
         stream,
+        screenStream: null,
+        screenSenders: new Map(),
         iceServers: Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length ? iceConfig.iceServers : callIceServersRef.current,
         answered: true,
         direction: 'incoming',
         conversationId: active.id,
         startedAt: null,
         peers: new Map(),
-        participants: new Map(),
+        participants: new Map([[invite.callerId || 'caller', { id: invite.callerId || 'caller', name: invite.callerName || 'Caller', avatarUrl: invite.avatarUrl || null }]]),
         pendingCandidates: new Map(),
         drainingCandidates: new Set(),
         remoteStreams: new Map(),
         recoveryTimers: new Map(),
+    recoveryAttempts: new Map(),
+    recoveryInFlight: new Set(),
       }
       setCallStatus('answered')
-      setCallState({ callId: invite.callId, mode: invite.mode, participants: [], maximum, startedAt: null })
+      setCallConnectionQuality('checking')
+      setCallState({ callId: invite.callId, mode: invite.mode, participants: [{ id: invite.callerId || 'caller', name: invite.callerName || 'Caller', avatarUrl: invite.avatarUrl || null }], maximum, startedAt: null, target: { name: invite.callerName || 'Caller', avatarUrl: invite.avatarUrl || null } })
       setIncomingCall(null)
       clearCallRingTimeout()
       stopCallTone()
-      sendCallEvent({ type: 'call-join', callId: invite.callId, mode: invite.mode, displayName: user.displayName })
+      sendCallEvent({ type: 'call-join', callId: invite.callId, mode: invite.mode, displayName: user.displayName, avatarUrl: user.avatarUrl || null })
     } catch (error) { setChatError(callMediaErrorMessage(error, 'join')); setIncomingCall(null) }
   }
 
@@ -1819,15 +2272,14 @@ function AuthenticatedApp() {
       </section></>}
       {pendingChatAction && <div className="safety-confirm-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingChatAction(null) }}><section className="safety-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="safety-confirm-title"><div className="safety-confirm-icon">⚠️</div><span className="safety-confirm-eyebrow">ONTORS MESSENGER · SAFETY CHECK</span><h2 id="safety-confirm-title">{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'Delete conversation?' : pendingChatAction.action === 'block' ? 'Block this person?' : pendingChatAction.action === 'archive' ? 'Archive this conversation?' : 'Restrict this conversation?'}</h2><p>{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'This conversation will be removed from your inbox. Make sure you selected the right person.' : pendingChatAction.action === 'block' ? 'This person will no longer be able to contact you. Continue only if you are sure.' : pendingChatAction.action === 'archive' ? 'The conversation will move out of your main inbox. You can find it in Archive.' : 'This conversation will be moved to Restricted. You can undo this later.'}</p><strong className="safety-confirm-name">{pendingChatAction.name}</strong><div className="safety-confirm-actions"><button onClick={() => setPendingChatAction(null)}>Cancel</button><button className="safety-confirm-proceed" onClick={confirmPendingChatAction}>Yes, continue</button></div></section></div>}
       {chatToast && <div className="chat-action-toast"><CheckCircle2 size={17}/>{chatToast}</div>}
-      {incomingCall && <div className="call-incoming-card"><div className="call-incoming-avatar"><Avatar person={{ displayName: incomingCall.callerName }} size="large"/></div><div><strong>{incomingCall.callerName}</strong><span>Incoming {incomingCall.mode === 'video' ? 'video' : 'audio'} call</span><small className="call-ringing-label">Ringing…</small></div><button className="call-answer" onClick={joinIncomingCall}>Answer</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); stopCallTone(); setIncomingCall(null) }}>Decline</button></div>}
+      {incomingCall && <div className="call-incoming-card"><div className="call-incoming-avatar"><Avatar person={{ displayName: incomingCall.callerName, avatarUrl: incomingCall.avatarUrl }} size="large"/></div><div><strong>{incomingCall.callerName}</strong><span>Incoming {incomingCall.mode === 'video' ? 'video' : 'audio'} call</span><small className="call-ringing-label">Ringing…</small></div><button className="call-answer" onClick={joinIncomingCall}>Answer</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); stopCallTone(); setIncomingCall(null) }}>Decline</button></div>}
       {callState && <div className="call-overlay" onClick={() => {
         document.querySelectorAll('.call-remote-tile audio, .call-remote-tile video').forEach(media => {
           if (media.paused) media.play().catch(error => {
             if (error.name !== 'NotAllowedError') setChatError('Call playback could not start: ' + error.message)
           })
         })
-      }}><div className="call-window"><div className="call-topline"><span className={callStatus === 'connected' ? 'call-live-dot' : 'call-pending-dot'}/>{callStatus === 'connected' ? 'CONNECTED' : callStatus === 'answered' ? 'ANSWERED · CONNECTING' : callStatus === 'failed' ? 'CONNECTION FAILED' : callStatus === 'connecting' ? 'CONNECTING' : 'CALLING'} · {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p className="call-duration">{callStatus === 'connected' ? formatCallDuration(callState.startedAt) : callStatus === 'answered' ? 'They answered. Connecting audio and video…' : callStatus === 'failed' ? 'Could not establish media connection. Try again or change network.' : callStatus === 'connecting' ? 'Establishing secure connection…' : 'Ringing · waiting for answer'}</p><div className="call-remote-grid">{remoteStreams.map(item => <div className="call-remote-tile" key={item.userId}>{callState.mode === 'video' ? <video autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} /> : <audio autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} />}<span>{item.name}</span></div>)}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} /><span>You</span></div>}{callState.mode === 'audio' && <div className="call-audio-note">Microphone is on. Keep this conversation open while talking.</div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}<button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
-      {groupActionConfirm && <div className="overlay group-action-overlay" onClick={() => !groupActionLoading && setGroupActionConfirm(null)}><section className={`group-action-card ${groupActionConfirm.type === 'remove' ? 'is-danger' : groupActionConfirm.type === 'promote' ? 'is-promote' : 'is-demote'}`} role="dialog" aria-modal="true" aria-labelledby="group-action-title" onClick={event => event.stopPropagation()}><div className="group-action-orb"><span>{groupActionConfirm.type === 'remove' ? <Trash2 size={27}/> : <ShieldCheck size={28}/>}</span><i/><i/></div><div className="group-action-kicker">{groupActionConfirm.type === 'remove' ? 'MEMBER ACCESS' : 'GROUP PERMISSIONS'}</div><h2 id="group-action-title">{groupActionConfirm.type === 'remove' ? 'Remove member?' : groupActionConfirm.type === 'promote' ? 'Make group admin?' : 'Remove admin role?'}</h2><p>{groupActionConfirm.type === 'remove' ? <><strong>{groupActionConfirm.member.displayName}</strong> will no longer be able to see or participate in this group.</> : groupActionConfirm.type === 'promote' ? <><strong>{groupActionConfirm.member.displayName}</strong> will be able to manage members and group settings.</> : <><strong>{groupActionConfirm.member.displayName}</strong> will return to the member role and lose admin permissions.</>}</p><div className="group-action-person"><Avatar person={{displayName:groupActionConfirm.member.displayName,avatarUrl:groupActionConfirm.member.avatarUrl,color:'blue'}}/><span><strong>{groupActionConfirm.member.displayName}</strong><small>{groupActionConfirm.type === 'promote' ? 'New administrator' : groupActionConfirm.type === 'demote' ? 'Change to member' : 'Remove from this group'}</small></span><span className="group-action-badge">{groupActionConfirm.type === 'remove' ? 'REMOVE' : groupActionConfirm.type === 'promote' ? 'ADMIN' : 'MEMBER'}</span></div><div className="group-action-buttons"><button type="button" className="group-action-cancel" disabled={groupActionLoading} onClick={() => setGroupActionConfirm(null)}>Cancel</button><button type="button" className="group-action-confirm" disabled={groupActionLoading} onClick={confirmGroupMemberAction}>{groupActionLoading ? 'Please wait…' : groupActionConfirm.type === 'remove' ? 'Remove member' : groupActionConfirm.type === 'promote' ? 'Make admin' : 'Remove admin'}</button></div></section></div>}
+      }}><div className="call-window"><div className="call-topline"><span className={callStatus === 'connected' ? 'call-live-dot' : 'call-pending-dot'}/>{callStatus === 'connected' ? 'CONNECTED' : callStatus === 'answered' ? 'ANSWERED · CONNECTING' : callStatus === 'failed' ? 'CONNECTION FAILED' : callStatus === 'connecting' ? 'CONNECTING' : 'CALLING'} <span className={`call-quality-badge is-${callConnectionQuality}`}><i/>{callConnectionQuality === 'good' ? 'Stable connection' : callConnectionQuality === 'recovering' ? 'Reconnecting…' : callConnectionQuality === 'poor' ? 'Connection issue' : 'Checking network'}</span> · {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p className="call-duration">{callStatus === 'connected' ? formatCallDuration(callState.startedAt) : callStatus === 'answered' ? 'They answered. Connecting audio and video…' : callStatus === 'failed' ? 'Could not establish media connection. Try again or change network.' : callStatus === 'connecting' ? 'Establishing secure connection…' : 'Ringing · waiting for answer'}</p><div className="call-remote-grid">{remoteStreams.filter(item => callState.mode === 'video' || item.stream.getVideoTracks().some(track => track.readyState === 'live')).map(item => <div className="call-remote-tile" key={item.userId}>{callWhiteboards[item.userId] && <WhiteboardSurface elements={callWhiteboards[item.userId].elements} editable={false}/>}{callState.mode === 'video' || item.stream.getVideoTracks().some(track => track.readyState === 'live') ? <video autoPlay playsInline ref={node => { if (node) { node.autoPictureInPicture = true; node.disablePictureInPicture = false; if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} /> : <audio autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} />}{(remoteCameraStates[item.userId] === false || !item.stream.getVideoTracks().some(track => track.readyState === 'live' && track.enabled)) && <div className="call-video-avatar"><Avatar person={{ displayName: item.name, avatarUrl: item.avatarUrl }} size="large"/></div>}<span>{item.name}</span>{item.stream.getVideoTracks().some(track => track.readyState === 'live') && <button type="button" className="call-video-fullscreen" aria-label={`View ${item.name}'s video fullscreen`} title="Full screen" onClick={event => { const tile = event.currentTarget.closest('.call-remote-tile'); const video = tile?.querySelector('video'); if (tile?.requestFullscreen) tile.requestFullscreen().catch(() => video?.webkitEnterFullscreen?.()); else video?.webkitEnterFullscreen?.(); }}>⛶</button>}</div>)}{callState.mode === 'video' && !remoteStreams.length && callState.target && <div className="call-remote-tile call-target-tile"><div className="call-video-avatar"><Avatar person={{ displayName: callState.target.name, avatarUrl: callState.target.avatarUrl }} size="large"/></div><span>{callState.target.name}</span><small>Calling…</small></div>}{callState.mode === 'video' && callRef.current.stream && <div className="call-remote-tile call-self-tile"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} />{callWhiteboards[user.id] && <WhiteboardSurface elements={callWhiteboards[user.id].elements} editable onChange={updateWhiteboard}/>}{!screenSharing && !cameraEnabled && <div className="call-video-avatar"><Avatar person={{ displayName: user.displayName, avatarUrl: user.avatarUrl }} size="large"/></div>}<span>You</span></div>}{screenSharing && <div className="call-remote-tile call-screen-preview"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.screenStream) node.srcObject = callRef.current.screenStream }} /><span>{screenSharePaused ? 'Screen sharing paused' : 'Your screen'}{screenAudioSharing ? ' · Tab audio shared' : ' · Video only'}</span></div>}{callState.mode === 'audio' && <div className="call-audio-note"><div className="call-audio-participants">{remoteStreams.length ? remoteStreams.map(item => <div className="call-audio-person" key={item.userId}><Avatar person={{ displayName: item.name, avatarUrl: item.avatarUrl }} size="large"/><strong>{item.name}</strong></div>) : callState.target ? <div className="call-audio-person call-target-person"><Avatar person={{ displayName: callState.target.name, avatarUrl: callState.target.avatarUrl }} size="large"/><strong>{callState.target.name}</strong><small>{callRef.current.direction === 'outgoing' ? (callStatus === 'ringing' ? 'Calling…' : 'Waiting to connect') : 'On the call'}</small></div> : null}<div className="call-audio-person"><Avatar person={{ displayName: user.displayName, avatarUrl: user.avatarUrl }} size="large"/><strong>You</strong></div></div><span>Microphone is on</span></div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); sendCallEvent({ type: 'call-camera-state', callId: callRef.current.callId, enabled: next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}{callState.mode === 'video' && (callWhiteboards[user.id] ? <button className="call-whiteboard-toggle active" onClick={stopWhiteboard}>Close whiteboard</button> : <button className="call-whiteboard-toggle" onClick={startWhiteboard}>Whiteboard</button>)}{screenSharing && <button className={screenSharePaused ? 'call-share-button' : 'call-share-button is-sharing'} onClick={toggleScreenSharePause}>{screenSharePaused ? 'Resume share' : 'Pause share'}</button>}<button className={screenSharing ? 'call-share-button is-sharing' : 'call-share-button'} disabled={screenShareStarting} onClick={() => screenSharing ? stopScreenShare() : void startScreenShare()}>{screenSharing ? 'Stop sharing' : screenShareStarting ? 'Opening picker…' : 'Share screen'}</button><button onClick={openCallPictureInPicture}>Mini view</button><button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
       {groupPhotoCropFile && <ProfilePhotoCropper file={groupPhotoCropFile} onCancel={() => setGroupPhotoCropFile(null)} onSave={saveCroppedGroupPhoto} busy={groupPhotoBusy} />}
       {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS & SETTINGS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div>
