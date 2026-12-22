@@ -964,6 +964,78 @@ async function handle(request, env, ctx) {
     return json({ avatarUrl: groupPhoto?.profile_photo_key || null, members: (result.results || []).map(member => ({ ...member, avatarUrl: member.profilePhotoKey ? (member.profilePhotoKey.startsWith("http://") || member.profilePhotoKey.startsWith("https://") ? member.profilePhotoKey : member.profilePhotoKey.startsWith("//") ? `https:${member.profilePhotoKey}` : `/api/media/${encodeURIComponent(member.profilePhotoKey)}`) : null })) });
   }
 
+  const addMembersMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/members\/add$/i);
+  if (addMembersMatch && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = addMembersMatch[1];
+    const group = await env.DB.prepare("SELECT is_group, member_add_policy FROM conversations WHERE id = ?").bind(conversationId).first();
+    if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found." }, 404);
+    let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const ids = [...new Set((Array.isArray(body.userIds) ? body.userIds : []).map(String))].filter(id => id && id !== user.id);
+    if (!ids.length || ids.length > 50) return json({ error: "Select 1–50 people to add." }, 400);
+    const currentCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_members WHERE conversation_id = ?").bind(conversationId).first();
+    if (Number(currentCount?.count || 0) + ids.length > 500) return json({ error: "This group has reached its 500-member limit." }, 400);
+    const placeholders = ids.map(() => "?").join(",");
+    const found = await env.DB.prepare(`SELECT id FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
+    if ((found.results || []).length !== ids.length) return json({ error: "One or more selected accounts were not found." }, 404);
+    const existing = await env.DB.prepare(`SELECT user_id FROM conversation_members WHERE conversation_id = ? AND user_id IN (${ids.map(() => "?").join(",")})`).bind(conversationId, ...ids).all();
+    const already = new Set((existing.results || []).map(row => row.user_id));
+    const candidates = ids.filter(id => !already.has(id));
+    if (!candidates.length) return json({ added: [], requested: [], message: "Everyone selected is already in this group." });
+    const actor = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+    const canAddImmediately = actor?.role === "admin" || group.member_add_policy === "anyone";
+    if (canAddImmediately) {
+      await env.DB.batch(candidates.map(id => env.DB.prepare("INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'member')").bind(conversationId, id)));
+      try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "group-members-updated" }) }); } catch {}
+      return json({ added: candidates, requested: [], message: "Members added to the group." });
+    }
+    const createdAt = new Date().toISOString();
+    await env.DB.batch(candidates.map(id => env.DB.prepare("INSERT OR IGNORE INTO group_member_add_requests (id, conversation_id, requester_id, target_user_id, created_at) VALUES (?, ?, ?, ?, ?)").bind(randomId(), conversationId, user.id, id, createdAt)));
+    return json({ added: [], requested: candidates, message: "Request sent to group admins for approval." }, 202);
+  }
+
+  const groupRequestsMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/member-requests$/i);
+  if (groupRequestsMatch && request.method === "GET") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const conversationId = groupRequestsMatch[1];
+    const group = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ?").bind(conversationId).first();
+    if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found." }, 404);
+    const actor = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+    if (actor?.role !== "admin") return json({ error: "Only group admins can review member requests." }, 403);
+    const result = await env.DB.prepare("SELECT r.id, r.target_user_id AS targetUserId, r.created_at AS createdAt, requester.display_name AS requesterName, target.display_name AS targetName FROM group_member_add_requests r JOIN users requester ON requester.id = r.requester_id JOIN users target ON target.id = r.target_user_id WHERE r.conversation_id = ? AND r.status = 'pending' ORDER BY r.created_at ASC LIMIT 100").bind(conversationId).all();
+    return json({ requests: result.results || [] });
+  }
+
+  const reviewMemberRequestMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/member-requests\/([a-f0-9-]+)$/i);
+  if (reviewMemberRequestMatch && request.method === "POST") {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const [, conversationId, requestId] = reviewMemberRequestMatch;
+    const group = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ?").bind(conversationId).first();
+    if (!group?.is_group || !await requireMembership(env, conversationId, user.id)) return json({ error: "Group not found." }, 404);
+    const actor = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
+    if (actor?.role !== "admin") return json({ error: "Only group admins can approve member requests." }, 403);
+    let body; try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const action = body.action === "approve" ? "approve" : body.action === "reject" ? "reject" : "";
+    if (!action) return json({ error: "Choose approve or reject." }, 400);
+    const pending = await env.DB.prepare("SELECT target_user_id FROM group_member_add_requests WHERE id = ? AND conversation_id = ? AND status = 'pending'").bind(requestId, conversationId).first();
+    if (!pending) return json({ error: "This request is no longer pending." }, 404);
+    if (action === "approve") {
+      const count = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_members WHERE conversation_id = ?").bind(conversationId).first();
+      if (Number(count?.count || 0) >= 500) return json({ error: "This group has reached its 500-member limit." }, 400);
+      await env.DB.batch([
+        env.DB.prepare("INSERT OR IGNORE INTO conversation_members (conversation_id, user_id, role) VALUES (?, ?, 'member')").bind(conversationId, pending.target_user_id),
+        env.DB.prepare("UPDATE group_member_add_requests SET status = 'approved', reviewed_by = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'").bind(user.id, new Date().toISOString(), requestId),
+      ]);
+      try { await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/broadcast", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ type: "group-members-updated" }) }); } catch {}
+      return json({ ok: true, action, userId: pending.target_user_id });
+    }
+    await env.DB.prepare("UPDATE group_member_add_requests SET status = 'rejected', reviewed_by = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'").bind(user.id, new Date().toISOString(), requestId).run();
+    return json({ ok: true, action });
+  }
+
   const groupPhotoMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/photo$/i);
   if (groupPhotoMatch && request.method === "POST") {
     const user = await currentUser(request, env);
@@ -993,10 +1065,20 @@ async function handle(request, env, ctx) {
     if (membership?.role !== "admin") return json({ error: "Only group admins can change group settings." }, 403);
     let body;
     try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
-    const title = String(body.title || "").trim();
-    if (title.length < 2 || title.length > 80) return json({ error: "Group name must be 2–80 characters." }, 400);
-    await env.DB.prepare("UPDATE conversations SET title = ? WHERE id = ? AND is_group = 1").bind(title, conversationId).run();
-    return json({ ok: true, title });
+    const updates = [];
+    let title = null;
+    if (Object.hasOwn(body, "title")) {
+      title = String(body.title || "").trim();
+      if (title.length < 2 || title.length > 80) return json({ error: "Group name must be 2–80 characters." }, 400);
+      updates.push(["title", title]);
+    }
+    if (Object.hasOwn(body, "memberAddPolicy")) {
+      if (!["admin_approval", "anyone"].includes(body.memberAddPolicy)) return json({ error: "Choose admin approval or anyone can add." }, 400);
+      updates.push(["member_add_policy", body.memberAddPolicy]);
+    }
+    if (!updates.length) return json({ error: "No supported group setting supplied." }, 400);
+    for (const [column, value] of updates) await env.DB.prepare("UPDATE conversations SET " + column + " = ? WHERE id = ? AND is_group = 1").bind(value, conversationId).run();
+    return json({ ok: true, ...(title ? { title } : {}), ...(Object.hasOwn(body, "memberAddPolicy") ? { memberAddPolicy: body.memberAddPolicy } : {}) });
   }
 
   const memberRoleMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/members\/([a-f0-9-]+)\/role$/i);
