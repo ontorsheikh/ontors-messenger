@@ -1523,6 +1523,28 @@ export class ChatRoom {
       }
       const callTypes = new Set(["call-invite", "call-join", "call-peer", "call-signal", "call-leave", "call-end", "call-reject", "call-whiteboard", "call-camera-state"]);
       if (!callTypes.has(payload.type) || typeof payload.callId !== "string" || payload.callId.length > 100) return;
+      // WebSocket clients cannot attach custom headers, so avatarUrl in the
+      // socket attachment may be empty. Resolve the authenticated participant's
+      // current profile photo from D1 before forwarding call identity events.
+      if (["call-invite", "call-join", "call-peer"].includes(payload.type)) {
+        try {
+          const profile = await this.env.DB.prepare(
+            "SELECT profile_photo_key FROM users WHERE id = ? LIMIT 1"
+          ).bind(attachment.userId).first();
+          const storedPhoto = profile?.profile_photo_key ? String(profile.profile_photo_key).trim() : "";
+          attachment.avatarUrl = !storedPhoto
+            ? null
+            : /^https?:\\/\\//i.test(storedPhoto)
+              ? storedPhoto
+              : storedPhoto.startsWith("//")
+                ? "https:" + storedPhoto
+                : "/api/media/" + encodeURIComponent(storedPhoto);
+          socket.serializeAttachment(attachment);
+        } catch {
+          attachment.avatarUrl = attachment.avatarUrl || null;
+        }
+      }
+
       const callSockets = this.ctx.getWebSockets();
       const matchingCallSockets = callSockets.filter((candidate) => {
         try {
