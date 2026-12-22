@@ -1953,9 +1953,12 @@
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
 
-/* Keep every camera feed in its natural, non-mirrored orientation.
-   Only the camera owner should see the same orientation sent to other participants. */
-.call-self-tile > video,
+/* Correct only the local selfie preview's left-right orientation.
+   This is a display-only transform: the WebRTC camera track sent to others,
+   remote participant video, and screen sharing remain untouched. */
+.call-self-tile > video {
+  transform: scaleX(-1) !important;
+}
 .call-remote-tile > video,
 .call-screen-preview > video {
   transform: none !important;
