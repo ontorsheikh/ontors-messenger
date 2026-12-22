@@ -1,3 +1,5 @@
+import * as WebPush from "@portable/web-push";
+
 const SESSION_COOKIE = "ontors_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 30;
 const PASSWORD_ITERATIONS = 310000;
@@ -327,7 +329,55 @@ async function handleSupportRoutes(request, env, url) {
   return null;
 }
 
-async function handle(request, env) {
+
+async function sendMessagePushes(env, conversationId, senderId, senderName, messageBody, messageId) {
+  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) return;
+  const conversation = await env.DB.prepare("SELECT is_group FROM conversations WHERE id = ? LIMIT 1").bind(conversationId).first();
+  if (!conversation) return;
+  const recipients = await env.DB.prepare(
+    "SELECT cm.user_id, ns.preferences_json FROM conversation_members cm LEFT JOIN conversation_user_settings cus ON cus.conversation_id = cm.conversation_id AND cus.user_id = cm.user_id LEFT JOIN notification_preferences ns ON ns.user_id = cm.user_id WHERE cm.conversation_id = ? AND cm.user_id != ? AND cus.deleted_at IS NULL",
+  ).bind(conversationId, senderId).all();
+  const group = Boolean(conversation.is_group);
+  const body = String(messageBody || "").replace(/\\s+/g, " ").trim().slice(0, 140) || "You received a new message.";
+  for (const recipient of recipients.results || []) {
+    let preferences = {};
+    try { preferences = recipient.preferences_json ? JSON.parse(recipient.preferences_json) : {}; } catch {}
+    if (preferences.enabled === false || preferences.desktop === false ||
+      (group && preferences.groupMessages === false) || (!group && preferences.privateMessages === false)) continue;
+    const subscriptions = await env.DB.prepare(
+      "SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?",
+    ).bind(recipient.user_id).all();
+    const payload = JSON.stringify({
+      title: group ? senderName + " · Group message" : senderName,
+      body,
+      icon: "/logo.png",
+      badge: "/favicon.png",
+      tag: "ontors-message-" + conversationId,
+      data: { conversationId, messageId, url: "/?conversation=" + encodeURIComponent(conversationId) },
+      silent: preferences.sound === false,
+      timestamp: Date.now(),
+    });
+    await Promise.allSettled((subscriptions.results || []).map(async (row) => {
+      const subscription = { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } };
+      try {
+        const result = await WebPush.send({
+          subscription, payload,
+          vapid: { subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY },
+          ttl: 3600, urgency: "high",
+        });
+        if (result.kind === "gone") await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run();
+      } catch (error) {
+        if (error?.status === 404 || error?.status === 410) {
+          await env.DB.prepare("DELETE FROM push_subscriptions WHERE endpoint = ?").bind(row.endpoint).run();
+        } else {
+          console.warn("[ONTORS push] delivery failed:", error?.status || error?.message || "unknown error");
+        }
+      }
+    }));
+  }
+}
+
+async function handle(request, env, ctx) {
   const url = new URL(request.url);
 
   // Notification preferences are stored per account so choices survive sign-in
@@ -1205,6 +1255,7 @@ async function handle(request, env) {
         body: JSON.stringify({ type: "message", message: created }),
       });
     } catch { /* Message remains stored in D1 if live delivery is temporarily unavailable. */ }
+    if (ctx?.waitUntil) ctx.waitUntil(sendMessagePushes(env, conversationId, user.id, created.sender_name, messageBody, messageId));
     return json({ message: created }, 201);
   }
 
@@ -1396,7 +1447,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (!["GET", "POST", "PATCH", "DELETE"].includes(request.method)) return json({ error: "Method not allowed." }, 405, cors);
     try {
-      const response = await handle(request, env);
+      const response = await handle(request, env, ctx);
       if (response.webSocket) return response;
       const headers = new Headers(response.headers);
       for (const [key, value] of Object.entries(cors)) headers.set(key, value);
