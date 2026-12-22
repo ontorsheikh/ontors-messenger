@@ -7,7 +7,7 @@ import GuestRoom from './GuestRoom.jsx'
 import { api } from './lib/api.js'
 import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2, Reply,
-  Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck, Play, Pause,
+  Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck, Play, Pause, Volume2,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
   LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2, Upload
 } from 'lucide-react'
