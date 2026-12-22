@@ -329,6 +329,35 @@ async function handleSupportRoutes(request, env, url) {
 
 async function handle(request, env) {
   const url = new URL(request.url);
+
+  // Notification preferences are stored per account so choices survive sign-in
+  // on another browser or device. Actual Web Push delivery is wired separately.
+  if (url.pathname === "/api/notifications/preferences" && (request.method === "GET" || request.method === "PATCH")) {
+    const user = await currentUser(request, env);
+    if (!user) return json({ error: "Please sign in." }, 401);
+    const defaults = { enabled: true, privateMessages: true, groupMessages: true, calls: true, sound: true, desktop: true };
+    if (request.method === "GET") {
+      const row = await env.DB.prepare("SELECT preferences_json FROM notification_preferences WHERE user_id = ? LIMIT 1").bind(user.id).first();
+      let saved = {};
+      try { saved = row?.preferences_json ? JSON.parse(row.preferences_json) : {}; } catch {}
+      return json({ preferences: { ...defaults, ...saved } });
+    }
+    let body;
+    try { body = await readBody(request); } catch { return json({ error: "Invalid request body." }, 400); }
+    const supplied = body.preferences;
+    if (!supplied || typeof supplied !== "object" || Array.isArray(supplied)) return json({ error: "Invalid notification preferences." }, 400);
+    const preferences = { ...defaults };
+    for (const key of Object.keys(defaults)) {
+      if (Object.hasOwn(supplied, key)) {
+        if (typeof supplied[key] !== "boolean") return json({ error: "Notification preferences must be boolean values." }, 400);
+        preferences[key] = supplied[key];
+      }
+    }
+    await env.DB.prepare(
+      "INSERT INTO notification_preferences (user_id, preferences_json, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET preferences_json = excluded.preferences_json, updated_at = excluded.updated_at",
+    ).bind(user.id, JSON.stringify(preferences), new Date().toISOString()).run();
+    return json({ ok: true, preferences });
+  }
   if (request.method === "GET" && url.pathname === "/api/call/ice-servers") {
     const user = await currentUser(request, env);
     if (!user) return json({ error: "Please sign in." }, 401);
