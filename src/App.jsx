@@ -268,6 +268,7 @@ function AuthenticatedApp() {
     remoteStreams: new Map(),
     recoveryTimers: new Map(),
   })
+  const callPipWindowRef = useRef(null)
   const callIceServersRef = useRef([
     { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:443"] },
     { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302", "stun:stun2.l.google.com:19302"] },
@@ -635,6 +636,8 @@ function AuthenticatedApp() {
   }
   const closeCall = (notify = true) => {
     const current = callRef.current
+    if (callPipWindowRef.current && !callPipWindowRef.current.closed) callPipWindowRef.current.close()
+    callPipWindowRef.current = null
     stopCallTone()
     clearCallRingTimeout()
     if (notify && current.callId) {
@@ -923,12 +926,53 @@ function AuthenticatedApp() {
     setScreenSharing(false)
   }
   const openCallPictureInPicture = async () => {
-    const video = document.querySelector('.call-remote-tile video, .call-self-tile video')
+    const remote = remoteStreams.find(item => item.stream?.getTracks().some(track => track.readyState === 'live'))
+    const target = callState?.target || callState?.participants?.find(item => item.userId !== user.id) || {}
+    const displayName = remote?.name || target.name || 'ONTORS Messenger call'
+    const avatarUrl = remote?.avatarUrl || target.avatarUrl || ''
+    const initials = String(displayName).trim().split(/\\s+/).slice(0, 2).map(part => part[0]).join('').toUpperCase() || 'OM'
     try {
+      // Document Picture-in-Picture gives audio-only calls a real floating card
+      // with caller photo and call controls on supported desktop Chromium browsers.
+      if (documentPictureInPicture?.requestWindow) {
+        const pipWindow = await documentPictureInPicture.requestWindow({ width: 340, height: 440 })
+        callPipWindowRef.current = pipWindow
+        const doc = pipWindow.document
+        doc.head.innerHTML = '<title>ONTORS Messenger Call</title><style>*{box-sizing:border-box}body{margin:0;padding:18px;background:linear-gradient(145deg,#111827,#1b2540);color:#fff;font:14px system-ui,sans-serif;display:flex;min-height:100vh;flex-direction:column;align-items:center;justify-content:center;gap:14px}.brand{font-size:11px;letter-spacing:2px;font-weight:800;color:#9daeff}.stage{width:100%;flex:1;min-height:190px;border-radius:22px;background:#202b43;display:flex;align-items:center;justify-content:center;overflow:hidden;position:relative}.stage video{width:100%;height:100%;object-fit:cover}.avatar{width:104px;height:104px;border-radius:50%;object-fit:cover;border:3px solid #8296ff;box-shadow:0 8px 35px #0008}.initials{width:104px;height:104px;border-radius:50%;display:grid;place-items:center;background:#5368df;font-size:32px;font-weight:800}.name{font-size:18px;font-weight:750;text-align:center}.status{font-size:12px;color:#b7c1d8}.controls{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.controls button{border:0;border-radius:14px;padding:12px 14px;background:#34415e;color:white;font-weight:700}.controls .end{background:#d94359}.controls button:focus-visible{outline:3px solid #9daeff}</style>'
+        doc.body.innerHTML = '<div class="brand">ONTORS MESSENGER</div><div class="stage"><img class="avatar" alt="Participant profile" /><div class="initials" hidden></div><video autoplay playsinline hidden></video></div><div class="name"></div><div class="status">Call in progress · Return to app anytime</div><div class="controls"><button class="mute">Mute</button><button class="camera">Camera off</button><button class="return">Return</button><button class="end">End call</button></div>'
+        const avatar = doc.querySelector('.avatar')
+        const initialsNode = doc.querySelector('.initials')
+        const pipVideo = doc.querySelector('video')
+        const liveVideo = remote?.stream?.getVideoTracks().some(track => track.readyState === 'live')
+        doc.querySelector('.name').textContent = displayName
+        if (avatarUrl) { avatar.src = messageAvatarUrl(avatarUrl) || avatarUrl; avatar.onerror = () => { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials } }
+        else { avatar.hidden = true; initialsNode.hidden = false; initialsNode.textContent = initials }
+        if (liveVideo) { pipVideo.hidden = false; avatar.hidden = true; initialsNode.hidden = true; pipVideo.srcObject = remote.stream }
+        doc.querySelector('.mute').addEventListener('click', event => {
+          const next = !callMuted
+          callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next })
+          setCallMuted(next)
+          event.currentTarget.textContent = next ? 'Unmute' : 'Mute'
+        })
+        const cameraButton = doc.querySelector('.camera')
+        if (callRef.current.mode !== 'video') cameraButton.hidden = true
+        cameraButton.addEventListener('click', event => {
+          const next = !cameraEnabled
+          callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = !next })
+          setCameraEnabled(next)
+          event.currentTarget.textContent = next ? 'Camera off' : 'Camera on'
+        })
+        doc.querySelector('.return').addEventListener('click', () => { pipWindow.close(); window.focus() })
+        doc.querySelector('.end').addEventListener('click', () => { closeCall(true) })
+        pipWindow.addEventListener('pagehide', () => { if (callPipWindowRef.current === pipWindow) callPipWindowRef.current = null })
+        return
+      }
+      // Native video PiP is used on Safari/iOS and browsers without Document PiP.
+      const video = document.querySelector('.call-remote-tile video, .call-self-tile video')
       if (video?.requestPictureInPicture && document.pictureInPictureEnabled) await video.requestPictureInPicture()
       else if (video?.webkitSetPresentationMode) video.webkitSetPresentationMode('picture-in-picture')
-      else setChatError('Picture-in-Picture is not available on this device/browser. Background calling depends on browser and OS support.')
-    } catch (error) { setChatError('Unable to open Picture-in-Picture: ' + error.message) }
+      else setChatError('Floating call preview is not supported by this browser/device. The call may continue in the background according to OS policy.')
+    } catch (error) { setChatError('Unable to open floating call preview: ' + error.message) }
   }
   const startConversationCall = async mode => {
     if (!active?.id || callRef.current.callId) return
