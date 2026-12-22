@@ -133,7 +133,7 @@ export default function NotificationSettings({ onClose }) {
           } catch { /* Local preference still disables notifications on this account. */ }
           update('desktop', false)
         } else enableDesktop()
-      }}>{busy ? 'Enabling…' : preferences.desktop && permission === 'granted' ? 'Enabled' : permission === 'denied' ? 'Blocked' : 'Enable'}</button>
+      }}>{busy ? 'On…' : preferences.desktop && permission === 'granted' ? 'On' : 'Off'}</button>
       </div>
       <div className="notification-settings-note"><ShieldCheck size={15}/><span>{syncState || "Your choices are saved on this device. Browser permission is controlled by your browser."}</span></div>
       {feedback && <div className="notification-settings-feedback" role="status">{feedback}</div>}
