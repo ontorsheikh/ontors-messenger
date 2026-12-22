@@ -975,7 +975,7 @@ async function handle(request, env, ctx) {
     const ids = [...new Set((Array.isArray(body.userIds) ? body.userIds : []).map(String))].filter(id => id && id !== user.id);
     if (!ids.length || ids.length > 50) return json({ error: "Select 1–50 people to add." }, 400);
     const currentCount = await env.DB.prepare("SELECT COUNT(*) AS count FROM conversation_members WHERE conversation_id = ?").bind(conversationId).first();
-    if (Number(currentCount?.count || 0) + ids.length > 500) return json({ error: "This group has reached its 500-member limit." }, 400);
+    if (Number(currentCount?.count || 0) + ids.length > 500) { /* Rechecked against actual candidates below. */ }
     const placeholders = ids.map(() => "?").join(",");
     const found = await env.DB.prepare(`SELECT id FROM users WHERE id IN (${placeholders})`).bind(...ids).all();
     if ((found.results || []).length !== ids.length) return json({ error: "One or more selected accounts were not found." }, 404);
@@ -983,6 +983,7 @@ async function handle(request, env, ctx) {
     const already = new Set((existing.results || []).map(row => row.user_id));
     const candidates = ids.filter(id => !already.has(id));
     if (!candidates.length) return json({ added: [], requested: [], message: "Everyone selected is already in this group." });
+    if (Number(currentCount?.count || 0) + candidates.length > 500) return json({ error: "This group has reached its 500-member limit." }, 400);
     const actor = await env.DB.prepare("SELECT role FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, user.id).first();
     const canAddImmediately = actor?.role === "admin" || group.member_add_policy === "anyone";
     if (canAddImmediately) {
