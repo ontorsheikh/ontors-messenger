@@ -1030,6 +1030,14 @@ async function handle(request, env, ctx) {
     if (targetUserId === group.created_by) return json({ error: "The group creator cannot be removed." }, 400);
     if (!await requireMembership(env, conversationId, targetUserId)) return json({ error: "Member not found." }, 404);
     await env.DB.prepare("DELETE FROM conversation_members WHERE conversation_id = ? AND user_id = ?").bind(conversationId, targetUserId).run();
+    // Revoke the removed member's already-open live connection immediately.
+    try {
+      await env.CHAT_ROOMS.getByName(conversationId).fetch("https://chat-room/close-user", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userId: targetUserId }),
+      });
+    } catch { /* Membership deletion still blocks future handshakes and events. */ }
     return json({ ok: true, removedUserId: targetUserId });
   }
   const liveMatch = url.pathname.match(/^\/api\/conversations\/([a-f0-9-]+)\/live$/i);
