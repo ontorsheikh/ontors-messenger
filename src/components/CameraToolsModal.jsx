@@ -479,12 +479,17 @@ export default function CameraToolsModal({ onClose, onSend }) {
         <button type="button" disabled={recording || saving || busy} className={mode === 'video' ? 'active' : ''} onClick={async () => { await discardPreview(); setQrResult(''); setMode('video') }}><Video size={17}/> Video</button>
         <button type="button" disabled={recording || saving || busy} className={mode === 'qr' ? 'active' : ''} onClick={async () => { await discardPreview(); setQrResult(''); setMode('qr') }}><QrCode size={17}/> Scan QR</button>
       </nav>
-      <div className="camera-tools-view">
+      <div className={`camera-tools-view ${mode === 'qr' ? 'qr-mode' : ''}`}>
         {preview ? (preview.kind === 'photo'
           ? <img className="camera-tools-preview" src={preview.url} alt="Captured photo preview"/>
           : <video className="camera-tools-preview" src={preview.url} controls playsInline />)
           : <video ref={videoRef} className="camera-tools-live" autoPlay muted playsInline />}
-        {mode === 'qr' && !qrResult && !error && !preview && <div className="camera-qr-frame"><i/></div>}
+        {mode === 'qr' && !qrResult && !error && !preview && <>
+          <div className="camera-qr-shade" aria-hidden="true"/>
+          <div className="camera-qr-status"><span className="camera-qr-live-dot"/> LIVE SCANNER <span>•</span> AUTO DETECT</div>
+          <div className="camera-qr-frame" aria-hidden="true"><i/><b/><b/><b/><b/></div>
+          <div className="camera-qr-guidance"><QrCode size={17}/><span>Place the QR code inside the frame</span></div>
+        </>}
         {recording && <span className="camera-recording-badge"><i/> REC</span>}
         {!preview && !cameraReady && !error && <span className="camera-tools-loading">Camera চালু হচ্ছে…</span>}
       </div>
