@@ -2,99 +2,192 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, Video, QrCode, X, RotateCcw, Square, Circle, Send, Copy, ExternalLink, AlertCircle, FlipHorizontal } from 'lucide-react'
 import './CameraToolsModal.css'
 
+const DRAFT_DB_NAME = 'ontors-camera-drafts'
+const DRAFT_STORE_NAME = 'media'
+
+function saveCameraDraft(blob, kind) {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) {
+      reject(new Error('এই ব্রাউজারে temporary media storage support নেই।'))
+      return
+    }
+    const request = indexedDB.open(DRAFT_DB_NAME, 1)
+    request.onupgradeneeded = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains(DRAFT_STORE_NAME)) {
+        db.createObjectStore(DRAFT_STORE_NAME, { keyPath: 'id' })
+      }
+    }
+    request.onerror = () => reject(request.error || new Error('Temporary storage খোলা যায়নি।'))
+    request.onsuccess = () => {
+      const db = request.result
+      const id = globalThis.crypto?.randomUUID?.() || `camera-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const transaction = db.transaction(DRAFT_STORE_NAME, 'readwrite')
+      transaction.objectStore(DRAFT_STORE_NAME).put({ id, blob, kind, createdAt: Date.now(), type: blob.type })
+      transaction.oncomplete = () => { db.close(); resolve(id) }
+      transaction.onerror = () => { const error = transaction.error; db.close(); reject(error || new Error('Temporary media save করা যায়নি।')) }
+      transaction.onabort = () => { const error = transaction.error; db.close(); reject(error || new Error('Temporary media save বাতিল হয়েছে।')) }
+    }
+  })
+}
+
+function deleteCameraDraft(id) {
+  if (!id || !('indexedDB' in window)) return Promise.resolve()
+  return new Promise(resolve => {
+    const request = indexedDB.open(DRAFT_DB_NAME, 1)
+    request.onerror = () => resolve()
+    request.onsuccess = () => {
+      const db = request.result
+      if (!db.objectStoreNames.contains(DRAFT_STORE_NAME)) { db.close(); resolve(); return }
+      const transaction = db.transaction(DRAFT_STORE_NAME, 'readwrite')
+      transaction.objectStore(DRAFT_STORE_NAME).delete(id)
+      transaction.oncomplete = () => { db.close(); resolve() }
+      transaction.onerror = () => { db.close(); resolve() }
+      transaction.onabort = () => { db.close(); resolve() }
+    }
+  })
+}
+
 export default function CameraToolsModal({ onClose, onSend }) {
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   const rawStreamRef = useRef(null)
   const sourceVideoRef = useRef(null)
+  const captureCanvasRef = useRef(null)
+  const drawFrameRef = useRef(null)
+  const frameTimerRef = useRef(null)
   const mirrorRef = useRef(false)
   const recorderRef = useRef(null)
   const chunksRef = useRef([])
   const scanTimerRef = useRef(null)
+  const draftIdRef = useRef(null)
+  const previewUrlRef = useRef(null)
+  const discardingRef = useRef(false)
   const [mode, setMode] = useState('photo')
   const [error, setError] = useState('')
   const [preview, setPreview] = useState(null)
   const [recording, setRecording] = useState(false)
   const [qrResult, setQrResult] = useState('')
   const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [cameraReady, setCameraReady] = useState(false)
   const [cameraFix, setCameraFix] = useState(false)
 
-  useEffect(() => {
-    if (!preview && videoRef.current && streamRef.current) {
-      videoRef.current.srcObject = streamRef.current
-      videoRef.current.play().catch(() => {})
-    }
-  }, [preview])
+  const releasePreviewUrl = useCallback(() => {
+    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
+    previewUrlRef.current = null
+  }, [])
 
   const stopStream = useCallback(() => {
     if (scanTimerRef.current) clearTimeout(scanTimerRef.current)
     scanTimerRef.current = null
-    if (recorderRef.current?.state && recorderRef.current.state !== 'inactive') recorderRef.current.stop()
+    if (frameTimerRef.current) clearInterval(frameTimerRef.current)
+    frameTimerRef.current = null
+    if (recorderRef.current?.state && recorderRef.current.state !== 'inactive') {
+      discardingRef.current = true
+      try { recorderRef.current.stop() } catch {}
+    }
     streamRef.current?.getTracks().forEach(track => track.stop())
     rawStreamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
     rawStreamRef.current = null
-    if (sourceVideoRef.current) { sourceVideoRef.current.pause(); sourceVideoRef.current.srcObject = null; sourceVideoRef.current = null }
+    if (videoRef.current) {
+      videoRef.current.pause()
+      videoRef.current.srcObject = null
+    }
+    if (sourceVideoRef.current) {
+      sourceVideoRef.current.pause()
+      sourceVideoRef.current.srcObject = null
+      sourceVideoRef.current = null
+    }
+    captureCanvasRef.current = null
+    drawFrameRef.current = null
+    setCameraReady(false)
   }, [])
 
   useEffect(() => {
     let cancelled = false
     const start = async () => {
       try {
-        if (!navigator.mediaDevices?.getUserMedia) throw new Error('এই ব্রাউজারে Camera API নেই। HTTPS সংযোগ ব্যবহার করুন।')
-        const rawStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: mode === 'video' })
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error('এই ব্রাউজারে Camera API নেই। HTTPS সংযোগ ব্যবহার করুন।')
+        }
+        const rawStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: mode === 'video'
+        })
         if (cancelled) { rawStream.getTracks().forEach(track => track.stop()); return }
         rawStreamRef.current = rawStream
         const sourceTrack = rawStream.getVideoTracks()[0]
-        const deviceId = sourceTrack?.getSettings?.().deviceId || 'default'
-        const storageKey = 'ontors-camera-mirror-correction:' + deviceId
+        if (!sourceTrack) throw new Error('Camera video track পাওয়া যায়নি।')
+
+        const deviceId = sourceTrack.getSettings?.().deviceId || 'default'
         let savedFix = false
-        try { savedFix = localStorage.getItem(storageKey) === 'true' } catch {}
+        try { savedFix = localStorage.getItem('ontors-camera-mirror-correction:' + deviceId) === 'true' } catch {}
         mirrorRef.current = savedFix
         setCameraFix(savedFix)
+
         const sourceVideo = document.createElement('video')
         sourceVideo.muted = true
         sourceVideo.playsInline = true
+        sourceVideo.autoplay = true
         sourceVideo.srcObject = new MediaStream([sourceTrack])
         sourceVideoRef.current = sourceVideo
         await new Promise((resolve, reject) => {
-          if (sourceVideo.readyState >= 2) return resolve()
-          sourceVideo.addEventListener('loadeddata', resolve, { once: true })
-          sourceVideo.addEventListener('error', () => reject(new Error('Camera video could not be initialized.')), { once: true })
+          if (sourceVideo.readyState >= 2 && sourceVideo.videoWidth > 0) return resolve()
+          const timeout = window.setTimeout(() => reject(new Error('Camera থেকে video frame আসছে না। আবার চেষ্টা করুন।')), 10000)
+          sourceVideo.addEventListener('loadeddata', () => { clearTimeout(timeout); resolve() }, { once: true })
+          sourceVideo.addEventListener('error', () => { clearTimeout(timeout); reject(new Error('Camera video চালু করা যায়নি।')) }, { once: true })
         })
         await sourceVideo.play()
+        if (cancelled) { rawStream.getTracks().forEach(track => track.stop()); return }
+
         const canvas = document.createElement('canvas')
-        const width = Math.max(2, Math.min(1920, sourceVideo.videoWidth || 1280))
-        const height = Math.max(2, Math.round(width * (sourceVideo.videoHeight || 720) / (sourceVideo.videoWidth || 1280)))
+        const width = Math.max(2, Math.min(1920, sourceVideo.videoWidth))
+        const height = Math.max(2, Math.round(width * sourceVideo.videoHeight / sourceVideo.videoWidth))
         canvas.width = width
         canvas.height = height
         const context = canvas.getContext('2d', { alpha: false, desynchronized: true })
-        if (!context || typeof canvas.captureStream !== 'function') throw new Error('এই ব্রাউজারে Camera Fix support নেই। Chrome/Edge-এর সাম্প্রতিক সংস্করণ ব্যবহার করুন।')
+        if (!context || typeof canvas.captureStream !== 'function') {
+          throw new Error('এই ব্রাউজারে camera frame processing support নেই। Chrome/Edge-এর সাম্প্রতিক সংস্করণ ব্যবহার করুন।')
+        }
         const drawFrame = () => {
+          if (!sourceVideo.videoWidth || !sourceVideo.videoHeight) return
           context.save()
           if (mirrorRef.current) { context.translate(width, 0); context.scale(-1, 1) }
-          try { context.drawImage(sourceVideo, 0, 0, width, height) } catch {}
-          context.restore()
+          try { context.drawImage(sourceVideo, 0, 0, width, height) } finally { context.restore() }
         }
         drawFrame()
         const processedStream = canvas.captureStream(30)
         const processedTrack = processedStream.getVideoTracks()[0]
-        if (!processedTrack) throw new Error('Camera Fix video track তৈরি করা যায়নি।')
+        if (!processedTrack) throw new Error('Processed camera video track তৈরি করা যায়নি।')
         streamRef.current = new MediaStream([processedTrack, ...rawStream.getAudioTracks()])
-        const frameTimer = window.setInterval(drawFrame, 33)
-        sourceVideo.addEventListener('emptied', () => window.clearInterval(frameTimer), { once: true })
-        if (videoRef.current) { videoRef.current.srcObject = streamRef.current; await videoRef.current.play().catch(() => {}) }
+        captureCanvasRef.current = canvas
+        drawFrameRef.current = drawFrame
+        frameTimerRef.current = window.setInterval(drawFrame, 1000 / 30)
+
+        if (videoRef.current) {
+          videoRef.current.srcObject = streamRef.current
+          await videoRef.current.play()
+        }
+        if (!cancelled) { setCameraReady(true); setError('') }
       } catch (e) {
-        if (!cancelled) setError(e.name === 'NotAllowedError' ? 'Camera permission দিন, তারপর আবার চেষ্টা করুন।' : e.message || 'Camera চালু করা যায়নি।')
+        if (!cancelled) {
+          stopStream()
+          setError(e.name === 'NotAllowedError'
+            ? 'Camera/Microphone permission দিন, তারপর আবার চেষ্টা করুন।'
+            : e.message || 'Camera চালু করা যায়নি।')
+        }
       }
     }
+    setCameraReady(false)
     setError('')
     start()
     return () => { cancelled = true; stopStream() }
   }, [mode, stopStream])
 
   useEffect(() => {
-    if (mode !== 'qr' || preview || qrResult || error) return
+    if (mode !== 'qr' || preview || qrResult || error || !cameraReady) return
     let stopped = false
     const scan = async () => {
       if (stopped) return
@@ -113,7 +206,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
     }
     scanTimerRef.current = setTimeout(scan, 350)
     return () => { stopped = true; if (scanTimerRef.current) clearTimeout(scanTimerRef.current) }
-  }, [mode, preview, qrResult, error])
+  }, [mode, preview, qrResult, error, cameraReady])
 
   const toggleCameraFix = () => {
     const next = !mirrorRef.current
@@ -121,77 +214,160 @@ export default function CameraToolsModal({ onClose, onSend }) {
     setCameraFix(next)
     const deviceId = rawStreamRef.current?.getVideoTracks()[0]?.getSettings?.().deviceId || 'default'
     try { localStorage.setItem('ontors-camera-mirror-correction:' + deviceId, String(next)) } catch {}
+    drawFrameRef.current?.()
   }
 
-  const takePhoto = () => {
-    const video = videoRef.current
-    if (!video || !video.videoWidth) return
-    const canvas = document.createElement('canvas')
-    canvas.width = video.videoWidth; canvas.height = video.videoHeight
-    canvas.getContext('2d').drawImage(video, 0, 0)
-    canvas.toBlob(blob => { if (blob) setPreview({ url: URL.createObjectURL(blob), file: new File([blob], 'ontors-photo.jpg', { type: 'image/jpeg' }), kind: 'photo' }) }, 'image/jpeg', .92)
+  const storePreview = async (blob, kind) => {
+    if (!blob?.size) throw new Error(kind === 'photo' ? 'ছবি Capture করা যায়নি। আবার চেষ্টা করুন।' : 'ভিডিও Record হয়নি। আবার চেষ্টা করুন।')
+    setSaving(true)
+    try {
+      const id = await saveCameraDraft(blob, kind)
+      if (discardingRef.current) { await deleteCameraDraft(id); return }
+      const extension = kind === 'photo' ? 'jpg' : (blob.type.includes('mp4') ? 'mp4' : 'webm')
+      const filename = kind === 'photo' ? 'ontors-photo.jpg' : `ontors-video.${extension}`
+      const file = new File([blob], filename, { type: blob.type || (kind === 'photo' ? 'image/jpeg' : 'video/webm') })
+      const url = URL.createObjectURL(blob)
+      draftIdRef.current = id
+      previewUrlRef.current = url
+      setPreview({ id, url, file, kind })
+      setError('')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const takePhoto = async () => {
+    const canvas = captureCanvasRef.current
+    const drawFrame = drawFrameRef.current
+    if (!cameraReady || !canvas || !drawFrame || !sourceVideoRef.current?.videoWidth) {
+      setError('Camera এখনো প্রস্তুত নয়। একটু অপেক্ষা করে আবার Capture করুন।')
+      return
+    }
+    setError('')
+    drawFrame()
+    try {
+      const blob = await new Promise((resolve, reject) => {
+        canvas.toBlob(result => result ? resolve(result) : reject(new Error('ছবি তৈরি করা যায়নি। আবার Capture করুন।')), 'image/jpeg', 0.92)
+      })
+      await storePreview(blob, 'photo')
+    } catch (e) { setError(e.message || 'ছবি Capture করা যায়নি।') }
   }
 
   const startRecording = () => {
     const stream = streamRef.current
-    if (!stream || !window.MediaRecorder) { setError('এই ব্রাউজারে video recording support নেই।'); return }
+    if (!cameraReady || !stream || !window.MediaRecorder) {
+      setError('Camera প্রস্তুত নয় অথবা এই ব্রাউজারে video recording support নেই।')
+      return
+    }
     try {
-      const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4'].find(type => MediaRecorder.isTypeSupported(type))
+      const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4']
+        .find(type => MediaRecorder.isTypeSupported?.(type))
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
       chunksRef.current = []
-      recorder.ondataavailable = event => { if (event.data?.size) chunksRef.current.push(event.data) }
-      recorder.onstop = () => {
+      discardingRef.current = false
+      recorder.ondataavailable = event => {
+        if (event.data?.size) chunksRef.current.push(event.data)
+      }
+      recorder.onerror = () => {
+        setRecording(false)
+        setSaving(false)
+        setError('ভিডিও Record করার সময় সমস্যা হয়েছে। আবার চেষ্টা করুন।')
+      }
+      recorder.onstop = async () => {
+        recorderRef.current = null
+        setRecording(false)
+        if (discardingRef.current) { chunksRef.current = []; return }
         const type = recorder.mimeType || 'video/webm'
         const blob = new Blob(chunksRef.current, { type })
-        if (blob.size) setPreview({ url: URL.createObjectURL(blob), file: new File([blob], type.includes('mp4') ? 'ontors-video.mp4' : 'ontors-video.webm', { type }), kind: 'video' })
+        chunksRef.current = []
+        try { await storePreview(blob, 'video') }
+        catch (e) { setError(e.message || 'ভিডিও temporary storage-এ রাখা যায়নি।') }
       }
       recorderRef.current = recorder
-      recorder.start(250)
-      setRecording(true); setError('')
-    } catch { setError('ভিডিও রেকর্ডিং শুরু করা যায়নি।') }
+      recorder.start(500)
+      setRecording(true)
+      setError('')
+    } catch {
+      setError('ভিডিও রেকর্ডিং শুরু করা যায়নি। Camera permission ও browser support পরীক্ষা করুন।')
+    }
   }
 
   const stopRecording = () => {
-    if (recorderRef.current?.state === 'recording') { recorderRef.current.stop(); setRecording(false) }
+    if (recorderRef.current?.state === 'recording') {
+      try { recorderRef.current.stop(); setRecording(false) }
+      catch { setError('ভিডিও রেকর্ডিং বন্ধ করা যায়নি।') }
+    }
+  }
+
+  const discardPreview = async () => {
+    const id = draftIdRef.current
+    draftIdRef.current = null
+    releasePreviewUrl()
+    setPreview(null)
+    if (id) await deleteCameraDraft(id)
   }
 
   const sendPreview = async () => {
-    if (!preview?.file || busy) return
+    if (!preview?.file || busy || saving) return
     setBusy(true)
     const file = preview.file
-    const sent = await onSend(file)
-    setBusy(false)
-    if (sent) { stopStream(); onClose() }
-    else setError('Media পাঠানো যায়নি। Chat connection ও upload status পরীক্ষা করে আবার চেষ্টা করুন।')
+    try {
+      const sent = await onSend(file)
+      if (sent) {
+        const id = draftIdRef.current
+        draftIdRef.current = null
+        releasePreviewUrl()
+        setPreview(null)
+        if (id) await deleteCameraDraft(id)
+        stopStream()
+        onClose()
+      } else {
+        setError('Media পাঠানো যায়নি। Chat connection ও upload status পরীক্ষা করে আবার চেষ্টা করুন।')
+      }
+    } catch {
+      setError('Media পাঠানো যায়নি। আবার চেষ্টা করুন।')
+    } finally {
+      setBusy(false)
+    }
   }
 
-  const resetPreview = () => { if (preview?.url) URL.revokeObjectURL(preview.url); setPreview(null); setQrResult(''); setError('') }
+  const handleClose = async () => {
+    if (recording || busy || saving) return
+    await discardPreview()
+    stopStream()
+    onClose()
+  }
+
   const copyResult = () => navigator.clipboard?.writeText(qrResult).catch(() => {})
   const isLink = /^https?:\/\//i.test(qrResult)
 
-  return <div className="camera-tools-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !recording) onClose() }}>
+  return <div className="camera-tools-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) handleClose() }}>
     <section className="camera-tools-modal" role="dialog" aria-modal="true" aria-label="Camera tools">
-      <header><div><strong>Camera</strong><span>{mode === 'photo' ? 'Take a photo' : mode === 'video' ? 'Record a video' : 'Scan a QR code'}</span></div><button type="button" onClick={onClose} aria-label="Close" disabled={recording}><X/></button></header>
+      <header><div><strong>Camera</strong><span>{mode === 'photo' ? 'Take a photo' : mode === 'video' ? 'Record a video' : 'Scan a QR code'}</span></div><button type="button" onClick={handleClose} aria-label="Close" disabled={recording || busy || saving}><X/></button></header>
       <nav className="camera-tools-tabs">
-        <button disabled={recording} className={mode === 'photo' ? 'active' : ''} onClick={() => { resetPreview(); setMode('photo') }}><Camera size={17}/> Photo</button>
-        <button disabled={recording} className={mode === 'video' ? 'active' : ''} onClick={() => { resetPreview(); setMode('video') }}><Video size={17}/> Video</button>
-        <button disabled={recording} className={mode === 'qr' ? 'active' : ''} onClick={() => { resetPreview(); setMode('qr') }}><QrCode size={17}/> Scan QR</button>
+        <button type="button" disabled={recording || saving || busy} className={mode === 'photo' ? 'active' : ''} onClick={async () => { await discardPreview(); setQrResult(''); setMode('photo') }}><Camera size={17}/> Photo</button>
+        <button type="button" disabled={recording || saving || busy} className={mode === 'video' ? 'active' : ''} onClick={async () => { await discardPreview(); setQrResult(''); setMode('video') }}><Video size={17}/> Video</button>
+        <button type="button" disabled={recording || saving || busy} className={mode === 'qr' ? 'active' : ''} onClick={async () => { await discardPreview(); setQrResult(''); setMode('qr') }}><QrCode size={17}/> Scan QR</button>
       </nav>
       <div className="camera-tools-view">
-        {preview ? <video className="camera-tools-preview" src={preview.url} controls playsInline /> : <video ref={videoRef} className="camera-tools-live" autoPlay muted playsInline />}
+        {preview ? (preview.kind === 'photo'
+          ? <img className="camera-tools-preview" src={preview.url} alt="Captured photo preview"/>
+          : <video className="camera-tools-preview" src={preview.url} controls playsInline />)
+          : <video ref={videoRef} className="camera-tools-live" autoPlay muted playsInline />}
         {mode === 'qr' && !qrResult && !error && !preview && <div className="camera-qr-frame"><i/></div>}
         {recording && <span className="camera-recording-badge"><i/> REC</span>}
+        {!preview && !cameraReady && !error && <span className="camera-tools-loading">Camera চালু হচ্ছে…</span>}
       </div>
       {error && <p className="camera-tools-error"><AlertCircle size={16}/>{error}</p>}
       {qrResult && <div className="camera-qr-result"><strong>QR code detected</strong><p>{qrResult}</p><div><button type="button" onClick={copyResult}><Copy size={15}/> Copy</button>{isLink && <a href={qrResult} target="_blank" rel="noopener noreferrer"><ExternalLink size={15}/> Open link</a>}</div></div>}
       <button type="button" className={cameraFix ? 'camera-fix-toggle active' : 'camera-fix-toggle'} aria-pressed={cameraFix} onClick={toggleCameraFix}><FlipHorizontal size={16}/>{cameraFix ? 'Camera Fix: On' : 'Fix camera mirror'}</button>
       <footer className="camera-tools-actions">
-        {preview ? <><button type="button" className="camera-secondary" onClick={resetPreview}><RotateCcw size={17}/> Retake</button><button type="button" className="camera-primary" onClick={sendPreview} disabled={busy}><Send size={17}/> {busy ? 'Sending…' : 'Send'}</button></> :
-          mode === 'photo' ? <button type="button" className="camera-primary camera-shutter" onClick={takePhoto} disabled={!!error}><Camera/> Capture Photo</button> :
-          mode === 'video' ? <button type="button" className={recording ? 'camera-stop' : 'camera-primary'} onClick={recording ? stopRecording : startRecording} disabled={!!error}>{recording ? <><Square size={17}/> Stop Recording</> : <><Circle size={17}/> Start Recording</>}</button> :
+        {preview ? <><button type="button" className="camera-secondary" onClick={discardPreview} disabled={busy || saving}><RotateCcw size={17}/> Cancel</button><button type="button" className="camera-primary" onClick={sendPreview} disabled={busy || saving}><Send size={17}/> {busy ? 'Sending…' : saving ? 'Saving…' : 'Send'}</button></> :
+          mode === 'photo' ? <button type="button" className="camera-primary camera-shutter" onClick={takePhoto} disabled={!cameraReady || !!error || saving}><Camera/> {saving ? 'Saving…' : 'Capture Photo'}</button> :
+          mode === 'video' ? <button type="button" className={recording ? 'camera-stop' : 'camera-primary'} onClick={recording ? stopRecording : startRecording} disabled={!cameraReady || !!error || saving}>{recording ? <><Square size={17}/> Stop Recording</> : <><Circle size={17}/> Start Recording</>}</button> :
           <button type="button" className="camera-secondary" onClick={() => { setQrResult(''); setError('') }}><QrCode size={17}/> Scan Again</button>}
       </footer>
-      <p className="camera-tools-hint">{mode === 'qr' ? 'QR কোডটি ফ্রেমের মধ্যে রাখুন। লিংক খুলবে শুধু আপনার অনুমতিতে।' : 'Camera permission প্রয়োজন। ভালো ফলের জন্য পর্যাপ্ত আলো রাখুন।'}</p>
+      <p className="camera-tools-hint">{mode === 'qr' ? 'QR কোডটি ফ্রেমের মধ্যে রাখুন। লিংক খুলবে শুধু আপনার অনুমতিতে।' : 'ছবি ও ভিডিও শুধু অ্যাপের temporary storage-এ থাকবে; Gallery-তে Save হবে না। Cancel করলে মুছে যাবে।'}</p>
     </section>
   </div>
 }
