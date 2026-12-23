@@ -33,18 +33,19 @@ function saveCameraDraft(blob, kind) {
 }
 
 function deleteCameraDraft(id) {
-  if (!id || !('indexedDB' in window)) return Promise.resolve()
-  return new Promise(resolve => {
+  if (!id) return Promise.resolve()
+  if (!('indexedDB' in window)) return Promise.reject(new Error('Temporary media storage পাওয়া যাচ্ছে না।'))
+  return new Promise((resolve, reject) => {
     const request = indexedDB.open(DRAFT_DB_NAME, 1)
-    request.onerror = () => resolve()
+    request.onerror = () => reject(request.error || new Error('Temporary media delete করা যায়নি।'))
     request.onsuccess = () => {
       const db = request.result
       if (!db.objectStoreNames.contains(DRAFT_STORE_NAME)) { db.close(); resolve(); return }
       const transaction = db.transaction(DRAFT_STORE_NAME, 'readwrite')
       transaction.objectStore(DRAFT_STORE_NAME).delete(id)
       transaction.oncomplete = () => { db.close(); resolve() }
-      transaction.onerror = () => { db.close(); resolve() }
-      transaction.onabort = () => { db.close(); resolve() }
+      transaction.onerror = () => { const error = transaction.error; db.close(); reject(error || new Error('Temporary media delete করা যায়নি।')) }
+      transaction.onabort = () => { const error = transaction.error; db.close(); reject(error || new Error('Temporary media delete বাতিল হয়েছে।')) }
     }
   })
 }
@@ -87,7 +88,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
   useEffect(() => () => {
     const id = draftIdRef.current
     draftIdRef.current = null
-    if (id) void deleteCameraDraft(id)
+    if (id) void deleteCameraDraft(id).catch(() => {})
     releasePreviewUrl()
   }, [releasePreviewUrl])
 
@@ -462,7 +463,10 @@ export default function CameraToolsModal({ onClose, onSend }) {
     setPreview(null)
     setError('')
     chunksRef.current = []
-    if (id) await deleteCameraDraft(id)
+    if (id) {
+      try { await deleteCameraDraft(id) }
+      catch (e) { setError(e.message || 'Cancel করা ভিডিও local storage থেকে delete করা যায়নি। আবার Cancel চাপুন।') }
+    }
   }
 
   const sendPreview = async () => {
@@ -476,7 +480,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
         draftIdRef.current = null
         releasePreviewUrl()
         setPreview(null)
-        if (id) await deleteCameraDraft(id)
+        if (id) { try { await deleteCameraDraft(id) } catch (e) { setError(e.message || 'Sent media draft local storage থেকে delete করা যায়নি।') } }
         stopStream()
         onClose()
       } else {
