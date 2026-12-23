@@ -205,6 +205,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
     let stopped = false
     let scanning = false
     let detector = null
+    let nativeMisses = 0
     let nativeUnavailable = typeof window.BarcodeDetector !== 'function'
     const scanCanvas = document.createElement('canvas')
     const scanContext = scanCanvas.getContext('2d', { willReadFrequently: true })
@@ -231,6 +232,11 @@ export default function CameraToolsModal({ onClose, onSend }) {
               if (detector) {
                 const codes = await detector.detect(video)
                 result = codes?.find(code => code.rawValue)?.rawValue || ''
+                nativeMisses = result ? 0 : nativeMisses + 1
+                if (nativeMisses >= 3) {
+                  nativeUnavailable = true
+                  detector = null
+                }
               }
             } catch {
               nativeUnavailable = true
