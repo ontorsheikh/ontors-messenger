@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, Video, QrCode, X, RotateCcw, Square, Circle, Send, Copy, ExternalLink, AlertCircle, FlipHorizontal } from 'lucide-react'
 import './CameraToolsModal.css'
+import jsQR from '../vendor/jsQR.js'
 
 const DRAFT_DB_NAME = 'ontors-camera-drafts'
 const DRAFT_STORE_NAME = 'media'
@@ -78,7 +79,14 @@ export default function CameraToolsModal({ onClose, onSend }) {
     previewUrlRef.current = null
   }, [])
 
-  useEffect(() => () => {\n    const id = draftIdRef.current\n    draftIdRef.current = null\n    if (id) void deleteCameraDraft(id)\n    releasePreviewUrl()\n  }, [releasePreviewUrl])\n\n  const stopStream = useCallback(() => {
+  useEffect(() => () => {
+    const id = draftIdRef.current
+    draftIdRef.current = null
+    if (id) void deleteCameraDraft(id)
+    releasePreviewUrl()
+  }, [releasePreviewUrl])
+
+  const stopStream = useCallback(() => {
     if (scanTimerRef.current) clearTimeout(scanTimerRef.current)
     scanTimerRef.current = null
     if (frameTimerRef.current) clearInterval(frameTimerRef.current)
@@ -148,9 +156,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
         canvas.width = width
         canvas.height = height
         const context = canvas.getContext('2d', { alpha: false, desynchronized: true })
-        if (!context || typeof canvas.captureStream !== 'function') {
-          throw new Error('এই ব্রাউজারে camera frame processing support নেই। Chrome/Edge-এর সাম্প্রতিক সংস্করণ ব্যবহার করুন।')
-        }
+        if (!context) throw new Error('Camera frame পড়া যাচ্ছে না। আবার চেষ্টা করুন।')
         const drawFrame = () => {
           if (!sourceVideo.videoWidth || !sourceVideo.videoHeight) return
           context.save()
@@ -158,13 +164,21 @@ export default function CameraToolsModal({ onClose, onSend }) {
           try { context.drawImage(sourceVideo, 0, 0, width, height) } finally { context.restore() }
         }
         drawFrame()
-        const processedStream = canvas.captureStream(30)
-        const processedTrack = processedStream.getVideoTracks()[0]
-        if (!processedTrack) throw new Error('Processed camera video track তৈরি করা যায়নি।')
-        streamRef.current = new MediaStream([processedTrack, ...rawStream.getAudioTracks()])
         captureCanvasRef.current = canvas
         drawFrameRef.current = drawFrame
-        frameTimerRef.current = window.setInterval(drawFrame, 1000 / 30)
+
+        // QR scanning can use the raw camera stream on browsers without canvas.captureStream.
+        // Photo/video tools still require a processed stream for consistent mirror correction.
+        if (typeof canvas.captureStream !== 'function') {
+          if (mode !== 'qr') throw new Error('এই ব্রাউজারে photo/video camera processing support নেই।')
+          streamRef.current = rawStream
+        } else {
+          const processedStream = canvas.captureStream(30)
+          const processedTrack = processedStream.getVideoTracks()[0]
+          if (!processedTrack) throw new Error('Processed camera video track তৈরি করা যায়নি।')
+          streamRef.current = new MediaStream([processedTrack, ...rawStream.getAudioTracks()])
+          frameTimerRef.current = window.setInterval(drawFrame, 1000 / 30)
+        }
 
         if (videoRef.current) {
           videoRef.current.srcObject = streamRef.current
@@ -189,23 +203,89 @@ export default function CameraToolsModal({ onClose, onSend }) {
   useEffect(() => {
     if (mode !== 'qr' || preview || qrResult || error || !cameraReady) return
     let stopped = false
+    let scanning = false
+    let detector = null
+    let nativeUnavailable = typeof window.BarcodeDetector !== 'function'
+    const scanCanvas = document.createElement('canvas')
+    const scanContext = scanCanvas.getContext('2d', { willReadFrequently: true })
+
     const scan = async () => {
-      if (stopped) return
+      if (stopped || scanning) return
+      scanning = true
       try {
-        if (!('BarcodeDetector' in window)) {
-          setError('এই ব্রাউজারে QR scanner support নেই। Chrome/Edge-এর সাম্প্রতিক সংস্করণ ব্যবহার করুন।')
-          return
+        const video = videoRef.current
+        if (video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          let result = ''
+
+          // Prefer the native decoder when available, but never require it.
+          if (!nativeUnavailable) {
+            try {
+              if (!detector) {
+                const supported = await window.BarcodeDetector.getSupportedFormats?.()
+                if (supported && !supported.includes('qr_code')) {
+                  nativeUnavailable = true
+                } else {
+                  detector = new window.BarcodeDetector({ formats: ['qr_code'] })
+                }
+              }
+              if (detector) {
+                const codes = await detector.detect(video)
+                result = codes?.find(code => code.rawValue)?.rawValue || ''
+              }
+            } catch {
+              nativeUnavailable = true
+              detector = null
+            }
+          }
+
+          // jsQR is bundled with the app, so Safari/Firefox/older Chromium work offline too.
+          if (!result && nativeUnavailable && scanContext) {
+            const width = Math.min(720, video.videoWidth)
+            const height = Math.max(1, Math.round(width * video.videoHeight / video.videoWidth))
+            scanCanvas.width = width
+            scanCanvas.height = height
+            scanContext.setTransform(1, 0, 0, 1, 0, 0)
+            scanContext.drawImage(video, 0, 0, width, height)
+            let decoded = jsQR(
+              scanContext.getImageData(0, 0, width, height).data,
+              width,
+              height,
+              { inversionAttempts: 'attemptBoth' }
+            )
+
+            // Try a horizontally reversed frame as some front cameras report mirrored video.
+            if (!decoded) {
+              scanContext.setTransform(-1, 0, 0, 1, width, 0)
+              scanContext.drawImage(video, 0, 0, width, height)
+              decoded = jsQR(
+                scanContext.getImageData(0, 0, width, height).data,
+                width,
+                height,
+                { inversionAttempts: 'attemptBoth' }
+              )
+            }
+            result = decoded?.data || ''
+          }
+
+          if (result) {
+            setQrResult(result)
+            return
+          }
         }
-        const detector = new window.BarcodeDetector({ formats: ['qr_code'] })
-        if (videoRef.current?.readyState >= 2) {
-          const codes = await detector.detect(videoRef.current)
-          if (codes.length && codes[0].rawValue) { setQrResult(codes[0].rawValue); return }
-        }
-      } catch { /* wait for the next camera frame */ }
-      if (!stopped) scanTimerRef.current = setTimeout(scan, 300)
+      } catch {
+        // Camera frames can be temporarily unavailable while the browser switches devices.
+      } finally {
+        scanning = false
+        if (!stopped) scanTimerRef.current = window.setTimeout(scan, nativeUnavailable ? 250 : 350)
+      }
     }
-    scanTimerRef.current = setTimeout(scan, 350)
-    return () => { stopped = true; if (scanTimerRef.current) clearTimeout(scanTimerRef.current) }
+
+    scanTimerRef.current = window.setTimeout(scan, 200)
+    return () => {
+      stopped = true
+      if (scanTimerRef.current) clearTimeout(scanTimerRef.current)
+      scanTimerRef.current = null
+    }
   }, [mode, preview, qrResult, error, cameraReady])
 
   const toggleCameraFix = () => {
