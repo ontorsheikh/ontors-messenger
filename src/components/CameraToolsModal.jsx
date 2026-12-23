@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Camera, Video, QrCode, X, RotateCcw, Square, Circle, Send, Copy, ExternalLink, AlertCircle, FlipHorizontal } from 'lucide-react'
+import { Camera, Video, QrCode, X, RotateCcw, Square, Circle, Send, Copy, ExternalLink, AlertCircle, FlipHorizontal, CheckCircle2 } from 'lucide-react'
 import './CameraToolsModal.css'
 import jsQR from '../vendor/jsQR.js'
 
@@ -486,10 +486,15 @@ export default function CameraToolsModal({ onClose, onSend }) {
           : <video ref={videoRef} className="camera-tools-live" autoPlay muted playsInline />}
         {mode === 'qr' && !qrResult && !error && !preview && <>
           <div className="camera-qr-shade" aria-hidden="true"/>
+          <div className="camera-qr-brand"><span className="camera-qr-brand-icon"><QrCode size={19}/></span><span className="camera-qr-brand-name">ONTORS</span><span className="camera-qr-brand-subtitle">QR SCANNER</span></div>
           <div className="camera-qr-status"><span className="camera-qr-live-dot"/> LIVE SCANNER <span>•</span> AUTO DETECT</div>
           <div className="camera-qr-frame" aria-hidden="true"><i/><b/><b/><b/><b/></div>
           <div className="camera-qr-guidance"><QrCode size={17}/><span>Place the QR code inside the frame</span></div>
         </>}
+        {mode === 'qr' && !!qrResult && !preview && <div className="camera-qr-success" role="status" aria-live="polite">
+          <div className="camera-qr-success-icon"><CheckCircle2 size={48} strokeWidth={2.2}/></div>
+          <strong>ONTORS</strong><span>SCAN SUCCESSFUL</span>
+        </div>}
         {recording && <span className="camera-recording-badge"><i/> REC</span>}
         {!preview && !cameraReady && !error && <span className="camera-tools-loading">Camera চালু হচ্ছে…</span>}
       </div>
