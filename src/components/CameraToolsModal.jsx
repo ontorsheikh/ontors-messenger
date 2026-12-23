@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Camera, Video, QrCode, X, RotateCcw, Square, Circle, Send, Copy, ExternalLink, AlertCircle, FlipHorizontal, CheckCircle2 } from 'lucide-react'
+import { Camera, Video, QrCode, X, RotateCcw, Square, Circle, Send, Copy, ExternalLink, AlertCircle, FlipHorizontal, CheckCircle2, Upload } from 'lucide-react'
 import './CameraToolsModal.css'
 import jsQR from '../vendor/jsQR.js'
 
@@ -62,6 +62,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
   const recorderRef = useRef(null)
   const chunksRef = useRef([])
   const scanTimerRef = useRef(null)
+  const qrImageInputRef = useRef(null)
   const draftIdRef = useRef(null)
   const previewUrlRef = useRef(null)
   const discardingRef = useRef(false)
@@ -503,6 +504,51 @@ export default function CameraToolsModal({ onClose, onSend }) {
     onClose()
   }
 
+  const handleQrImageUpload = async (event) => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp']
+    const extensionAllowed = /\.(png|jpe?g|webp)$/i.test(file.name || '')
+    if (!allowedTypes.includes(file.type) && !(!file.type && extensionAllowed)) {
+      setError('শুধু PNG, JPG, JPEG অথবা WEBP QR image upload করুন।')
+      return
+    }
+    setBusy(true); setError(''); setQrResult('')
+    let bitmap = null; let objectUrl = ''
+    try {
+      if (typeof createImageBitmap === 'function') bitmap = await createImageBitmap(file)
+      else {
+        objectUrl = URL.createObjectURL(file)
+        bitmap = await new Promise((resolve, reject) => {
+          const image = new Image()
+          image.onload = () => resolve(image)
+          image.onerror = () => reject(new Error('ছবিটি খোলা যাচ্ছে না। অন্য একটি QR image দিন।'))
+          image.src = objectUrl
+        })
+      }
+      const width = bitmap.width || bitmap.naturalWidth
+      const height = bitmap.height || bitmap.naturalHeight
+      if (!width || !height) throw new Error('ছবিটি পড়া যাচ্ছে না।')
+      const scale = Math.min(1, 2200 / Math.max(width, height))
+      const canvas = document.createElement('canvas')
+      canvas.width = Math.max(1, Math.round(width * scale))
+      canvas.height = Math.max(1, Math.round(height * scale))
+      const context = canvas.getContext('2d', { willReadFrequently: true })
+      if (!context) throw new Error('এই browser-এ image processing support নেই।')
+      context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
+      const decoded = jsQR(pixels.data, canvas.width, canvas.height, { inversionAttempts: 'attemptBoth' })
+      if (!decoded?.data) throw new Error('এই ছবিতে QR Code পাওয়া যায়নি। পরিষ্কার ও সম্পূর্ণ QR image upload করুন।')
+      setQrResult(decoded.data); setError('')
+    } catch (uploadError) {
+      setError(uploadError?.message || 'QR image scan করা যায়নি। আবার চেষ্টা করুন।')
+    } finally {
+      bitmap?.close?.()
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      setBusy(false)
+    }
+  }
   const copyResult = () => navigator.clipboard?.writeText(qrResult).catch(() => {})
   const isLink = /^https?:\/\//i.test(qrResult)
 
@@ -533,6 +579,13 @@ export default function CameraToolsModal({ onClose, onSend }) {
         {recording && <span className="camera-recording-badge"><i/> REC <strong>{formatRecordingTime(recordingElapsed)}</strong></span>}
         {!preview && !cameraReady && !error && <span className="camera-tools-loading">Camera চালু হচ্ছে…</span>}
       </div>
+      {mode === "qr" && <div className="camera-qr-upload">
+        <input ref={qrImageInputRef} type="file" accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp" hidden onChange={handleQrImageUpload}/>
+        <button type="button" onClick={() => qrImageInputRef.current?.click()} disabled={busy}>
+          <Upload size={17}/>{busy ? 'Scanning image…' : 'Upload QR Image'}
+        </button>
+        <span>PNG · JPG · WEBP</span>
+      </div>}
       {error && <p className="camera-tools-error"><AlertCircle size={16}/>{error}</p>}
       {qrResult && <div className="camera-qr-result"><strong>QR code detected</strong><p>{qrResult}</p><div><button type="button" onClick={copyResult}><Copy size={15}/> Copy</button>{isLink && <a href={qrResult} target="_blank" rel="noopener noreferrer"><ExternalLink size={15}/> Open link</a>}</div></div>}
       {cameraDevices.length > 1 && <button type="button" className="camera-fix-toggle camera-switch-toggle" onClick={switchCamera} disabled={recording || saving || busy || !cameraReady}><RotateCcw size={16}/> Switch camera</button>}
