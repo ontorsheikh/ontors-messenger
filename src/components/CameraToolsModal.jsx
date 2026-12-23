@@ -294,7 +294,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
 
   const stopRecording = () => {
     if (recorderRef.current?.state === 'recording') {
-      try { recorderRef.current.stop(); setRecording(false) }
+      try { recorderRef.current.stop(); setRecording(false); setSaving(true) }
       catch { setError('ভিডিও রেকর্ডিং বন্ধ করা যায়নি।') }
     }
   }
