@@ -1953,9 +1953,7 @@
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
 
-/* Keep all camera and screen-share video in natural, unmirrored orientation. */
-/* Front-camera streams are displayed as mirror previews by the call UI; flip both local and remote camera feeds back to natural orientation. Keep screen sharing untouched. */
-.call-remote-tile>video.call-camera-video{transform:scaleX(-1)!important;-webkit-transform:scaleX(-1)!important;scale:1;rotate:0deg}
+/* Camera video is displayed in its native, unmirrored orientation on both sides. */
 
 
 /* Make video surfaces pass taps to their tile click handler so the same tile can be tapped again to restore equal view. */
