@@ -9,7 +9,7 @@ import { api } from './lib/api.js'
 import { playPremiumMessageSound } from './lib/messageSounds.js'
 import {
   MessageCircle, Users, Phone, Settings, Search, Plus, MoreHorizontal, Archive, LockKeyhole, Shield, Ban, Trash2, CheckCircle2, Reply,
-  Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, CheckCheck, Play, Pause, Volume2,
+  Video, PhoneCall, Send, Paperclip, Smile, Mic, Image, Camera, CheckCheck, Play, Pause, Volume2,
   Check, ArrowLeft, Menu, Sun, Moon, Palette, Pin, Bell, ShieldCheck,
   LogOut, UserRound, X, Sparkles, Circle, ChevronDown, Link2, Copy, RefreshCw, Share2, Upload, Globe, Monitor, PanelsTopLeft,
   Pencil, MousePointer2, Eraser, Type, Undo2, Redo2, Paintbrush, Layers3, ALargeSmall
@@ -309,6 +309,7 @@ function AuthenticatedApp() {
   const [profileCropFile, setProfileCropFile] = useState(null)
   const profileFileRef = useRef(null)
   const imageFileRef = useRef(null)
+  const cameraCaptureRef = useRef(null)
   const composerInputRef = useRef(null)
   const videoFileRef = useRef(null)
   const voiceRecorderRef = useRef(null)
@@ -2286,6 +2287,7 @@ function AuthenticatedApp() {
         <form className="composer" onSubmit={sendMessage}>
           {replyingTo && <div className="reply-composer-preview"><div><strong>{"Replying to " + (replyingTo.from === "me" ? "yourself" : (replyingTo.name || active?.name || "message"))}</strong><span>{replyingTo.deleted ? "This message was deleted" : String(replyingTo.text || "").slice(0, 180)}</span></div><button type="button" onClick={() => setReplyingTo(null)} aria-label="Cancel reply"><X size={17}/></button></div>}
           <input ref={imageFileRef} className="media-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={e => { sendMediaFile(e.target.files?.[0]); e.target.value = '' }} />
+          <input ref={cameraCaptureRef} className="media-file-input" type="file" accept="image/*,video/*" capture="environment" onChange={e => { sendMediaFile(e.target.files?.[0]); e.target.value = '' }} />
           <input ref={videoFileRef} className="media-file-input" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e => { sendMediaFile(e.target.files?.[0]); e.target.value = '' }} />
           {(recordingVoice || voicePreview) && <div className="voice-recording-panel">
             <div className="voice-recording-status"><span className={recordingVoice && !voicePaused ? 'voice-live-dot' : 'voice-idle-dot'} />{recordingVoice ? (voicePaused ? 'Paused' : 'Recording') : 'Preview'}</div>
@@ -2302,7 +2304,7 @@ function AuthenticatedApp() {
               <VoiceMessagePlayer src={voicePreview?.url || ''} />
             </>}
           </div>}
-          <div className="composer-tools"><button type="button" title="Send video" disabled={!active || sending} onClick={() => videoFileRef.current?.click()}><Paperclip/></button><button type="button" title="Send image" disabled={!active || sending} onClick={() => imageFileRef.current?.click()}><Image/></button></div>
+          <div className="composer-tools"><button type="button" className="composer-camera-button" title="Take a photo or video" aria-label="Open camera to take a photo or video" disabled={!active || sending} onClick={() => cameraCaptureRef.current?.click()}><Camera/></button><button type="button" title="Send video" aria-label="Attach video" disabled={!active || sending} onClick={() => videoFileRef.current?.click()}><Paperclip/></button><button type="button" title="Send image" aria-label="Attach image" disabled={!active || sending} onClick={() => imageFileRef.current?.click()}><Image/></button></div>
           <input ref={composerInputRef} value={message} onChange={e => {
             const value = e.target.value
             setMessage(value)
