@@ -2186,3 +2186,32 @@ section.call-incoming-card .call-decline{background:linear-gradient(135deg,#ff65
 @media(prefers-reduced-motion:reduce){
   section.call-incoming-card .call-incoming-actions button{transition:none!important}
 }
+
+
+/* Responsive in-composer camera capture control */
+.composer-tools{display:flex;align-items:center;gap:6px;flex:0 0 auto;min-width:0}
+.composer-tools button{
+  display:grid;place-items:center;flex:0 0 40px;width:40px;min-width:40px;height:40px;
+  padding:0;border-radius:12px;touch-action:manipulation;
+}
+.composer-tools button svg{width:19px;height:19px}
+.composer-tools .composer-camera-button{
+  color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--panel));
+  border:1px solid color-mix(in srgb,var(--accent) 38%,var(--line));
+}
+.composer-tools button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:700px){
+  .composer{display:flex;flex-wrap:wrap;align-items:center;gap:7px;padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right));}
+  .composer-tools{gap:4px}
+  .composer-tools button{flex-basis:38px;width:38px;min-width:38px;height:38px;border-radius:11px}
+  .composer-tools button svg{width:18px;height:18px}
+  .composer>input:not(.media-file-input){min-width:0;flex:1 1 90px}
+  .composer-actions{flex:0 0 auto;gap:5px}
+}
+@media(max-width:380px){
+  .composer{gap:5px;padding-left:7px;padding-right:7px}
+  .composer-tools{gap:2px}
+  .composer-tools button{flex-basis:34px;width:34px;min-width:34px;height:36px}
+  .composer-actions{gap:3px}
+  .composer-actions>button,.composer-actions .composer-like-button,.composer-actions .send-button{min-width:36px;width:36px;height:36px}
+}
