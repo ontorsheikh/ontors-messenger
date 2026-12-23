@@ -1580,6 +1580,7 @@ export class ChatRoom {
         // cannot be used to create a joinable room.
         attachment.activeCallId = payload.callId;
         attachment.activeCallMode = payload.mode === "video" ? "video" : "audio";
+        attachment.activeCallIsGroup = payload.isGroupCall === true;
         attachment.callInitiatorId = attachment.userId;
         socket.serializeAttachment(attachment);
         // Notify every other connected participant in this conversation immediately.
@@ -1642,6 +1643,7 @@ export class ChatRoom {
         }
         attachment.activeCallId = payload.callId;
         attachment.activeCallMode = callMode;
+        attachment.activeCallIsGroup = payload.isGroupCall === true || attachment.activeCallIsGroup === true || peerAttachments.some(item => item.activeCallIsGroup === true);
         attachment.callInitiatorId = peerAttachments[0]?.callInitiatorId || attachment.callInitiatorId || attachment.userId;
         socket.serializeAttachment(attachment);
         this.broadcast({ type: payload.type, callId: payload.callId, fromUserId: attachment.userId, displayName: String(payload.displayName || "").slice(0, 40), avatarUrl: attachment.avatarUrl || null, mode: callMode }, socket);
@@ -1676,20 +1678,20 @@ export class ChatRoom {
         const participantIds = new Set(matchingCallSockets.map(candidate => {
           try { return candidate.deserializeAttachment()?.userId; } catch { return null; }
         }).filter(Boolean));
-        const endEntireCall = payload.type === "call-end" || participantIds.size <= 2;
+        const endEntireCall = payload.type === "call-end" || (!attachment.activeCallIsGroup && payload.type === "call-leave" && participantIds.size <= 2);
         if (endEntireCall) {
           for (const candidate of callSockets) {
             try {
               const item = candidate.deserializeAttachment();
               if (item?.conversationId === conversationId && item?.activeCallId === payload.callId) {
-                delete item.activeCallId; delete item.activeCallMode; delete item.callInitiatorId;
+                delete item.activeCallId; delete item.activeCallMode; delete item.activeCallIsGroup; delete item.callInitiatorId;
                 candidate.serializeAttachment(item);
               }
             } catch {}
           }
           this.broadcast({ type: "call-end", callId: payload.callId, fromUserId: attachment.userId }, socket);
         } else {
-          delete attachment.activeCallId; delete attachment.activeCallMode; delete attachment.callInitiatorId;
+          delete attachment.activeCallId; delete attachment.activeCallMode; delete attachment.activeCallIsGroup; delete attachment.callInitiatorId;
           socket.serializeAttachment(attachment);
           this.broadcast({ type: "call-leave", callId: payload.callId, fromUserId: attachment.userId }, socket);
         }
