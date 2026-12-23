@@ -1955,7 +1955,7 @@
 
 /* Camera streams use their native orientation on every device.
    Do not mirror local, remote, or screen-share video in the UI. */
-.call-remote-tile video.call-camera-video,
+.call-remote-tile:not(.call-self-tile) video.call-camera-video,
 .call-screen-preview video{
   transform:none!important;
   -webkit-transform:none!important;
