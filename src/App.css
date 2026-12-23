@@ -2246,3 +2246,27 @@ section.call-incoming-card .call-decline{background:linear-gradient(135deg,#ff65
     min-width:34px;
   }
 }
+
+
+/* Mobile Messenger composer: keep only emoji + send while typing. */
+.composer-tools .composer-camera-button{
+  border:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+}
+.composer-tools .composer-camera-button:hover,
+.composer-tools .composer-camera-button:focus-visible{
+  background:transparent!important;
+}
+@media(max-width:700px){
+  .composer:has(> input:not(.media-file-input):not(:placeholder-shown)) .composer-tools{
+    display:none!important;
+  }
+  .composer:has(> input:not(.media-file-input):not(:placeholder-shown)) .composer-actions>button:not(.composer-emoji-button):not(.send-button),
+  .composer:has(> input:not(.media-file-input):not(:placeholder-shown)) .composer-like-wrap{
+    display:none!important;
+  }
+  .composer:has(> input:not(.media-file-input):not(:placeholder-shown)) .composer-actions{
+    gap:4px;
+  }
+}
