@@ -184,7 +184,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
       </div>
       {error && <p className="camera-tools-error"><AlertCircle size={16}/>{error}</p>}
       {qrResult && <div className="camera-qr-result"><strong>QR code detected</strong><p>{qrResult}</p><div><button type="button" onClick={copyResult}><Copy size={15}/> Copy</button>{isLink && <a href={qrResult} target="_blank" rel="noopener noreferrer"><ExternalLink size={15}/> Open link</a>}</div></div>}
-      {mode !== 'qr' && <button type="button" className={cameraFix ? 'camera-fix-toggle active' : 'camera-fix-toggle'} aria-pressed={cameraFix} onClick={toggleCameraFix}><FlipHorizontal size={16}/>{cameraFix ? 'Camera Fix: On' : 'Fix camera mirror'}</button>}
+      <button type="button" className={cameraFix ? 'camera-fix-toggle active' : 'camera-fix-toggle'} aria-pressed={cameraFix} onClick={toggleCameraFix}><FlipHorizontal size={16}/>{cameraFix ? 'Camera Fix: On' : 'Fix camera mirror'}</button>
       <footer className="camera-tools-actions">
         {preview ? <><button type="button" className="camera-secondary" onClick={resetPreview}><RotateCcw size={17}/> Retake</button><button type="button" className="camera-primary" onClick={sendPreview} disabled={busy}><Send size={17}/> {busy ? 'Sending…' : 'Send'}</button></> :
           mode === 'photo' ? <button type="button" className="camera-primary camera-shutter" onClick={takePhoto} disabled={!!error}><Camera/> Capture Photo</button> :
