@@ -2291,3 +2291,23 @@ section.call-incoming-card .call-decline{background:linear-gradient(135deg,#ff65
   .composer-tools{gap:5px}
   .composer>input:not(.media-file-input){min-width:44px}
 }
+
+
+/* Branded Android camera/microphone permission recovery dialog. */
+.call-permission-backdrop{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:20px;background:rgba(5,12,25,.72);backdrop-filter:blur(12px);animation:callPermissionFade .18s ease-out}
+.call-permission-card{box-sizing:border-box;width:min(460px,100%);max-height:min(90dvh,760px);overflow:auto;padding:26px;border:1px solid color-mix(in srgb,var(--accent) 38%,#ffffff30);border-radius:26px;background:linear-gradient(155deg,#17243a,#0d1728 72%);color:#f7f9ff;box-shadow:0 24px 80px #0009,0 0 0 1px #ffffff0a inset;text-align:center;animation:callPermissionRise .24s cubic-bezier(.2,.8,.2,1)}
+.call-permission-logo{display:block;width:66px;height:66px;margin:0 auto 9px;object-fit:contain;border-radius:18px;filter:drop-shadow(0 8px 18px #0005)}
+.call-permission-brand{display:block;color:#c4d5ee;font-size:10px;font-weight:900;letter-spacing:.18em}
+.call-permission-warning-icon{display:grid;place-items:center;width:54px;height:54px;margin:20px auto 12px;border:1px solid #ffb45466;border-radius:18px;background:linear-gradient(145deg,#ffb4542c,#ff6b6b22);color:#ffbd68;box-shadow:0 8px 24px #ff8a3d20}
+.call-permission-card h2{margin:0 0 10px;color:#fff;font-size:20px;line-height:1.25;letter-spacing:-.03em}
+.call-permission-card p{margin:0 auto 14px;max-width:390px;color:#c5d2e4;font-size:13px;line-height:1.65}
+.call-permission-card ol{margin:0 0 20px;padding:14px 16px 14px 34px;border:1px solid #ffffff18;border-radius:15px;background:#ffffff09;color:#dce7f5;text-align:left;font-size:12px;line-height:1.75}
+.call-permission-actions{display:flex;justify-content:center;gap:10px}
+.call-permission-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:13px;font-size:12px;font-weight:850;cursor:pointer;transition:transform .16s ease,filter .16s ease}
+.call-permission-actions button:active{transform:scale(.97)}
+.call-permission-secondary{border:1px solid #ffffff28;background:#ffffff0d;color:#e3ebf7}
+.call-permission-retry{border:1px solid #ffffff30;background:linear-gradient(120deg,var(--accent),#39a8e8);color:white;box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 28%,transparent)}
+@keyframes callPermissionFade{from{opacity:0}to{opacity:1}}
+@keyframes callPermissionRise{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
+@media(max-width:480px){.call-permission-backdrop{padding:14px}.call-permission-card{padding:21px 17px;border-radius:22px}.call-permission-card h2{font-size:18px}.call-permission-card p{font-size:12px}.call-permission-card ol{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.call-permission-backdrop,.call-permission-card{animation:none}.call-permission-actions button{transition:none}}
