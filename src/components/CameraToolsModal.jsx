@@ -78,7 +78,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
     previewUrlRef.current = null
   }, [])
 
-  const stopStream = useCallback(() => {
+  useEffect(() => () => {\n    const id = draftIdRef.current\n    draftIdRef.current = null\n    if (id) void deleteCameraDraft(id)\n    releasePreviewUrl()\n  }, [releasePreviewUrl])\n\n  const stopStream = useCallback(() => {
     if (scanTimerRef.current) clearTimeout(scanTimerRef.current)
     scanTimerRef.current = null
     if (frameTimerRef.current) clearInterval(frameTimerRef.current)
