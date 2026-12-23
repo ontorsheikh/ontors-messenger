@@ -73,6 +73,9 @@ export default function CameraToolsModal({ onClose, onSend }) {
   const [saving, setSaving] = useState(false)
   const [cameraReady, setCameraReady] = useState(false)
   const [cameraFix, setCameraFix] = useState(false)
+  const [cameraDevices, setCameraDevices] = useState([])
+  const [activeDeviceId, setActiveDeviceId] = useState('')
+  const [selectedDeviceId, setSelectedDeviceId] = useState('')
 
   const releasePreviewUrl = useCallback(() => {
     if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current)
@@ -120,16 +123,38 @@ export default function CameraToolsModal({ onClose, onSend }) {
         if (!navigator.mediaDevices?.getUserMedia) {
           throw new Error('এই ব্রাউজারে Camera API নেই। HTTPS সংযোগ ব্যবহার করুন।')
         }
-        const rawStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-          audio: mode === 'video'
-        })
+        const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+        const videoOptions = {
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+          ...(selectedDeviceId
+            ? { deviceId: { exact: selectedDeviceId } }
+            : isMobileDevice ? { facingMode: { ideal: 'environment' } } : {})
+        }
+        let rawStream
+        try {
+          rawStream = await navigator.mediaDevices.getUserMedia({ video: videoOptions, audio: mode === 'video' })
+        } catch (cameraError) {
+          // A remembered device may have been disconnected; fall back to the browser's default camera.
+          if (!selectedDeviceId) throw cameraError
+          setSelectedDeviceId('')
+          rawStream = await navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: 1920 }, height: { ideal: 1080 }, ...(isMobileDevice ? { facingMode: { ideal: 'environment' } } : {}) },
+            audio: mode === 'video'
+          })
+        }
         if (cancelled) { rawStream.getTracks().forEach(track => track.stop()); return }
         rawStreamRef.current = rawStream
         const sourceTrack = rawStream.getVideoTracks()[0]
         if (!sourceTrack) throw new Error('Camera video track পাওয়া যায়নি।')
 
         const deviceId = sourceTrack.getSettings?.().deviceId || 'default'
+        setActiveDeviceId(sourceTrack.getSettings?.().deviceId || '')
+        try {
+          const devices = await navigator.mediaDevices.enumerateDevices()
+          const cameras = devices.filter(device => device.kind === 'videoinput')
+          setCameraDevices(cameras)
+        } catch { setCameraDevices([]) }
         let savedFix = false
         try { savedFix = localStorage.getItem('ontors-camera-mirror-correction:' + deviceId) === 'true' } catch {}
         mirrorRef.current = savedFix
@@ -198,7 +223,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
     setError('')
     start()
     return () => { cancelled = true; stopStream() }
-  }, [mode, stopStream])
+  }, [mode, selectedDeviceId, stopStream])
 
   useEffect(() => {
     if (mode !== 'qr' || preview || qrResult || error || !cameraReady) return
@@ -293,6 +318,25 @@ export default function CameraToolsModal({ onClose, onSend }) {
       scanTimerRef.current = null
     }
   }, [mode, preview, qrResult, error, cameraReady])
+
+  const switchCamera = () => {
+    if (recording || saving || busy || cameraDevices.length < 2) return
+    const currentIndex = cameraDevices.findIndex(device => device.deviceId === activeDeviceId)
+    const nextDevice = cameraDevices[(currentIndex + 1 + cameraDevices.length) % cameraDevices.length]
+    if (nextDevice?.deviceId) setSelectedDeviceId(nextDevice.deviceId)
+  }
+
+  useEffect(() => {
+    const refreshCameras = async () => {
+      if (!navigator.mediaDevices?.enumerateDevices) return
+      try {
+        const cameras = (await navigator.mediaDevices.enumerateDevices()).filter(device => device.kind === 'videoinput')
+        setCameraDevices(cameras)
+      } catch {}
+    }
+    navigator.mediaDevices?.addEventListener?.('devicechange', refreshCameras)
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', refreshCameras)
+  }, [])
 
   const toggleCameraFix = () => {
     const next = !mirrorRef.current
@@ -446,6 +490,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
       </div>
       {error && <p className="camera-tools-error"><AlertCircle size={16}/>{error}</p>}
       {qrResult && <div className="camera-qr-result"><strong>QR code detected</strong><p>{qrResult}</p><div><button type="button" onClick={copyResult}><Copy size={15}/> Copy</button>{isLink && <a href={qrResult} target="_blank" rel="noopener noreferrer"><ExternalLink size={15}/> Open link</a>}</div></div>}
+      {cameraDevices.length > 1 && <button type="button" className="camera-fix-toggle camera-switch-toggle" onClick={switchCamera} disabled={recording || saving || busy || !cameraReady}><RotateCcw size={16}/> Switch camera</button>}
       <button type="button" className={cameraFix ? 'camera-fix-toggle active' : 'camera-fix-toggle'} aria-pressed={cameraFix} onClick={toggleCameraFix}><FlipHorizontal size={16}/>{cameraFix ? 'Camera Fix: On' : 'Fix camera mirror'}</button>
       <footer className="camera-tools-actions">
         {preview ? <><button type="button" className="camera-secondary" onClick={discardPreview} disabled={busy || saving}><RotateCcw size={17}/> Cancel</button><button type="button" className="camera-primary" onClick={sendPreview} disabled={busy || saving}><Send size={17}/> {busy ? 'Sending…' : saving ? 'Saving…' : 'Send'}</button></> :
