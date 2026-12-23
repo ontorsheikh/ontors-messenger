@@ -508,7 +508,6 @@ export default function CameraToolsModal({ onClose, onSend }) {
           mode === 'video' ? <button type="button" className={recording ? 'camera-stop' : 'camera-primary'} onClick={recording ? stopRecording : startRecording} disabled={!cameraReady || !!error || saving}>{recording ? <><Square size={17}/> Stop Recording</> : <><Circle size={17}/> Start Recording</>}</button> :
           <button type="button" className="camera-secondary" onClick={() => { setQrResult(''); setError('') }}><QrCode size={17}/> Scan Again</button>}
       </footer>
-      <p className="camera-tools-hint">{mode === 'qr' ? 'QR কোডটি ফ্রেমের মধ্যে রাখুন। লিংক খুলবে শুধু আপনার অনুমতিতে।' : 'ছবি ও ভিডিও শুধু অ্যাপের temporary storage-এ থাকবে; Gallery-তে Save হবে না। Cancel করলে মুছে যাবে।'}</p>
     </section>
   </div>
 }
