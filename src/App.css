@@ -1953,17 +1953,20 @@
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
 
-/* Force every local and remote camera surface to render without mirroring. */
-.call-remote-tile video,
+/* The camera source is arriving left-right reversed. Compensate consistently
+   on both participants' camera views; never flip screen-share content. */
 .call-remote-tile video.call-camera-video,
-.call-self-tile video,
+.call-self-tile video.call-camera-video{
+  transform:scaleX(-1)!important;
+  -webkit-transform:scaleX(-1)!important;
+  scale:1!important;
+  rotate:0deg!important;
+}
 .call-screen-preview video{
   transform:none!important;
   -webkit-transform:none!important;
   scale:none!important;
   rotate:none!important;
-  -webkit-filter:none;
-  filter:none;
 }
 
 
