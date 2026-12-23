@@ -2270,3 +2270,24 @@ section.call-incoming-card .call-decline{background:linear-gradient(135deg,#ff65
     gap:4px;
   }
 }
+
+
+/* Mobile composer: separate camera and photo actions while protecting the message field. */
+@media(max-width:700px){
+  .composer-tools{
+    gap:6px;
+  }
+  .composer-tools button{
+    flex-shrink:0;
+  }
+  .composer>input:not(.media-file-input){
+    flex:1 1 0%;
+    min-width:56px;
+    overflow:hidden;
+    text-overflow:clip;
+  }
+}
+@media(max-width:390px){
+  .composer-tools{gap:5px}
+  .composer>input:not(.media-file-input){min-width:44px}
+}
