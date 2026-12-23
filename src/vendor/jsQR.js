@@ -10087,6 +10087,7 @@ function findAlignmentPattern(matrix, alignmentPatternQuads, topRight, topLeft, 
 
 
 /***/ })
+/******/ ]);
 })();
 
 export default jsQR;
