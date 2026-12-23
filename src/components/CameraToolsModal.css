@@ -86,3 +86,11 @@
 .camera-recording-badge{gap:8px;min-width:88px;justify-content:center;font-variant-numeric:tabular-nums}
 .camera-recording-badge strong{font-size:12px;font-weight:850;letter-spacing:.06em;color:#fff}
 .camera-tools-preview{display:block;max-width:100%;max-height:100%}
+
+/* Upload a saved QR image without requiring camera permission. */
+.camera-qr-upload{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.camera-qr-upload button{min-height:42px;padding:0 16px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:12px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 17%,var(--panel)),var(--surface));color:var(--accent);display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:13px;font-weight:800;box-shadow:0 5px 16px rgba(40,90,180,.08);touch-action:manipulation}
+.camera-qr-upload button:disabled{opacity:.55;cursor:wait}
+.camera-qr-upload button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 30%,transparent);outline-offset:3px}
+.camera-qr-upload>span{font-size:10px;font-weight:750;letter-spacing:.08em;color:var(--muted,#788397)}
+@media(max-width:480px){.camera-qr-upload{gap:7px}.camera-qr-upload button{width:100%;min-height:44px}.camera-qr-upload>span{font-size:9px}}
