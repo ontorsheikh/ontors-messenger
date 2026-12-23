@@ -281,7 +281,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
         const blob = new Blob(chunksRef.current, { type })
         chunksRef.current = []
         try { await storePreview(blob, 'video') }
-        catch (e) { setError(e.message || 'ভিডিও temporary storage-এ রাখা যায়নি।') }
+        catch (e) { setSaving(false); setError(e.message || 'ভিডিও temporary storage-এ রাখা যায়নি।') }
       }
       recorderRef.current = recorder
       recorder.start(500)
