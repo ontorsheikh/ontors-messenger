@@ -27,3 +27,6 @@
 @media(max-width:480px){.camera-tools-backdrop{padding:8px;align-items:center}.camera-tools-modal{padding:12px;border-radius:18px;gap:11px;max-height:94dvh}.camera-tools-tabs button{font-size:11px;gap:5px;padding:10px 3px}.camera-tools-view{aspect-ratio:3/4;max-height:55dvh}.camera-tools-actions button{flex:1;padding:0 9px}}
 @media(max-width:350px){.camera-tools-tabs button{font-size:10px}.camera-tools-tabs button svg{width:15px;height:15px}.camera-tools-modal header strong{font-size:16px}}
 @media(prefers-reduced-motion:reduce){.camera-recording-badge i{animation:none}}
+
+.camera-fix-toggle{align-self:center;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 13px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-size:12px;font-weight:700;touch-action:manipulation}
+.camera-fix-toggle.active{background:color-mix(in srgb,var(--accent) 15%,var(--panel));border-color:var(--accent);color:var(--accent)}
