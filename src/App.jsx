@@ -5,6 +5,7 @@ import NotificationSettings from './components/NotificationSettings.jsx'
 import SoundSettings from './components/SoundSettings.jsx'
 import appLogo from './assets/ontors-messenger-logo.png'
 import GuestRoom from './GuestRoom.jsx'
+import CameraToolsModal from './components/CameraToolsModal.jsx'
 import { api } from './lib/api.js'
 import { playPremiumMessageSound } from './lib/messageSounds.js'
 import {
@@ -319,6 +320,7 @@ function AuthenticatedApp() {
   const voiceStartLockRef = useRef(false)
   const voiceSendLockRef = useRef(false)
   const [recordingVoice, setRecordingVoice] = useState(false)
+  const [showCameraTools, setShowCameraTools] = useState(false)
   const [voicePaused, setVoicePaused] = useState(false)
   const [voiceDuration, setVoiceDuration] = useState(0)
   const [voicePreview, setVoicePreview] = useState(null)
@@ -2218,6 +2220,7 @@ function AuthenticatedApp() {
 
   return (
     <div className={`app-shell theme-${theme.toLowerCase()}`} style={{ '--accent': currentTheme[2] }}>
+      {showCameraTools && <CameraToolsModal onClose={() => setShowCameraTools(false)} onSend={sendMediaFile}/>}
       <aside className="rail">
         <button className="brand-mark" aria-label="ONTORS Messenger"><img src={appLogo} alt="" /><i /></button>
         <div className="rail-main">
@@ -2304,7 +2307,7 @@ function AuthenticatedApp() {
               <VoiceMessagePlayer src={voicePreview?.url || ''} />
             </>}
           </div>}
-          <div className="composer-tools"><button type="button" className="composer-camera-button" title="Take a photo or video" aria-label="Open camera to take a photo or video" disabled={!active || sending} onClick={() => cameraCaptureRef.current?.click()}><Camera/></button><button type="button" title="Send video" aria-label="Attach video" disabled={!active || sending} onClick={() => videoFileRef.current?.click()}><Paperclip/></button><button type="button" title="Send image" aria-label="Attach image" disabled={!active || sending} onClick={() => imageFileRef.current?.click()}><Image/></button></div>
+          <div className="composer-tools"><button type="button" className="composer-camera-button" title="Take a photo or video" aria-label="Open camera to take a photo or video" disabled={!active || sending} onClick={() => setShowCameraTools(true)}><Camera/></button><button type="button" title="Send video" aria-label="Attach video" disabled={!active || sending} onClick={() => videoFileRef.current?.click()}><Paperclip/></button><button type="button" title="Send image" aria-label="Attach image" disabled={!active || sending} onClick={() => imageFileRef.current?.click()}><Image/></button></div>
           <input ref={composerInputRef} value={message} onChange={e => {
             const value = e.target.value
             setMessage(value)
