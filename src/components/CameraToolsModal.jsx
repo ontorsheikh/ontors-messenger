@@ -64,6 +64,8 @@ export default function CameraToolsModal({ onClose, onSend }) {
   const draftIdRef = useRef(null)
   const previewUrlRef = useRef(null)
   const discardingRef = useRef(false)
+  const recordingStartedAtRef = useRef(0)
+  const [recordingElapsed, setRecordingElapsed] = useState(0)
   const [mode, setMode] = useState('photo')
   const [error, setError] = useState('')
   const [preview, setPreview] = useState(null)
@@ -319,6 +321,16 @@ export default function CameraToolsModal({ onClose, onSend }) {
     }
   }, [mode, preview, qrResult, error, cameraReady])
 
+  useEffect(() => {
+    if (!recording) return
+    const updateElapsed = () => setRecordingElapsed(Math.max(0, Math.floor((Date.now() - recordingStartedAtRef.current) / 1000)))
+    updateElapsed()
+    const timer = window.setInterval(updateElapsed, 250)
+    return () => window.clearInterval(timer)
+  }, [recording])
+
+  const formatRecordingTime = seconds => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
+
   const switchCamera = () => {
     if (recording || saving || busy || cameraDevices.length < 2) return
     const currentIndex = cameraDevices.findIndex(device => device.deviceId === activeDeviceId)
@@ -392,11 +404,18 @@ export default function CameraToolsModal({ onClose, onSend }) {
     try {
       const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/mp4']
         .find(type => MediaRecorder.isTypeSupported?.(type))
+      // Every recording owns its own chunk list so a late recorder event can never
+      // append old video data to the next recording.
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
-      chunksRef.current = []
+      const recordedChunks = []
+      chunksRef.current = recordedChunks
       discardingRef.current = false
+      releasePreviewUrl()
+      setPreview(null)
+      recordingStartedAtRef.current = Date.now()
+      setRecordingElapsed(0)
       recorder.ondataavailable = event => {
-        if (event.data?.size) chunksRef.current.push(event.data)
+        if (event.data?.size) recordedChunks.push(event.data)
       }
       recorder.onerror = () => {
         setRecording(false)
@@ -406,10 +425,15 @@ export default function CameraToolsModal({ onClose, onSend }) {
       recorder.onstop = async () => {
         recorderRef.current = null
         setRecording(false)
-        if (discardingRef.current) { chunksRef.current = []; return }
-        const type = recorder.mimeType || 'video/webm'
-        const blob = new Blob(chunksRef.current, { type })
-        chunksRef.current = []
+        if (discardingRef.current) { recordedChunks.length = 0; return }
+        const type = recorder.mimeType || recordedChunks.find(chunk => chunk.type)?.type || 'video/webm'
+        const blob = new Blob(recordedChunks, { type })
+        recordedChunks.length = 0
+        if (!blob.size) {
+          setSaving(false)
+          setError('ভিডিও Record হয়নি। আবার চেষ্টা করুন।')
+          return
+        }
         try { await storePreview(blob, 'video') }
         catch (e) { setSaving(false); setError(e.message || 'ভিডিও temporary storage-এ রাখা যায়নি।') }
       }
@@ -430,10 +454,14 @@ export default function CameraToolsModal({ onClose, onSend }) {
   }
 
   const discardPreview = async () => {
+    // Detach the current preview immediately; the next recording must create
+    // a completely new Blob/File and draft ID.
     const id = draftIdRef.current
     draftIdRef.current = null
     releasePreviewUrl()
     setPreview(null)
+    setError('')
+    chunksRef.current = []
     if (id) await deleteCameraDraft(id)
   }
 
@@ -482,7 +510,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
       <div className={`camera-tools-view ${mode === 'qr' ? 'qr-mode' : ''}`}>
         {preview ? (preview.kind === 'photo'
           ? <img className="camera-tools-preview" src={preview.url} alt="Captured photo preview"/>
-          : <video className="camera-tools-preview" src={preview.url} controls playsInline />)
+          : <video key={preview.id} className="camera-tools-preview" src={preview.url} controls autoPlay playsInline preload="auto" />)
           : <video ref={videoRef} className="camera-tools-live" autoPlay muted playsInline />}
         {mode === 'qr' && !qrResult && !error && !preview && <>
           <div className="camera-qr-shade" aria-hidden="true"/>
@@ -495,7 +523,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
           <div className="camera-qr-success-icon"><CheckCircle2 size={48} strokeWidth={2.2}/></div>
           <strong>ONTORS</strong><span>SCAN SUCCESSFUL</span>
         </div>}
-        {recording && <span className="camera-recording-badge"><i/> REC</span>}
+        {recording && <span className="camera-recording-badge"><i/> REC <strong>{formatRecordingTime(recordingElapsed)}</strong></span>}
         {!preview && !cameraReady && !error && <span className="camera-tools-loading">Camera চালু হচ্ছে…</span>}
       </div>
       {error && <p className="camera-tools-error"><AlertCircle size={16}/>{error}</p>}
