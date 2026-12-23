@@ -1002,13 +1002,38 @@ function AuthenticatedApp() {
     }
     pc.onicecandidate = event => { if (event.candidate) sendCallEvent({ type: 'call-signal', callId: current.callId, toUserId: peerId, signal: { candidate: event.candidate } }) }
     pc.ontrack = event => {
-      let stream = event.streams?.[0]
+      // Build one stable remote MediaStream per peer. Some browsers deliver
+      // audio/video as separate track events and may omit event.streams[0];
+      // relying on that array can leave the remote video tile permanently blank.
+      let stream = current.remoteStreams.get(peerId)
       if (!stream) {
-        stream = current.remoteStreams.get(peerId) || new MediaStream()
+        stream = new MediaStream()
+        current.remoteStreams.set(peerId, stream)
+      }
+      if (!stream.getTracks().some(track => track.id === event.track.id)) {
         stream.addTrack(event.track)
       }
-      current.remoteStreams.set(peerId, stream)
-      setRemoteStreams(prev => prev.some(item => item.userId === peerId) ? prev.map(item => item.userId === peerId ? { ...item, stream, name: current.participants.get(peerId)?.name || item.name, avatarUrl: current.participants.get(peerId)?.avatarUrl || item.avatarUrl } : item) : [...prev, { userId: peerId, name: current.participants.get(peerId)?.name || 'Participant', avatarUrl: current.participants.get(peerId)?.avatarUrl || null, stream }])
+      const publishRemoteStream = () => {
+        if (callRef.current !== current || current.peers.get(peerId) !== pc) return
+        const participant = current.participants.get(peerId)
+        setRemoteStreams(prev => prev.some(item => item.userId === peerId)
+          ? prev.map(item => item.userId === peerId ? {
+            ...item,
+            stream,
+            name: participant?.name || item.name,
+            avatarUrl: participant?.avatarUrl || item.avatarUrl,
+          } : item)
+          : [...prev, {
+            userId: peerId,
+            name: participant?.name || 'Participant',
+            avatarUrl: participant?.avatarUrl || null,
+            stream,
+          }])
+      }
+      event.track.onunmute = publishRemoteStream
+      event.track.onmute = publishRemoteStream
+      event.track.onended = publishRemoteStream
+      publishRemoteStream()
     }
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === 'closed') {
