@@ -2320,7 +2320,7 @@ function AuthenticatedApp() {
             }
           }} onBlur={() => { clearTimeout(localTypingTimerRef.current); if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type: 'typing', isTyping: false })) }} disabled={!active || sending} placeholder={active ? `Message ${active.name.split(' ')[0]}...` : 'Choose a conversation first'} />
           <div className="composer-actions">
-            <button type="button" onClick={() => setShowEmoji(v => !v)} title="Emoji" aria-label="Emoji"><Smile/></button>
+            <button type="button" className="composer-emoji-button" onClick={() => setShowEmoji(v => !v)} title="Emoji" aria-label="Emoji"><Smile/></button>
             <button type="button" title={recordingVoice ? (voicePaused ? "Resume recording" : "Pause recording") : voicePreview ? "Discard preview" : "Record voice message"} className={recordingVoice ? "recording-button" : ""} onClick={toggleVoiceRecording} disabled={!active || sending}><Mic/></button>
             {message.trim()
               ? <button className="send-button" type="submit" disabled={!active || sending} title="Send" aria-label="Send"><Send size={17}/></button>
