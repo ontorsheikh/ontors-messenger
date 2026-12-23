@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Camera, Video, QrCode, X, RotateCcw, Square, Circle, Send, Copy, ExternalLink, AlertCircle, FlipHorizontal, CheckCircle2, Upload } from 'lucide-react'
 import './CameraToolsModal.css'
-import jsQR from '../vendor/jsQR.js'
+import jsQRModule from '../vendor/jsQR.js'
+
+// The bundled jsQR file exposes a webpack CommonJS namespace whose callable
+// decoder is nested under `default`; unwrap it for Vite/ESM consistently.
+const jsQR = typeof jsQRModule === 'function' ? jsQRModule : jsQRModule?.default
 
 const DRAFT_DB_NAME = 'ontors-camera-drafts'
 const DRAFT_STORE_NAME = 'media'
