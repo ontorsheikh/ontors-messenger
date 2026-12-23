@@ -218,6 +218,25 @@ function VoiceMessagePlayer({ src }) {
   </div>
 }
 
+// Keep mobile video calls within a conservative decode/encode budget.
+// Lower-end Android browsers can terminate the whole tab when full-HD frames
+// are copied through a canvas at 30fps while WebRTC is also encoding/decoding.
+function isMobileCallDevice() {
+  return Boolean(
+    window.matchMedia?.('(max-width: 700px), (pointer: coarse)').matches ||
+    (Number(navigator.deviceMemory) > 0 && Number(navigator.deviceMemory) <= 4)
+  )
+}
+
+function getCallVideoConstraints() {
+  if (!isMobileCallDevice()) return true
+  return {
+    width: { ideal: 640, max: 960 },
+    height: { ideal: 360, max: 540 },
+    frameRate: { ideal: 20, max: 24 },
+  }
+}
+
 // Camera frames are normalized once at the sender, before they are used by both
 // the local preview and every WebRTC peer. Browser APIs do not expose a reliable
 // "already mirrored" flag, so correction is an explicit per-call calibration.
@@ -241,7 +260,8 @@ async function createCallVideoPipeline(rawStream) {
   })
   await video.play()
   const canvas = document.createElement('canvas')
-  const width = Math.max(2, Math.min(1920, video.videoWidth || 1280))
+  const mobileProfile = isMobileCallDevice()
+  const width = Math.max(2, Math.min(mobileProfile ? 960 : 1920, video.videoWidth || 1280))
   const height = Math.max(2, Math.round(width * (video.videoHeight || 720) / (video.videoWidth || 1280)))
   canvas.width = width
   canvas.height = height
@@ -269,14 +289,14 @@ async function createCallVideoPipeline(rawStream) {
     context.restore()
   }
   drawFrame()
-  const processedStream = canvas.captureStream(30)
+  const processedStream = canvas.captureStream(mobileProfile ? 20 : 30)
   const processedTrack = processedStream.getVideoTracks()[0]
   if (!processedTrack) {
     video.pause()
     video.srcObject = null
     throw new Error('The browser could not create a normalized camera track.')
   }
-  frameTimer = window.setInterval(drawFrame, 33)
+  frameTimer = window.setInterval(drawFrame, mobileProfile ? 50 : 33)
   const stream = new MediaStream([processedTrack, ...rawStream.getAudioTracks()])
   return {
     stream,
@@ -1417,7 +1437,7 @@ function AuthenticatedApp() {
     try {
       if (typeof RTCPeerConnection !== 'function') throw new Error('WebRTC is not supported by this browser.')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera/microphone access requires a secure browser connection.')
-      const rawStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' })
+      const rawStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' ? getCallVideoConstraints() : false })
       let media
       try { media = mode === 'video' ? await createCallVideoPipeline(rawStream) : { stream: rawStream, videoProcessor: null } }
       catch (error) { rawStream.getTracks().forEach(track => track.stop()); throw error }
@@ -1473,7 +1493,7 @@ function AuthenticatedApp() {
     try {
       if (typeof RTCPeerConnection !== 'function') throw new Error('WebRTC is not supported by this browser.')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera/microphone access requires a secure browser connection.')
-      const rawStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: invite.mode === 'video' })
+      const rawStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: invite.mode === 'video' ? getCallVideoConstraints() : false })
       let media
       try { media = invite.mode === 'video' ? await createCallVideoPipeline(rawStream) : { stream: rawStream, videoProcessor: null } }
       catch (error) { rawStream.getTracks().forEach(track => track.stop()); throw error }
