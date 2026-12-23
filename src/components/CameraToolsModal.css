@@ -64,3 +64,19 @@
 @keyframes qr-live-pulse{50%{opacity:.45;box-shadow:0 0 0 7px rgba(53,229,155,.08),0 0 7px #35e59b}}
 @media(max-width:480px){.camera-tools-view.qr-mode{aspect-ratio:3/4;max-height:56dvh}.camera-qr-frame{width:min(72%,260px)}.camera-qr-status{top:12px;font-size:9px;padding:7px 11px}.camera-qr-guidance{bottom:12px;font-size:10px;padding:9px 12px}}
 @media(prefers-reduced-motion:reduce){.camera-qr-live-dot,.camera-qr-frame i{animation:none}}
+
+
+/* ONTORS QR scanner identity and successful-scan feedback */
+.camera-qr-brand{position:absolute;top:54px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:2px;color:#fff;text-align:center;pointer-events:none;filter:drop-shadow(0 3px 12px rgba(0,0,0,.45))}
+.camera-qr-brand-icon{display:grid;place-items:center;width:34px;height:34px;margin-bottom:2px;border:1px solid rgba(93,244,220,.45);border-radius:11px;background:rgba(7,22,42,.65);color:#70f7e0;box-shadow:0 0 22px rgba(52,221,230,.18)}
+.camera-qr-brand-name{font-size:23px;line-height:1.05;font-weight:950;letter-spacing:.19em;padding-left:.19em;background:linear-gradient(100deg,#72ffe0 5%,#42caff 48%,#8c8bff 95%);background-size:200% auto;background-clip:text;-webkit-background-clip:text;color:transparent;animation:ontors-brand-shift 3.2s linear infinite}
+.camera-qr-brand-subtitle{font-size:9px;font-weight:850;letter-spacing:.34em;padding-left:.34em;color:#d9f8ff;text-shadow:0 0 12px rgba(77,216,255,.55)}
+.camera-qr-success{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:20px;background:radial-gradient(ellipse at center,rgba(5,39,34,.78),rgba(3,12,22,.78) 68%);backdrop-filter:blur(5px);color:#fff;text-align:center;animation:qr-success-fade .32s ease-out both}
+.camera-qr-success-icon{display:grid;place-items:center;width:82px;height:82px;border:2px solid rgba(91,255,186,.8);border-radius:50%;color:#69ffc0;background:rgba(16,185,129,.14);box-shadow:0 0 0 9px rgba(52,211,153,.09),0 0 36px rgba(52,211,153,.38);animation:qr-success-pop .48s cubic-bezier(.2,.85,.25,1.25) both}
+.camera-qr-success>strong{font-size:22px;font-weight:950;letter-spacing:.2em;padding-left:.2em;background:linear-gradient(90deg,#a4ffdb,#4ce7c3,#a4ffdb);background-size:180% auto;background-clip:text;-webkit-background-clip:text;color:transparent}
+.camera-qr-success>span{font-size:10px;font-weight:900;letter-spacing:.22em;color:#baffdf}
+@keyframes ontors-brand-shift{to{background-position:200% center}}
+@keyframes qr-success-fade{from{opacity:0}to{opacity:1}}
+@keyframes qr-success-pop{0%{transform:scale(.55);opacity:0}75%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+@media(max-width:480px){.camera-qr-brand{top:49px}.camera-qr-brand-name{font-size:21px}.camera-qr-success-icon{width:74px;height:74px}}
+@media(prefers-reduced-motion:reduce){.camera-qr-brand-name,.camera-qr-success,.camera-qr-success-icon{animation:none}}
