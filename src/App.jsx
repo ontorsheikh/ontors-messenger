@@ -93,6 +93,10 @@ function messageAvatarUrl(value) {
   return `/api/media/${encodeURIComponent(stored)}`
 }
 
+function isCallPermissionBlocked(error) {
+  return error?.name === 'NotAllowedError' || error?.name === 'SecurityError' || error?.name === 'PermissionDeniedError'
+}
+
 function callMediaErrorMessage(error, action) {
   if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
     return `Allow microphone/camera permission to ${action} the call.`
@@ -339,6 +343,7 @@ function AuthenticatedApp() {
   const [clockNow, setClockNow] = useState(Date.now())
   const [chatLoading, setChatLoading] = useState(false)
   const [chatError, setChatError] = useState('')
+  const [callPermissionAction, setCallPermissionAction] = useState(null)
   const [sending, setSending] = useState(false)
   const [remoteTypers, setRemoteTypers] = useState([])
   const socketRef = useRef(null)
@@ -869,7 +874,7 @@ function AuthenticatedApp() {
     if (notify && current.callId) {
       // A direct call must end for both participants. Group calls only remove
       // the participant who leaves, so preserve their existing leave behavior.
-      sendCallEvent({ type: current.isGroupCall ? 'call-leave' : 'call-end', callId: current.callId })
+      sendCallEvent(current.isGroupCall ? { type: 'call-leave', callId: current.callId, isGroupCall: true } : { type: 'call-end', callId: current.callId })
       if (current.direction === 'outgoing') void saveCallSummary(current, current.startedAt ? 'completed' : 'cancelled')
     }
     current.peers.forEach(pc => { try { pc.close() } catch {} })
@@ -1181,6 +1186,7 @@ function AuthenticatedApp() {
         type: 'call-join',
         callId: payload.callId,
         mode: callRef.current.mode,
+        isGroupCall: Boolean(callRef.current.isGroupCall),
         displayName: user.displayName,
         avatarUrl: user.avatarUrl || null,
       })
@@ -1449,16 +1455,16 @@ function AuthenticatedApp() {
       // The invite registers this socket as the call owner on the server.
       // Do not immediately send call-join: both events cross an async membership
       // check in the Durable Object and can race, making the join arrive first.
-      sendCallEvent({ type: 'call-invite', callId, mode, displayName: user.displayName, avatarUrl: user.avatarUrl || null })
+      sendCallEvent({ type: 'call-invite', callId, mode, isGroupCall: Boolean(active.group), displayName: user.displayName, avatarUrl: user.avatarUrl || null })
       setCallState({ callId, mode, participants: [], maximum, startedAt: null, target: outgoingTarget })
       startCallTone(false)
       callRingTimeoutRef.current = window.setTimeout(() => {
         if (callRef.current.callId !== callId || callRef.current.startedAt) return
         void saveCallSummary(callRef.current, 'missed')
-        sendCallEvent({ type: 'call-end', callId })
+        sendCallEvent(callRef.current.isGroupCall ? { type: 'call-leave', callId, isGroupCall: true } : { type: 'call-end', callId })
         closeCall(false)
       }, 45000)
-    } catch (error) { setChatError(callMediaErrorMessage(error, 'start')) }
+    } catch (error) { if (isCallPermissionBlocked(error)) setCallPermissionAction('start'); else setChatError(callMediaErrorMessage(error, 'start')) }
   }
   const joinIncomingCall = async () => {
     if (!incomingCall || !active?.id) return
@@ -1503,8 +1509,8 @@ function AuthenticatedApp() {
       setIncomingCall(null)
       clearCallRingTimeout()
       stopCallTone()
-      sendCallEvent({ type: 'call-join', callId: invite.callId, mode: invite.mode, displayName: user.displayName, avatarUrl: user.avatarUrl || null })
-    } catch (error) { setChatError(callMediaErrorMessage(error, 'join')); setIncomingCall(null) }
+      sendCallEvent({ type: 'call-join', callId: invite.callId, mode: invite.mode, isGroupCall: Boolean(active.group), displayName: user.displayName, avatarUrl: user.avatarUrl || null })
+    } catch (error) { if (isCallPermissionBlocked(error)) setCallPermissionAction('join'); else { setChatError(callMediaErrorMessage(error, 'join')); setIncomingCall(null) } }
   }
 
   useEffect(() => {
@@ -1679,7 +1685,7 @@ function AuthenticatedApp() {
       clearTimeout(localTypingTimerRef.current)
       clearHeartbeat()
       if (callRef.current.callId) {
-        try { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'call-end', callId: callRef.current.callId })) } catch {}
+        try { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(callRef.current.isGroupCall ? { type: 'call-leave', callId: callRef.current.callId, isGroupCall: true } : { type: 'call-end', callId: callRef.current.callId })) } catch {}
         closeCall(false)
       }
       if (socketRef.current === socket) socketRef.current = null
@@ -2403,6 +2409,7 @@ function AuthenticatedApp() {
       </section></>}
       {pendingChatAction && <div className="safety-confirm-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setPendingChatAction(null) }}><section className="safety-confirm-card" role="alertdialog" aria-modal="true" aria-labelledby="safety-confirm-title"><div className="safety-confirm-icon">⚠️</div><span className="safety-confirm-eyebrow">ONTORS MESSENGER · SAFETY CHECK</span><h2 id="safety-confirm-title">{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'Delete conversation?' : pendingChatAction.action === 'block' ? 'Block this person?' : pendingChatAction.action === 'archive' ? 'Archive this conversation?' : 'Restrict this conversation?'}</h2><p>{pendingChatAction.action === 'delete' || pendingChatAction.action === 'delete-list' ? 'This conversation will be removed from your inbox. Make sure you selected the right person.' : pendingChatAction.action === 'block' ? 'This person will no longer be able to contact you. Continue only if you are sure.' : pendingChatAction.action === 'archive' ? 'The conversation will move out of your main inbox. You can find it in Archive.' : 'This conversation will be moved to Restricted. You can undo this later.'}</p><strong className="safety-confirm-name">{pendingChatAction.name}</strong><div className="safety-confirm-actions"><button onClick={() => setPendingChatAction(null)}>Cancel</button><button className="safety-confirm-proceed" onClick={confirmPendingChatAction}>Yes, continue</button></div></section></div>}
       {chatToast && <div className="chat-action-toast"><CheckCircle2 size={17}/>{chatToast}</div>}
+      {callPermissionAction && <div className="call-permission-backdrop" role="presentation"><section className="call-permission-card" role="alertdialog" aria-modal="true" aria-labelledby="call-permission-title"><img className="call-permission-logo" src={appLogo} alt="ONTORS Messenger logo"/><span className="call-permission-brand">ONTORS MESSENGER</span><div className="call-permission-warning-icon"><Shield size={24}/></div><h2 id="call-permission-title">Camera &amp; Microphone Permission Blocked</h2><p>Android/Chrome could not show the permission request. Close floating bubbles, chat heads, screen overlays or pop-up windows from other apps, then allow Camera and Microphone for Chrome.</p><ol><li>Close any floating bubble or overlay.</li><li>Open Chrome Settings → Site settings → Camera and Microphone.</li><li>Set both permissions to Allow, then try again.</li></ol><div className="call-permission-actions"><button type="button" className="call-permission-secondary" onClick={() => setCallPermissionAction(null)}>Close</button><button type="button" className="call-permission-retry" onClick={() => { const action = callPermissionAction; setCallPermissionAction(null); if (action === 'join') void joinIncomingCall(); else void startConversationCall(callState?.mode || 'video') }}><RefreshCw size={16}/> Try Again</button></div></section></div>}
       {incomingCall && <section className="call-incoming-card" role="dialog" aria-label={`Incoming call from ${incomingCall.callerName}`}><div className="call-incoming-avatar"><Avatar person={{ displayName: incomingCall.callerName, avatarUrl: incomingCall.avatarUrl }} size="large"/></div><div className="call-incoming-profile"><strong>{incomingCall.callerName}</strong><small className="call-ringing-label">{incomingCall.mode === 'video' ? 'Video call' : 'Audio call'}</small></div><div className="call-incoming-actions"><button className="call-answer" onClick={joinIncomingCall}>Answer</button><button className="call-decline" onClick={() => { sendCallEvent({ type: 'call-reject', callId: incomingCall.callId }); stopCallTone(); setIncomingCall(null) }}>Decline</button></div></section>}
       {callState && <div className="call-overlay" onClick={() => {
         document.querySelectorAll('.call-remote-tile audio, .call-remote-tile video').forEach(media => {
