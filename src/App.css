@@ -652,7 +652,7 @@
 .conversation-item-wrap .conversation-item{flex:1;min-width:0;padding-right:42px;background:transparent}
 .conversation-item-wrap .conversation-item:hover,.conversation-item-wrap .conversation-item.active{background:transparent}
 .conversation-delete-button{position:absolute;right:10px;top:50%;transform:translateY(-50%);width:29px;height:29px;border:0;border-radius:9px;background:var(--panel);color:var(--muted);display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .16s,background .16s,color .16s}
-.conversation-item-wrap:hover .conversation-delete-button,.conversation-item-wrap:focus-within .conversation-delete-button{opacity:1;pointer-events:auto}
+.conversation-item-wrap:hover .conversation-delete-button,.conversation-item-wrap:hover .conversation-delete-button,.conversation-item-wrap:focus-within .conversation-delete-button{opacity:0;pointer-events:none}
 .conversation-delete-button:hover{background:#e5485d;color:#fff}
 .conversation-delete-button:disabled{opacity:.65;pointer-events:none}
 .conversation-delete-spinner{width:13px;height:13px;border:2px solid var(--muted);border-top-color:var(--accent);border-radius:50%;animation:conversation-delete-spin .7s linear infinite}
