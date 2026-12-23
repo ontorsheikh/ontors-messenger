@@ -80,3 +80,9 @@
 @keyframes qr-success-pop{0%{transform:scale(.55);opacity:0}75%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
 @media(max-width:480px){.camera-qr-brand{top:49px}.camera-qr-brand-name{font-size:21px}.camera-qr-success-icon{width:74px;height:74px}}
 @media(prefers-reduced-motion:reduce){.camera-qr-brand-name,.camera-qr-success,.camera-qr-success-icon{animation:none}}
+
+
+/* Recording timer: readable elapsed time beside the live REC indicator. */
+.camera-recording-badge{gap:8px;min-width:88px;justify-content:center;font-variant-numeric:tabular-nums}
+.camera-recording-badge strong{font-size:12px;font-weight:850;letter-spacing:.06em;color:#fff}
+.camera-tools-preview{display:block;max-width:100%;max-height:100%}
