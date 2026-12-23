@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Camera, Video, QrCode, X, RotateCcw, Square, Circle, Send, Copy, ExternalLink, AlertCircle } from 'lucide-react'
+import { Camera, Video, QrCode, X, RotateCcw, Square, Circle, Send, Copy, ExternalLink, AlertCircle, FlipHorizontal } from 'lucide-react'
 import './CameraToolsModal.css'
 
 export default function CameraToolsModal({ onClose, onSend }) {
   const videoRef = useRef(null)
   const streamRef = useRef(null)
+  const rawStreamRef = useRef(null)
+  const sourceVideoRef = useRef(null)
+  const mirrorRef = useRef(false)
   const recorderRef = useRef(null)
   const chunksRef = useRef([])
   const scanTimerRef = useRef(null)
@@ -14,6 +17,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
   const [recording, setRecording] = useState(false)
   const [qrResult, setQrResult] = useState('')
   const [busy, setBusy] = useState(false)
+  const [cameraFix, setCameraFix] = useState(false)
 
   useEffect(() => {
     if (!preview && videoRef.current && streamRef.current) {
@@ -27,7 +31,10 @@ export default function CameraToolsModal({ onClose, onSend }) {
     scanTimerRef.current = null
     if (recorderRef.current?.state && recorderRef.current.state !== 'inactive') recorderRef.current.stop()
     streamRef.current?.getTracks().forEach(track => track.stop())
+    rawStreamRef.current?.getTracks().forEach(track => track.stop())
     streamRef.current = null
+    rawStreamRef.current = null
+    if (sourceVideoRef.current) { sourceVideoRef.current.pause(); sourceVideoRef.current.srcObject = null; sourceVideoRef.current = null }
   }, [])
 
   useEffect(() => {
@@ -35,10 +42,48 @@ export default function CameraToolsModal({ onClose, onSend }) {
     const start = async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('এই ব্রাউজারে Camera API নেই। HTTPS সংযোগ ব্যবহার করুন।')
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: mode === 'video' })
-        if (cancelled) { stream.getTracks().forEach(track => track.stop()); return }
-        streamRef.current = stream
-        if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play().catch(() => {}) }
+        const rawStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: mode === 'video' })
+        if (cancelled) { rawStream.getTracks().forEach(track => track.stop()); return }
+        rawStreamRef.current = rawStream
+        const sourceTrack = rawStream.getVideoTracks()[0]
+        const deviceId = sourceTrack?.getSettings?.().deviceId || 'default'
+        const storageKey = 'ontors-camera-mirror-correction:' + deviceId
+        let savedFix = false
+        try { savedFix = localStorage.getItem(storageKey) === 'true' } catch {}
+        mirrorRef.current = savedFix
+        setCameraFix(savedFix)
+        const sourceVideo = document.createElement('video')
+        sourceVideo.muted = true
+        sourceVideo.playsInline = true
+        sourceVideo.srcObject = new MediaStream([sourceTrack])
+        sourceVideoRef.current = sourceVideo
+        await new Promise((resolve, reject) => {
+          if (sourceVideo.readyState >= 2) return resolve()
+          sourceVideo.addEventListener('loadeddata', resolve, { once: true })
+          sourceVideo.addEventListener('error', () => reject(new Error('Camera video could not be initialized.')), { once: true })
+        })
+        await sourceVideo.play()
+        const canvas = document.createElement('canvas')
+        const width = Math.max(2, Math.min(1920, sourceVideo.videoWidth || 1280))
+        const height = Math.max(2, Math.round(width * (sourceVideo.videoHeight || 720) / (sourceVideo.videoWidth || 1280)))
+        canvas.width = width
+        canvas.height = height
+        const context = canvas.getContext('2d', { alpha: false, desynchronized: true })
+        if (!context || typeof canvas.captureStream !== 'function') throw new Error('এই ব্রাউজারে Camera Fix support নেই। Chrome/Edge-এর সাম্প্রতিক সংস্করণ ব্যবহার করুন।')
+        const drawFrame = () => {
+          context.save()
+          if (mirrorRef.current) { context.translate(width, 0); context.scale(-1, 1) }
+          try { context.drawImage(sourceVideo, 0, 0, width, height) } catch {}
+          context.restore()
+        }
+        drawFrame()
+        const processedStream = canvas.captureStream(30)
+        const processedTrack = processedStream.getVideoTracks()[0]
+        if (!processedTrack) throw new Error('Camera Fix video track তৈরি করা যায়নি।')
+        streamRef.current = new MediaStream([processedTrack, ...rawStream.getAudioTracks()])
+        const frameTimer = window.setInterval(drawFrame, 33)
+        sourceVideo.addEventListener('emptied', () => window.clearInterval(frameTimer), { once: true })
+        if (videoRef.current) { videoRef.current.srcObject = streamRef.current; await videoRef.current.play().catch(() => {}) }
       } catch (e) {
         if (!cancelled) setError(e.name === 'NotAllowedError' ? 'Camera permission দিন, তারপর আবার চেষ্টা করুন।' : e.message || 'Camera চালু করা যায়নি।')
       }
@@ -69,6 +114,14 @@ export default function CameraToolsModal({ onClose, onSend }) {
     scanTimerRef.current = setTimeout(scan, 350)
     return () => { stopped = true; if (scanTimerRef.current) clearTimeout(scanTimerRef.current) }
   }, [mode, preview, qrResult, error])
+
+  const toggleCameraFix = () => {
+    const next = !mirrorRef.current
+    mirrorRef.current = next
+    setCameraFix(next)
+    const deviceId = rawStreamRef.current?.getVideoTracks()[0]?.getSettings?.().deviceId || 'default'
+    try { localStorage.setItem('ontors-camera-mirror-correction:' + deviceId, String(next)) } catch {}
+  }
 
   const takePhoto = () => {
     const video = videoRef.current
@@ -131,6 +184,7 @@ export default function CameraToolsModal({ onClose, onSend }) {
       </div>
       {error && <p className="camera-tools-error"><AlertCircle size={16}/>{error}</p>}
       {qrResult && <div className="camera-qr-result"><strong>QR code detected</strong><p>{qrResult}</p><div><button type="button" onClick={copyResult}><Copy size={15}/> Copy</button>{isLink && <a href={qrResult} target="_blank" rel="noopener noreferrer"><ExternalLink size={15}/> Open link</a>}</div></div>}
+      {mode !== 'qr' && <button type="button" className={cameraFix ? 'camera-fix-toggle active' : 'camera-fix-toggle'} aria-pressed={cameraFix} onClick={toggleCameraFix}><FlipHorizontal size={16}/>{cameraFix ? 'Camera Fix: On' : 'Fix camera mirror'}</button>}
       <footer className="camera-tools-actions">
         {preview ? <><button type="button" className="camera-secondary" onClick={resetPreview}><RotateCcw size={17}/> Retake</button><button type="button" className="camera-primary" onClick={sendPreview} disabled={busy}><Send size={17}/> {busy ? 'Sending…' : 'Send'}</button></> :
           mode === 'photo' ? <button type="button" className="camera-primary camera-shutter" onClick={takePhoto} disabled={!!error}><Camera/> Capture Photo</button> :
