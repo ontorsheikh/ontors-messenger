@@ -15,6 +15,13 @@ export default function CameraToolsModal({ onClose, onSend }) {
   const [qrResult, setQrResult] = useState('')
   const [busy, setBusy] = useState(false)
 
+  useEffect(() => {
+    if (!preview && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current
+      videoRef.current.play().catch(() => {})
+    }
+  }, [preview])
+
   const stopStream = useCallback(() => {
     if (scanTimerRef.current) clearTimeout(scanTimerRef.current)
     scanTimerRef.current = null
@@ -99,10 +106,9 @@ export default function CameraToolsModal({ onClose, onSend }) {
     if (!preview?.file || busy) return
     setBusy(true)
     const file = preview.file
-    stopStream()
     const sent = await onSend(file)
     setBusy(false)
-    if (sent) onClose()
+    if (sent) { stopStream(); onClose() }
     else setError('Media পাঠানো যায়নি। Chat connection ও upload status পরীক্ষা করে আবার চেষ্টা করুন।')
   }
 
