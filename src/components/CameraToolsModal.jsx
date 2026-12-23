@@ -100,8 +100,10 @@ export default function CameraToolsModal({ onClose, onSend }) {
     setBusy(true)
     const file = preview.file
     stopStream()
-    await onSend(file)
-    onClose()
+    const sent = await onSend(file)
+    setBusy(false)
+    if (sent) onClose()
+    else setError('Media পাঠানো যায়নি। Chat connection ও upload status পরীক্ষা করে আবার চেষ্টা করুন।')
   }
 
   const resetPreview = () => { if (preview?.url) URL.revokeObjectURL(preview.url); setPreview(null); setQrResult(''); setError('') }
@@ -112,9 +114,9 @@ export default function CameraToolsModal({ onClose, onSend }) {
     <section className="camera-tools-modal" role="dialog" aria-modal="true" aria-label="Camera tools">
       <header><div><strong>Camera</strong><span>{mode === 'photo' ? 'Take a photo' : mode === 'video' ? 'Record a video' : 'Scan a QR code'}</span></div><button type="button" onClick={onClose} aria-label="Close" disabled={recording}><X/></button></header>
       <nav className="camera-tools-tabs">
-        <button className={mode === 'photo' ? 'active' : ''} onClick={() => { resetPreview(); setMode('photo') }}><Camera size={17}/> Photo</button>
-        <button className={mode === 'video' ? 'active' : ''} onClick={() => { resetPreview(); setMode('video') }}><Video size={17}/> Video</button>
-        <button className={mode === 'qr' ? 'active' : ''} onClick={() => { resetPreview(); setMode('qr') }}><QrCode size={17}/> Scan QR</button>
+        <button disabled={recording} className={mode === 'photo' ? 'active' : ''} onClick={() => { resetPreview(); setMode('photo') }}><Camera size={17}/> Photo</button>
+        <button disabled={recording} className={mode === 'video' ? 'active' : ''} onClick={() => { resetPreview(); setMode('video') }}><Video size={17}/> Video</button>
+        <button disabled={recording} className={mode === 'qr' ? 'active' : ''} onClick={() => { resetPreview(); setMode('qr') }}><QrCode size={17}/> Scan QR</button>
       </nav>
       <div className="camera-tools-view">
         {preview ? <video className="camera-tools-preview" src={preview.url} controls playsInline /> : <video ref={videoRef} className="camera-tools-live" autoPlay muted playsInline />}
