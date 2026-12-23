@@ -657,7 +657,7 @@
 .conversation-delete-button:disabled{opacity:.65;pointer-events:none}
 .conversation-delete-spinner{width:13px;height:13px;border:2px solid var(--muted);border-top-color:var(--accent);border-radius:50%;animation:conversation-delete-spin .7s linear infinite}
 @keyframes conversation-delete-spin{to{transform:rotate(360deg)}}
-@media(max-width:760px){.conversation-delete-button{opacity:0;pointer-events:none;right:7px;width:27px;height:27px;background:var(--panel2)}.conversation-item-wrap:focus-within .conversation-delete-button{opacity:1;pointer-events:auto}.conversation-item-wrap .conversation-item{padding-right:39px}}
+@media(max-width:760px){.conversation-delete-button{opacity:0;pointer-events:none;right:7px;width:27px;height:27px;background:var(--panel2)}.conversation-item-wrap:hover .conversation-delete-button,.conversation-item-wrap:focus-within .conversation-delete-button{opacity:0;pointer-events:none}.conversation-item-wrap .conversation-item{padding-right:39px}}
 
 
 .message-hover-actions{display:inline-flex!important;align-items:center;gap:3px;margin-left:5px;opacity:1!important;visibility:visible!important;transform:none!important;flex:none}
