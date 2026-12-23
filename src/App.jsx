@@ -213,6 +213,82 @@ function VoiceMessagePlayer({ src }) {
   </div>
 }
 
+// Camera frames are normalized once at the sender, before they are used by both
+// the local preview and every WebRTC peer. Browser APIs do not expose a reliable
+// "already mirrored" flag, so correction is an explicit per-call calibration.
+async function createCallVideoPipeline(rawStream) {
+  const sourceTrack = rawStream.getVideoTracks()[0]
+  if (!sourceTrack) return { stream: rawStream, videoProcessor: null }
+  const video = document.createElement('video')
+  video.muted = true
+  video.playsInline = true
+  video.srcObject = new MediaStream([sourceTrack])
+  await new Promise((resolve, reject) => {
+    if (video.readyState >= 2) return resolve()
+    const onReady = () => { cleanup(); resolve() }
+    const onError = () => { cleanup(); reject(new Error('Camera video could not be initialized.')) }
+    const cleanup = () => {
+      video.removeEventListener('loadeddata', onReady)
+      video.removeEventListener('error', onError)
+    }
+    video.addEventListener('loadeddata', onReady, { once: true })
+    video.addEventListener('error', onError, { once: true })
+  })
+  await video.play()
+  const canvas = document.createElement('canvas')
+  const width = Math.max(2, Math.min(1920, video.videoWidth || 1280))
+  const height = Math.max(2, Math.round(width * (video.videoHeight || 720) / (video.videoWidth || 1280)))
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d', { alpha: false, desynchronized: true })
+  if (!context || typeof canvas.captureStream !== 'function') {
+    video.pause()
+    video.srcObject = null
+    throw new Error('This browser does not support normalized camera video. Please update your browser.')
+  }
+  const deviceId = sourceTrack.getSettings?.().deviceId || 'default'
+  const storageKey = `ontors-camera-mirror-correction:${deviceId}`
+  let savedCorrection = false
+  try { savedCorrection = localStorage.getItem(storageKey) === 'true' } catch {}
+  const mirrorRef = { current: savedCorrection }
+  let frameTimer = null
+  let stopped = false
+  const drawFrame = () => {
+    if (stopped) return
+    context.save()
+    if (mirrorRef.current) {
+      context.translate(width, 0)
+      context.scale(-1, 1)
+    }
+    try { context.drawImage(video, 0, 0, width, height) } catch {}
+    context.restore()
+  }
+  drawFrame()
+  const processedStream = canvas.captureStream(30)
+  const processedTrack = processedStream.getVideoTracks()[0]
+  if (!processedTrack) {
+    video.pause()
+    video.srcObject = null
+    throw new Error('The browser could not create a normalized camera track.')
+  }
+  frameTimer = window.setInterval(drawFrame, 33)
+  const stream = new MediaStream([processedTrack, ...rawStream.getAudioTracks()])
+  return {
+    stream,
+    videoProcessor: {
+      mirrorRef,
+      storageKey,
+      cleanup: () => {
+        stopped = true
+        if (frameTimer !== null) window.clearInterval(frameTimer)
+        processedStream.getTracks().forEach(track => track.stop())
+        video.pause()
+        video.srcObject = null
+      },
+    },
+  }
+}
+
 function AuthenticatedApp() {
   const [user, setUser] = useState(null)
   const [authLoading, setAuthLoading] = useState(true)
@@ -317,6 +393,7 @@ function AuthenticatedApp() {
   useEffect(() => { if (!callState || callState.mode !== 'video') setFocusedCallParticipantId(null) }, [callState])
   const [callMuted, setCallMuted] = useState(false)
   const [cameraEnabled, setCameraEnabled] = useState(true)
+  const [cameraMirrorCorrection, setCameraMirrorCorrection] = useState(false)
   const [remoteCameraStates, setRemoteCameraStates] = useState({})
   const callMutedRef = useRef(false)
   const cameraEnabledRef = useRef(true)
@@ -800,7 +877,10 @@ function AuthenticatedApp() {
     current.recoveryTimers.forEach(timer => clearTimeout(timer))
     current.recoveryTimers.clear()
     if (current.screenStream) current.screenStream.getTracks().forEach(track => { track.onended = null; track.stop() })
+    current.videoProcessor?.cleanup?.()
     if (current.stream) current.stream.getTracks().forEach(track => track.stop())
+    current.rawStream?.getVideoTracks().forEach(track => track.stop())
+    setCameraMirrorCorrection(false)
     callRef.current = {
       callId: null,
       mode: null,
@@ -1303,13 +1383,20 @@ function AuthenticatedApp() {
     try {
       if (typeof RTCPeerConnection !== 'function') throw new Error('WebRTC is not supported by this browser.')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera/microphone access requires a secure browser connection.')
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' })
+      const rawStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' })
+      let media
+      try { media = mode === 'video' ? await createCallVideoPipeline(rawStream) : { stream: rawStream, videoProcessor: null } }
+      catch (error) { rawStream.getTracks().forEach(track => track.stop()); throw error }
+      const { stream, videoProcessor } = media
+      setCameraMirrorCorrection(Boolean(videoProcessor?.mirrorRef.current))
       const iceConfig = await api.callIceServers().catch(() => ({ iceServers: callIceServersRef.current, turnAvailable: false }))
       const callId = crypto.randomUUID()
       callRef.current = {
         callId,
         mode,
         stream,
+        rawStream,
+        videoProcessor,
         screenStream: null,
         screenSenders: new Map(),
         iceServers: Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length ? iceConfig.iceServers : callIceServersRef.current,
@@ -1352,12 +1439,19 @@ function AuthenticatedApp() {
     try {
       if (typeof RTCPeerConnection !== 'function') throw new Error('WebRTC is not supported by this browser.')
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera/microphone access requires a secure browser connection.')
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: invite.mode === 'video' })
+      const rawStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: invite.mode === 'video' })
+      let media
+      try { media = invite.mode === 'video' ? await createCallVideoPipeline(rawStream) : { stream: rawStream, videoProcessor: null } }
+      catch (error) { rawStream.getTracks().forEach(track => track.stop()); throw error }
+      const { stream, videoProcessor } = media
+      setCameraMirrorCorrection(Boolean(videoProcessor?.mirrorRef.current))
       const iceConfig = await api.callIceServers().catch(() => ({ iceServers: callIceServersRef.current, turnAvailable: false }))
       callRef.current = {
         callId: invite.callId,
         mode: invite.mode,
         stream,
+        rawStream,
+        videoProcessor,
         screenStream: null,
         screenSenders: new Map(),
         iceServers: Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length ? iceConfig.iceServers : callIceServersRef.current,
@@ -2286,7 +2380,7 @@ function AuthenticatedApp() {
             if (error.name !== 'NotAllowedError') setChatError('Call playback could not start: ' + error.message)
           })
         })
-      }}><div className="call-window"><div className="call-topline"><span className={callStatus === 'connected' ? 'call-live-dot' : 'call-pending-dot'}/>{callStatus === 'connected' ? 'CONNECTED' : callStatus === 'answered' ? 'ANSWERED · CONNECTING' : callStatus === 'failed' ? 'CONNECTION FAILED' : callStatus === 'connecting' ? 'CONNECTING' : 'CALLING'} <span className={`call-quality-badge is-${callConnectionQuality}`}><i/>{callConnectionQuality === 'good' ? 'Stable connection' : callConnectionQuality === 'recovering' ? 'Reconnecting…' : callConnectionQuality === 'poor' ? 'Connection issue' : 'Checking network'}</span> · {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p className="call-duration">{callStatus === 'connected' ? formatCallDuration(callState.startedAt) : callStatus === 'answered' ? 'They answered. Connecting audio and video…' : callStatus === 'failed' ? 'Could not establish media connection. Try again or change network.' : callStatus === 'connecting' ? 'Establishing secure connection…' : 'Ringing · waiting for answer'}</p><div className={`call-remote-grid${focusedCallParticipantId ? ' call-focused-grid' : ''}`}>{remoteStreams.filter(item => callState.mode === 'video' || item.stream.getVideoTracks().some(track => track.readyState === 'live')).map(item => <div className={`call-remote-tile${focusedCallParticipantId === item.userId ? ' call-focused-tile' : focusedCallParticipantId ? ' call-secondary-tile' : ''}`} key={item.userId} onClick={() => setFocusedCallParticipantId(current => current === item.userId ? null : item.userId)} role="button" tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setFocusedCallParticipantId(current => current === item.userId ? null : item.userId) } }}>{callWhiteboards[item.userId] && <WhiteboardSurface elements={callWhiteboards[item.userId].elements} editable={false}/>}{callState.mode === 'video' || item.stream.getVideoTracks().some(track => track.readyState === 'live') ? <video className="call-camera-video" autoPlay playsInline ref={node => { if (node) { node.autoPictureInPicture = true; node.disablePictureInPicture = false; if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} /> : <audio autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} />}{(remoteCameraStates[item.userId] === false || !item.stream.getVideoTracks().some(track => track.readyState === 'live' && track.enabled)) && <div className="call-video-avatar"><Avatar person={{ displayName: item.name, avatarUrl: item.avatarUrl || (!active?.group ? callState.target?.avatarUrl : null) }} size="large"/></div>}<span>{item.name}</span>{item.stream.getVideoTracks().some(track => track.readyState === 'live') && <button type="button" className="call-video-fullscreen" aria-label={`View ${item.name}'s video fullscreen`} title="Full screen" onClick={event => { event.stopPropagation(); const tile = event.currentTarget.closest('.call-remote-tile'); const video = tile?.querySelector('video'); if (tile?.requestFullscreen) tile.requestFullscreen().catch(() => video?.webkitEnterFullscreen?.()); else video?.webkitEnterFullscreen?.(); }}>⛶</button>}</div>)}{callState.mode === 'video' && !remoteStreams.length && callState.target && <div className="call-remote-tile call-target-tile"><div className="call-video-avatar"><Avatar person={{ displayName: callState.target.name, avatarUrl: callState.target.avatarUrl }} size="large"/></div><span>{callState.target.name}</span><small>Calling…</small></div>}{callState.mode === 'video' && callRef.current.stream && <div className={`call-remote-tile call-self-tile${focusedCallParticipantId === user.id ? ' call-focused-tile' : focusedCallParticipantId ? ' call-secondary-tile' : ''}`} onClick={() => setFocusedCallParticipantId(current => current === user.id ? null : user.id)} role="button" tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setFocusedCallParticipantId(current => current === user.id ? null : user.id) } }}><video className="call-camera-video" autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} />{callWhiteboards[user.id] && <WhiteboardSurface elements={callWhiteboards[user.id].elements} editable onChange={updateWhiteboard}/>}{!screenSharing && !cameraEnabled && <div className="call-video-avatar"><Avatar person={{ displayName: user.displayName, avatarUrl: user.avatarUrl }} size="large"/></div>}<span>You</span></div>}{screenSharing && <div className="call-remote-tile call-screen-preview"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.screenStream) node.srcObject = callRef.current.screenStream }} /><span>{screenSharePaused ? 'Screen sharing paused' : 'Your screen'}{screenAudioSharing ? ' · Tab audio shared' : ' · Video only'}</span></div>}{callState.mode === 'audio' && <div className="call-audio-note"><div className="call-audio-participants">{remoteStreams.length ? remoteStreams.map(item => <div className="call-audio-person" key={item.userId}><Avatar person={{ displayName: item.name, avatarUrl: item.avatarUrl }} size="large"/><strong>{item.name}</strong></div>) : callState.target ? <div className="call-audio-person call-target-person"><Avatar person={{ displayName: callState.target.name, avatarUrl: callState.target.avatarUrl }} size="large"/><strong>{callState.target.name}</strong><small>{callRef.current.direction === 'outgoing' ? (callStatus === 'ringing' ? 'Calling…' : 'Waiting to connect') : 'On the call'}</small></div> : null}<div className="call-audio-person"><Avatar person={{ displayName: user.displayName, avatarUrl: user.avatarUrl }} size="large"/><strong>You</strong></div></div><span>Microphone is on</span></div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); sendCallEvent({ type: 'call-camera-state', callId: callRef.current.callId, enabled: next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}{callState.mode === 'video' && (callWhiteboards[user.id] ? <button className="call-whiteboard-toggle active" onClick={stopWhiteboard}>Close whiteboard</button> : <button className="call-whiteboard-toggle" onClick={startWhiteboard}>Whiteboard</button>)}{screenSharing && <button className={screenSharePaused ? 'call-share-button' : 'call-share-button is-sharing'} onClick={toggleScreenSharePause}>{screenSharePaused ? 'Resume share' : 'Pause share'}</button>}<button className={screenSharing ? 'call-share-button is-sharing' : 'call-share-button'} disabled={screenShareStarting} onClick={() => screenSharing ? stopScreenShare() : void startScreenShare()}>{screenSharing ? 'Stop sharing' : screenShareStarting ? 'Opening picker…' : 'Share screen'}</button>{callState.mode === 'video' && focusedCallParticipantId && <button type="button" className="call-equal-view-button" aria-label="Return to equal video layout" title="Equal view" onClick={() => setFocusedCallParticipantId(null)}><PanelsTopLeft size={18}/></button>}<button onClick={openCallPictureInPicture}>Mini view</button><button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
+      }}><div className="call-window"><div className="call-topline"><span className={callStatus === 'connected' ? 'call-live-dot' : 'call-pending-dot'}/>{callStatus === 'connected' ? 'CONNECTED' : callStatus === 'answered' ? 'ANSWERED · CONNECTING' : callStatus === 'failed' ? 'CONNECTION FAILED' : callStatus === 'connecting' ? 'CONNECTING' : 'CALLING'} <span className={`call-quality-badge is-${callConnectionQuality}`}><i/>{callConnectionQuality === 'good' ? 'Stable connection' : callConnectionQuality === 'recovering' ? 'Reconnecting…' : callConnectionQuality === 'poor' ? 'Connection issue' : 'Checking network'}</span> · {active?.group ? 'GROUP' : 'PERSONAL'} {callState.mode.toUpperCase()} CALL</div><h2>{active?.name || 'Conversation call'}</h2><p className="call-duration">{callStatus === 'connected' ? formatCallDuration(callState.startedAt) : callStatus === 'answered' ? 'They answered. Connecting audio and video…' : callStatus === 'failed' ? 'Could not establish media connection. Try again or change network.' : callStatus === 'connecting' ? 'Establishing secure connection…' : 'Ringing · waiting for answer'}</p><div className={`call-remote-grid${focusedCallParticipantId ? ' call-focused-grid' : ''}`}>{remoteStreams.filter(item => callState.mode === 'video' || item.stream.getVideoTracks().some(track => track.readyState === 'live')).map(item => <div className={`call-remote-tile${focusedCallParticipantId === item.userId ? ' call-focused-tile' : focusedCallParticipantId ? ' call-secondary-tile' : ''}`} key={item.userId} onClick={() => setFocusedCallParticipantId(current => current === item.userId ? null : item.userId)} role="button" tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setFocusedCallParticipantId(current => current === item.userId ? null : item.userId) } }}>{callWhiteboards[item.userId] && <WhiteboardSurface elements={callWhiteboards[item.userId].elements} editable={false}/>}{callState.mode === 'video' || item.stream.getVideoTracks().some(track => track.readyState === 'live') ? <video className="call-camera-video" autoPlay playsInline ref={node => { if (node) { node.autoPictureInPicture = true; node.disablePictureInPicture = false; if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} /> : <audio autoPlay playsInline ref={node => { if (node) { if (node.srcObject !== item.stream) node.srcObject = item.stream; if (node.paused) node.play().catch(() => {}) } }} />}{(remoteCameraStates[item.userId] === false || !item.stream.getVideoTracks().some(track => track.readyState === 'live' && track.enabled)) && <div className="call-video-avatar"><Avatar person={{ displayName: item.name, avatarUrl: item.avatarUrl || (!active?.group ? callState.target?.avatarUrl : null) }} size="large"/></div>}<span>{item.name}</span>{item.stream.getVideoTracks().some(track => track.readyState === 'live') && <button type="button" className="call-video-fullscreen" aria-label={`View ${item.name}'s video fullscreen`} title="Full screen" onClick={event => { event.stopPropagation(); const tile = event.currentTarget.closest('.call-remote-tile'); const video = tile?.querySelector('video'); if (tile?.requestFullscreen) tile.requestFullscreen().catch(() => video?.webkitEnterFullscreen?.()); else video?.webkitEnterFullscreen?.(); }}>⛶</button>}</div>)}{callState.mode === 'video' && !remoteStreams.length && callState.target && <div className="call-remote-tile call-target-tile"><div className="call-video-avatar"><Avatar person={{ displayName: callState.target.name, avatarUrl: callState.target.avatarUrl }} size="large"/></div><span>{callState.target.name}</span><small>Calling…</small></div>}{callState.mode === 'video' && callRef.current.stream && <div className={`call-remote-tile call-self-tile${focusedCallParticipantId === user.id ? ' call-focused-tile' : focusedCallParticipantId ? ' call-secondary-tile' : ''}`} onClick={() => setFocusedCallParticipantId(current => current === user.id ? null : user.id)} role="button" tabIndex={0} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setFocusedCallParticipantId(current => current === user.id ? null : user.id) } }}><video className="call-camera-video" autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.stream) node.srcObject = callRef.current.stream }} />{callWhiteboards[user.id] && <WhiteboardSurface elements={callWhiteboards[user.id].elements} editable onChange={updateWhiteboard}/>}{!screenSharing && !cameraEnabled && <div className="call-video-avatar"><Avatar person={{ displayName: user.displayName, avatarUrl: user.avatarUrl }} size="large"/></div>}<span>You</span></div>}{screenSharing && <div className="call-remote-tile call-screen-preview"><video autoPlay muted playsInline ref={node => { if (node && node.srcObject !== callRef.current.screenStream) node.srcObject = callRef.current.screenStream }} /><span>{screenSharePaused ? 'Screen sharing paused' : 'Your screen'}{screenAudioSharing ? ' · Tab audio shared' : ' · Video only'}</span></div>}{callState.mode === 'audio' && <div className="call-audio-note"><div className="call-audio-participants">{remoteStreams.length ? remoteStreams.map(item => <div className="call-audio-person" key={item.userId}><Avatar person={{ displayName: item.name, avatarUrl: item.avatarUrl }} size="large"/><strong>{item.name}</strong></div>) : callState.target ? <div className="call-audio-person call-target-person"><Avatar person={{ displayName: callState.target.name, avatarUrl: callState.target.avatarUrl }} size="large"/><strong>{callState.target.name}</strong><small>{callRef.current.direction === 'outgoing' ? (callStatus === 'ringing' ? 'Calling…' : 'Waiting to connect') : 'On the call'}</small></div> : null}<div className="call-audio-person"><Avatar person={{ displayName: user.displayName, avatarUrl: user.avatarUrl }} size="large"/><strong>You</strong></div></div><span>Microphone is on</span></div>}</div><div className="call-controls"><button onClick={() => { const next = !callMuted; callRef.current.stream?.getAudioTracks().forEach(track => { track.enabled = !next }); setCallMuted(next) }}>{callMuted ? 'Unmute' : 'Mute'}</button>{callState.mode === 'video' && <button onClick={() => { const next = !cameraEnabled; callRef.current.stream?.getVideoTracks().forEach(track => { track.enabled = next }); sendCallEvent({ type: 'call-camera-state', callId: callRef.current.callId, enabled: next }); setCameraEnabled(next) }}>{cameraEnabled ? 'Camera off' : 'Camera on'}</button>}{callState.mode === 'video' && <button type="button" aria-pressed={cameraMirrorCorrection} title="Use this only if your camera source itself sends mirrored video" onClick={() => { const next = !cameraMirrorCorrection; if (callRef.current.videoProcessor?.mirrorRef) { callRef.current.videoProcessor.mirrorRef.current = next; try { localStorage.setItem(callRef.current.videoProcessor.storageKey, String(next)) } catch {} } setCameraMirrorCorrection(next) }}>{cameraMirrorCorrection ? 'Mirror correction on' : 'Fix camera mirror'}</button>}{callState.mode === 'video' && (callWhiteboards[user.id] ? <button className="call-whiteboard-toggle active" onClick={stopWhiteboard}>Close whiteboard</button> : <button className="call-whiteboard-toggle" onClick={startWhiteboard}>Whiteboard</button>)}{screenSharing && <button className={screenSharePaused ? 'call-share-button' : 'call-share-button is-sharing'} onClick={toggleScreenSharePause}>{screenSharePaused ? 'Resume share' : 'Pause share'}</button>}<button className={screenSharing ? 'call-share-button is-sharing' : 'call-share-button'} disabled={screenShareStarting} onClick={() => screenSharing ? stopScreenShare() : void startScreenShare()}>{screenSharing ? 'Stop sharing' : screenShareStarting ? 'Opening picker…' : 'Share screen'}</button>{callState.mode === 'video' && focusedCallParticipantId && <button type="button" className="call-equal-view-button" aria-label="Return to equal video layout" title="Equal view" onClick={() => setFocusedCallParticipantId(null)}><PanelsTopLeft size={18}/></button>}<button onClick={openCallPictureInPicture}>Mini view</button><button className="call-hangup" onClick={() => closeCall(true)}>Leave call</button></div></div></div>}
       {groupPhotoCropFile && <ProfilePhotoCropper file={groupPhotoCropFile} onCancel={() => setGroupPhotoCropFile(null)} onSave={saveCroppedGroupPhoto} busy={groupPhotoBusy} />}
       {groupMembersOpen && <div className="overlay" onClick={() => setGroupMembersOpen(false)}><section className="modal group-members-modal" onClick={e => e.stopPropagation()}>
         <div className="modal-heading"><div><span className="eyebrow">GROUP DETAILS & SETTINGS</span><h2>{active?.name || "Group members"}</h2><p>{groupMembers.length} members in this conversation</p></div><button className="icon-button" onClick={() => setGroupMembersOpen(false)}><X/></button></div>
