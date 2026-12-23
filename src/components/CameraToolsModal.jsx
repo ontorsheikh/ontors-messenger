@@ -455,18 +455,21 @@ export default function CameraToolsModal({ onClose, onSend }) {
   }
 
   const discardPreview = async () => {
-    // Detach the current preview immediately; the next recording must create
-    // a completely new Blob/File and draft ID.
+    // Cancel is complete only after the local IndexedDB draft is deleted.
+    // Keep the preview/draft reference if deletion fails so the user can retry.
     const id = draftIdRef.current
+    if (id) {
+      try { await deleteCameraDraft(id) }
+      catch (e) {
+        setError(e.message || 'ভিডিওটি local storage থেকে delete করা যায়নি। আবার Cancel চাপুন।')
+        return
+      }
+    }
     draftIdRef.current = null
     releasePreviewUrl()
     setPreview(null)
     setError('')
     chunksRef.current = []
-    if (id) {
-      try { await deleteCameraDraft(id) }
-      catch (e) { setError(e.message || 'Cancel করা ভিডিও local storage থেকে delete করা যায়নি। আবার Cancel চাপুন।') }
-    }
   }
 
   const sendPreview = async () => {
