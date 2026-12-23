@@ -1953,15 +1953,10 @@
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
 
-/* The camera source is arriving left-right reversed. Compensate consistently
-   on both participants' camera views; never flip screen-share content. */
+/* Camera streams use their native orientation on every device.
+   Do not mirror local, remote, or screen-share video in the UI. */
 .call-remote-tile video.call-camera-video,
-.call-self-tile video.call-camera-video{
-  transform:scaleX(-1)!important;
-  -webkit-transform:scaleX(-1)!important;
-  scale:1!important;
-  rotate:0deg!important;
-}
+.call-self-tile video.call-camera-video,
 .call-screen-preview video{
   transform:none!important;
   -webkit-transform:none!important;
