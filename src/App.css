@@ -1953,7 +1953,18 @@
   .call-whiteboard-canvas-scroll>svg{clip-path:inset(0 round 12px)}
 }
 
-/* Camera video is displayed in its native, unmirrored orientation on both sides. */
+/* Force every local and remote camera surface to render without mirroring. */
+.call-remote-tile video,
+.call-remote-tile video.call-camera-video,
+.call-self-tile video,
+.call-screen-preview video{
+  transform:none!important;
+  -webkit-transform:none!important;
+  scale:none!important;
+  rotate:none!important;
+  -webkit-filter:none;
+  filter:none;
+}
 
 
 /* Make video surfaces pass taps to their tile click handler so the same tile can be tapped again to restore equal view. */
