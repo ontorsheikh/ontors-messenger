@@ -30,3 +30,4 @@
 
 .camera-fix-toggle{align-self:center;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 13px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--text);font-size:12px;font-weight:700;touch-action:manipulation}
 .camera-fix-toggle.active{background:color-mix(in srgb,var(--accent) 15%,var(--panel));border-color:var(--accent);color:var(--accent)}
+\n.camera-tools-loading{position:absolute;inset:auto 12px 12px;width:max-content;max-width:calc(100% - 24px);padding:7px 11px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:650;pointer-events:none}\n.camera-tools-preview{object-fit:contain}\n
