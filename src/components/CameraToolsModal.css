@@ -42,3 +42,25 @@
 
 .camera-switch-toggle{border-color:color-mix(in srgb,var(--accent) 35%,var(--line));background:color-mix(in srgb,var(--accent) 8%,var(--surface));color:var(--accent)}
 .camera-switch-toggle:disabled{opacity:.45;cursor:not-allowed}
+
+/* Premium QR scanner experience */
+.camera-tools-view.qr-mode{aspect-ratio:4/5;max-height:58dvh;border:1px solid rgba(255,255,255,.12);background:#050b18}
+.camera-tools-view.qr-mode .camera-tools-live{object-fit:cover;filter:saturate(.82) brightness(.78)}
+.camera-qr-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,rgba(3,9,24,.68),transparent 27%,transparent 68%,rgba(3,9,24,.72))}
+.camera-qr-status{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:calc(100% - 24px);padding:8px 13px;border:1px solid rgba(255,255,255,.2);border-radius:999px;background:rgba(7,17,34,.62);backdrop-filter:blur(14px);color:#fff;font-size:10px;font-weight:800;letter-spacing:.1em;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.camera-qr-live-dot{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#35e59b;box-shadow:0 0 0 4px rgba(53,229,155,.15),0 0 12px #35e59b;animation:qr-live-pulse 1.6s ease-in-out infinite}
+.camera-qr-status>span:nth-child(2){opacity:.55}
+.camera-qr-frame{position:absolute;width:min(68%,270px);aspect-ratio:1;border:0;border-radius:0;box-shadow:none;background:transparent;pointer-events:none}
+.camera-qr-frame:before,.camera-qr-frame:after{display:none}
+.camera-qr-frame b{position:absolute;width:30px;height:30px;border-color:#48f0b0;border-style:solid;filter:drop-shadow(0 0 7px rgba(72,240,176,.65))}
+.camera-qr-frame b:nth-of-type(1){top:0;left:0;border-width:4px 0 0 4px;border-radius:13px 0 0}
+.camera-qr-frame b:nth-of-type(2){top:0;right:0;border-width:4px 4px 0 0;border-radius:0 13px 0 0}
+.camera-qr-frame b:nth-of-type(3){bottom:0;left:0;border-width:0 0 4px 4px;border-radius:0 0 0 13px}
+.camera-qr-frame b:nth-of-type(4){bottom:0;right:0;border-width:0 4px 4px 0;border-radius:0 0 13px}
+.camera-qr-frame i{position:absolute;left:5%;right:5%;height:2px;top:8%;background:linear-gradient(90deg,transparent,#65ffd0 18%,#65ffd0 82%,transparent);box-shadow:0 0 12px #35e59b;animation:qr-scan-line 2.4s ease-in-out infinite}
+.camera-qr-guidance{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:8px;width:max-content;max-width:calc(100% - 24px);padding:10px 14px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(7,17,34,.66);backdrop-filter:blur(14px);color:#fff;font-size:11px;font-weight:650;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.camera-qr-guidance svg{flex:0 0 auto;color:#65ffd0}
+@keyframes qr-scan-line{0%,100%{top:8%;opacity:.45}50%{top:88%;opacity:1}}
+@keyframes qr-live-pulse{50%{opacity:.45;box-shadow:0 0 0 7px rgba(53,229,155,.08),0 0 7px #35e59b}}
+@media(max-width:480px){.camera-tools-view.qr-mode{aspect-ratio:3/4;max-height:56dvh}.camera-qr-frame{width:min(72%,260px)}.camera-qr-status{top:12px;font-size:9px;padding:7px 11px}.camera-qr-guidance{bottom:12px;font-size:10px;padding:9px 12px}}
+@media(prefers-reduced-motion:reduce){.camera-qr-live-dot,.camera-qr-frame i{animation:none}}
